@@ -1,0 +1,19 @@
+# Glossary
+
+**Status: Proposed.** One term per thing. Terms come from `CLAUDE.md`. If a term changes there, change it here in the same edit.
+
+| Term | Meaning |
+|---|---|
+| Account | A customer workspace. Every query on customer data is scoped to one account. ID prefix `acc_`. |
+| Active contact | An address we emailed in the calendar month. Stored contacts are free. The count comes from send records. |
+| Agent | An AI that prepares work. It never sends a broadcast or releases a held send. Shown in violet with the word "Agent". |
+| Agent key | A credential for an agent. It has scopes, limits, an approval mode (`pending_approval`) and a kill switch. Shown once, stored only as a hash. |
+| Approval gate | The one place in `packages/core` where a person approves a broadcast, a release, a large import, a delete or merge, or a sending domain change. |
+| Auto-pause | Automatic stop of one stream when its bounce or complaint rate is too high. Numbers live in `packages/safeguards`. |
+| Broadcast | One marketing email sent to many contacts. A person approves it. ID prefix `bct_`. |
+| Hold | A send that waits for a person to release it. Never applies to transactional mail. |
+| Marketing ceiling | The cap of 30 marketing emails per contact. Never applies to transactional mail. |
+| Message | One email to one address. ID prefix `msg_`. |
+| Stream | A separate path for one kind of mail: transactional or marketing. Each has its own queue and its own auto-pause. |
+| Suppression | A block on one address after an unsubscribe, bounce or complaint. Nothing re-adds a suppressed address. ID prefix `sup_`. |
+| Transactional | Mail a person triggers by an action, such as a password reset. Never held by billing limits or marketing safeguards. |
