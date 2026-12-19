@@ -4,6 +4,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:generate": "node --env-file-if-exists=.dev.vars ./node_modules/drizzle-kit/bin.cjs generate",
+    "db:migrate:local": "node --env-file-if-exists=.dev.vars ./node_modules/drizzle-kit/bin.cjs migrate",
+    "db:check": "node --env-file-if-exists=.dev.vars ./node_modules/drizzle-kit/bin.cjs check"
+  },
+  "dependencies": {
+    "@altsend/ids": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "postgres": "4.3.0"
+  },
+  "devDependencies": {
+    "drizzle-kit": "0.31.11"
   }
 }

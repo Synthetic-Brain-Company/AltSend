@@ -4,8 +4,8 @@
 
 | Phase | Name | What it covers | State |
 |---|---|---|---|
-| 0 | Scaffold | pnpm workspace, Turborepo, strict TypeScript, Biome, Vitest, the folders from the repo map, starter docs | Done in this branch, waiting for review |
-| 1 | Foundations | `packages/ids` with `generateId(prefix)`, `packages/db` with Drizzle and the first additive migrations, local Postgres, CI workflows, the other `pnpm` scripts from `CLAUDE.md` | Not started |
+| 0 | Scaffold | pnpm workspace, Turborepo, strict TypeScript, Biome, Vitest, the folders from the repo map, starter docs | Done and merged (PR 3) |
+| 1 | Foundations | `packages/ids` with `generateId(prefix)`, `packages/db` with Drizzle and the first additive migrations, local Postgres, CI workflows, the other `pnpm` scripts from `CLAUDE.md` | In progress. Done: ids, db with one `accounts` table, `compose.yaml`, CI workflow (not yet run on GitHub). Left: `db:seed`, `dev` |
 | 2 | Send path | Transactional send in `packages/core`, separate queues, SES through the rate-limiter Durable Object, SES events | Not started |
 | 3 | Safeguards and broadcasts | Consent, suppression, auto-pause, warm-up caps, broadcasts, the approval gate | Not started |
 | 4 | API and MCP | `/v1`, `/resend`, agent keys, the 8 MCP tools | Not started |
@@ -20,4 +20,10 @@ These scripts from `CLAUDE.md` do not exist. Each needs a package that is not in
 - `pnpm test:workers`, `pnpm test:access`, `pnpm test:approval`, `pnpm test:safeguards`: when the first tests for those areas exist.
 - `pnpm test:e2e`: needs Playwright. Phase 6.
 - `pnpm size`: needs the dashboard and site. Phase 6.
-- `pnpm db:generate`, `pnpm db:migrate:local`, `pnpm db:seed`, `pnpm db:check`: needs Drizzle. Phase 1.
+- `pnpm db:seed`: needs a seed script with made-up data. Phase 1.
+
+## Scripts that exist
+
+- `pnpm typecheck`, `pnpm lint`, `pnpm format`, `pnpm test`.
+- `pnpm db:generate`, `pnpm db:migrate:local`, `pnpm db:check`: run in `packages/db`. They read `DATABASE_URL` from `packages/db/.dev.vars` or the environment. `db:check` only checks the migration folder is consistent. It does not yet detect a schema change with no migration.
+- `pnpm test:db`: tests that need a migrated Postgres. `pnpm test` skips them.
