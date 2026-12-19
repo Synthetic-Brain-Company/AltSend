@@ -1,0 +1,20 @@
+# Local Postgres for development and tests. Made-up credentials, local only.
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: altsend
+      POSTGRES_PASSWORD: altsend
+      POSTGRES_DB: altsend
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U altsend"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:

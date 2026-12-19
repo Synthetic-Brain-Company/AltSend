@@ -4,6 +4,39 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 02: Phase 1 foundations (branch `feat/phase-1-foundations`)
+
+**Date:** 2026-12-19
+**Scope:** Phase 1 from the draft roadmap, in this order: `packages/ids`, `packages/db`, CI workflow. PR 3 (Phase 0) was merged first and the old session branch deleted.
+**Done:**
+- `packages/ids`: `generateId(prefix)` with the 16 prefixes from `CLAUDE.md`. IDs use Web Crypto and drop biased bytes. Package `exports` points at `src/index.ts`.
+- `packages/db`: Drizzle config, `createDb(connectionString)`, one table `accounts`, migration `0000_perfect_scarlet_witch.sql` (create table only, additive, SQL read).
+- Scripts: `db:generate`, `db:migrate:local`, `db:check`, `test:db`. `pnpm test` skips `*.db.test.ts`.
+- `compose.yaml` for local Postgres 16. `packages/db/.dev.vars.example` with a made-up URL.
+- `.github/workflows/ci.yml`: job `check` (typecheck, lint, unit tests) and job `database` (Postgres service, `db:check`, migrate, `test:db`).
+- New packages, approved by Mridu: `drizzle-orm` 0.45.4, `postgres` 4.3.0, `drizzle-kit` 0.31.11. No API or MCP change.
+
+**Decisions:** D-003 (confirmed) and D-004 (first table, proposed) in `docs/DECISIONS.md`.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass.
+- `pnpm lint`: 58 files, no errors.
+- `pnpm test`: 5 of 5 pass (all in `packages/ids`).
+- `pnpm test:db`: 2 of 2 pass, against a throwaway Postgres 16 on port 5433 in this container. It lives outside the repo and was stopped at the end of the session.
+- `pnpm db:migrate:local` applied the migration. `pnpm db:check` reports no problem.
+- Workflow YAML parses. It has not run on GitHub yet. I do not know if it passes.
+- Not run: `test:workers`, `test:access`, `test:approval`, `test:safeguards`, `size`. They do not exist yet.
+- Problems on the way: drizzle-kit could not load `@altsend/ids` until the package had an `exports` entry. My first db test deleted every row in `accounts`. I changed it to delete only its own rows before running it.
+
+**Not done:**
+- `pnpm db:seed` and `pnpm dev`.
+- `db:check` does not detect a schema change with no migration.
+- The workflow uses version tags for actions, not commit hashes.
+- Mridu must confirm D-004 and the roadmap draft. Branch not pushed, no PR yet.
+
+**Status:** Complete
+
+---
+
 ## Session 01: Phase 0 scaffold (branch `claude/inspiring-babbage-pyqg5m`)
 
 **Date:** 2026-12-19
