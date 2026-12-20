@@ -1,0 +1,242 @@
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createDb } from "./client.js";
+import {
+  accounts,
+  activityLogEntries,
+  contacts,
+  domains,
+  messages,
+  suppressions,
+} from "./schema.js";
+
+// Needs a migrated Postgres. Run `pnpm db:migrate:local`, then `pnpm test:db`.
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  throw new Error(
+    "DATABASE_URL is not set. Start Postgres with `docker compose up -d` and set it.",
+  );
+}
+
+// Postgres error codes: 23505 unique, 23514 check, 23503 foreign key.
+async function expectPgError(promise: Promise<unknown>, code: string, constraint: string) {
+  const error: unknown = await promise.then(
+    () => null,
+    (e: unknown) => e,
+  );
+  if (error === null) throw new Error(`Expected Postgres error ${code}, but the query worked.`);
+  const cause = (error as { cause?: unknown }).cause ?? error;
+  expect(cause).toMatchObject({ code, constraint_name: constraint });
+}
+
+describe("schema rules", () => {
+  const { db, close } = createDb(connectionString);
+  const accountIds: string[] = [];
+  let a = "";
+  let b = "";
+
+  beforeAll(async () => {
+    const rows = await db
+      .insert(accounts)
+      .values([{ name: "Example A" }, { name: "Example B" }])
+      .returning();
+    for (const row of rows) accountIds.push(row.id);
+    a = accountIds[0] ?? "";
+    b = accountIds[1] ?? "";
+  });
+
+  afterAll(async () => {
+    // Remove only the rows these tests made, children first.
+    for (const id of accountIds) {
+      await db.delete(messages).where(eq(messages.accountId, id));
+      await db.delete(activityLogEntries).where(eq(activityLogEntries.accountId, id));
+      await db.delete(suppressions).where(eq(suppressions.accountId, id));
+      await db.delete(contacts).where(eq(contacts.accountId, id));
+      await db.delete(domains).where(eq(domains.accountId, id));
+      await db.delete(accounts).where(eq(accounts.id, id));
+    }
+    await close();
+  });
+
+  describe("domains", () => {
+    it("makes a dom_ ID and starts as pending", async () => {
+      const [row] = await db
+        .insert(domains)
+        .values({ accountId: a, name: "pending.example.com" })
+        .returning();
+      expect(row?.id).toMatch(/^dom_[0-9A-Za-z]{24}$/);
+      expect(row?.status).toBe("pending");
+    });
+
+    it("refuses a name with capital letters", async () => {
+      await expectPgError(
+        db.insert(domains).values({ accountId: a, name: "Mixed.example.com" }),
+        "23514",
+        "domains_name_lowercase",
+      );
+    });
+
+    it("refuses the same name twice in one account, but allows it in another", async () => {
+      await db.insert(domains).values({ accountId: a, name: "twice.example.com" });
+      await expectPgError(
+        db.insert(domains).values({ accountId: a, name: "twice.example.com" }),
+        "23505",
+        "domains_account_id_name_key",
+      );
+      await db.insert(domains).values({ accountId: b, name: "twice.example.com" });
+    });
+
+    it("refuses an account that does not exist", async () => {
+      await expectPgError(
+        db.insert(domains).values({ accountId: "acc_doesnotexist", name: "none.example.com" }),
+        "23503",
+        "domains_account_id_accounts_id_fk",
+      );
+    });
+  });
+
+  describe("contacts", () => {
+    it("makes a ctc_ ID and starts as never_subscribed", async () => {
+      const [row] = await db
+        .insert(contacts)
+        .values({ accountId: a, email: "new@example.com" })
+        .returning();
+      expect(row?.id).toMatch(/^ctc_[0-9A-Za-z]{24}$/);
+      expect(row?.subscriptionStatus).toBe("never_subscribed");
+    });
+
+    it("refuses an address with capital letters", async () => {
+      await expectPgError(
+        db.insert(contacts).values({ accountId: a, email: "Mixed@example.com" }),
+        "23514",
+        "contacts_email_lowercase",
+      );
+    });
+
+    it("refuses the same address twice in one account, but allows it in another", async () => {
+      await db.insert(contacts).values({ accountId: a, email: "twice@example.com" });
+      await expectPgError(
+        db.insert(contacts).values({ accountId: a, email: "twice@example.com" }),
+        "23505",
+        "contacts_account_id_email_key",
+      );
+      await db.insert(contacts).values({ accountId: b, email: "twice@example.com" });
+    });
+  });
+
+  describe("suppressions", () => {
+    it("makes a sup_ ID and keeps one entry per address in an account", async () => {
+      const [row] = await db
+        .insert(suppressions)
+        .values({ accountId: a, email: "blocked@example.com", reason: "bounce" })
+        .returning();
+      expect(row?.id).toMatch(/^sup_[0-9A-Za-z]{24}$/);
+      await expectPgError(
+        db
+          .insert(suppressions)
+          .values({ accountId: a, email: "blocked@example.com", reason: "manual" }),
+        "23505",
+        "suppressions_account_id_email_key",
+      );
+    });
+
+    it("refuses an address with capital letters", async () => {
+      await expectPgError(
+        db
+          .insert(suppressions)
+          .values({ accountId: a, email: "Blocked@example.com", reason: "bounce" }),
+        "23514",
+        "suppressions_email_lowercase",
+      );
+    });
+  });
+
+  describe("messages", () => {
+    async function makeDomainAndContact(accountId: string, tag: string) {
+      const [domain] = await db
+        .insert(domains)
+        .values({ accountId, name: `${tag}.example.org`, status: "verified" })
+        .returning();
+      const [contact] = await db
+        .insert(contacts)
+        .values({ accountId, email: `${tag}@example.org` })
+        .returning();
+      if (!domain || !contact) throw new Error("Setup failed.");
+      return { domainId: domain.id, contactId: contact.id };
+    }
+
+    const base = {
+      stream: "transactional" as const,
+      fromAddress: "hello@example.org",
+      subject: "Example subject",
+    };
+
+    it("makes a msg_ ID and starts as queued", async () => {
+      const ids = await makeDomainAndContact(a, "queued");
+      const [row] = await db
+        .insert(messages)
+        .values({ accountId: a, ...ids, ...base })
+        .returning();
+      expect(row?.id).toMatch(/^msg_[0-9A-Za-z]{24}$/);
+      expect(row?.status).toBe("queued");
+    });
+
+    it("refuses a domain that belongs to another account", async () => {
+      const mine = await makeDomainAndContact(a, "mine");
+      const theirs = await makeDomainAndContact(b, "theirs");
+      await expectPgError(
+        db.insert(messages).values({ accountId: a, ...mine, domainId: theirs.domainId, ...base }),
+        "23503",
+        "messages_domain_fk",
+      );
+    });
+
+    it("refuses a contact that belongs to another account", async () => {
+      const mine = await makeDomainAndContact(a, "mine2");
+      const theirs = await makeDomainAndContact(b, "theirs2");
+      await expectPgError(
+        db.insert(messages).values({ accountId: a, ...mine, contactId: theirs.contactId, ...base }),
+        "23503",
+        "messages_contact_fk",
+      );
+    });
+
+    it("treats the same idempotency key as one send per account", async () => {
+      const ids = await makeDomainAndContact(a, "idem");
+      const other = await makeDomainAndContact(b, "idem");
+      await db.insert(messages).values({ accountId: a, ...ids, ...base, idempotencyKey: "key-1" });
+      await expectPgError(
+        db.insert(messages).values({ accountId: a, ...ids, ...base, idempotencyKey: "key-1" }),
+        "23505",
+        "messages_account_id_idempotency_key_key",
+      );
+      await db
+        .insert(messages)
+        .values({ accountId: b, ...other, ...base, idempotencyKey: "key-1" });
+    });
+
+    it("allows many messages with no idempotency key", async () => {
+      const ids = await makeDomainAndContact(a, "nokey");
+      await db.insert(messages).values({ accountId: a, ...ids, ...base });
+      await db.insert(messages).values({ accountId: a, ...ids, ...base });
+    });
+  });
+
+  describe("activity log entries", () => {
+    it("makes an act_ ID and keeps the actor and target", async () => {
+      const [row] = await db
+        .insert(activityLogEntries)
+        .values({
+          accountId: a,
+          actorType: "agent",
+          actorId: "key_example",
+          action: "broadcast.draft_created",
+          targetType: "broadcast",
+          targetId: "bct_example",
+        })
+        .returning();
+      expect(row?.id).toMatch(/^act_[0-9A-Za-z]{24}$/);
+      expect(row?.actorType).toBe("agent");
+    });
+  });
+});

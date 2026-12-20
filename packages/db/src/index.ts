@@ -1,2 +1,9 @@
 export { createDb } from "./client.js";
-export { accounts } from "./schema.js";
+export {
+  accounts,
+  activityLogEntries,
+  contacts,
+  domains,
+  messages,
+  suppressions,
+} from "./schema.js";

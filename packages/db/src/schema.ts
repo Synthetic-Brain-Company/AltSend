@@ -1,5 +1,40 @@
 import { generateId } from "@altsend/ids";
-import { pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import {
+  check,
+  foreignKey,
+  index,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+} from "drizzle-orm/pg-core";
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+export const domainStatus = pgEnum("domain_status", ["pending", "verified", "failed"]);
+export const subscriptionStatus = pgEnum("subscription_status", [
+  "never_subscribed",
+  "subscribed",
+  "unsubscribed",
+]);
+export const suppressionReason = pgEnum("suppression_reason", [
+  "unsubscribe",
+  "bounce",
+  "complaint",
+  "manual",
+]);
+export const stream = pgEnum("stream", ["transactional", "marketing"]);
+export const messageStatus = pgEnum("message_status", [
+  "queued",
+  "sent",
+  "delivered",
+  "bounced",
+  "complained",
+  "failed",
+]);
+export const actorType = pgEnum("actor_type", ["person", "agent", "key", "system"]);
 
 // An account is a customer workspace. Every query on customer data is scoped to one.
 export const accounts = pgTable("accounts", {
@@ -7,5 +42,127 @@ export const accounts = pgTable("accounts", {
     .primaryKey()
     .$defaultFn(() => generateId("acc")),
   name: text("name").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  createdAt: createdAt(),
 });
+
+// A sending domain. Only a verified domain can send.
+export const domains = pgTable(
+  "domains",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId("dom")),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    name: text("name").notNull(),
+    status: domainStatus("status").notNull().default("pending"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("domains_account_id_name_key").on(t.accountId, t.name),
+    // Lets other tables link to (account, domain) together.
+    unique("domains_account_id_id_key").on(t.accountId, t.id),
+    check("domains_name_lowercase", sql`${t.name} = lower(${t.name})`),
+  ],
+);
+
+// A person we may email. A transactional send creates a contact as never_subscribed.
+export const contacts = pgTable(
+  "contacts",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId("ctc")),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    email: text("email").notNull(),
+    subscriptionStatus: subscriptionStatus("subscription_status")
+      .notNull()
+      .default("never_subscribed"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("contacts_account_id_email_key").on(t.accountId, t.email),
+    unique("contacts_account_id_id_key").on(t.accountId, t.id),
+    // One spelling per address, so a different case cannot get around a block.
+    check("contacts_email_lowercase", sql`${t.email} = lower(${t.email})`),
+  ],
+);
+
+// An address we must not email. Nothing re-adds a suppressed address.
+export const suppressions = pgTable(
+  "suppressions",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId("sup")),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    email: text("email").notNull(),
+    reason: suppressionReason("reason").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("suppressions_account_id_email_key").on(t.accountId, t.email),
+    check("suppressions_email_lowercase", sql`${t.email} = lower(${t.email})`),
+  ],
+);
+
+// One email to one address. The body is not stored here yet. See D-005.
+export const messages = pgTable(
+  "messages",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId("msg")),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    domainId: text("domain_id").notNull(),
+    contactId: text("contact_id").notNull(),
+    stream: stream("stream").notNull(),
+    fromAddress: text("from_address").notNull(),
+    subject: text("subject").notNull(),
+    status: messageStatus("status").notNull().default("queued"),
+    // Same key twice in one account is the same send. Many NULLs are allowed.
+    idempotencyKey: text("idempotency_key"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // The domain and the contact must belong to the same account as the message.
+    foreignKey({
+      name: "messages_domain_fk",
+      columns: [t.accountId, t.domainId],
+      foreignColumns: [domains.accountId, domains.id],
+    }),
+    foreignKey({
+      name: "messages_contact_fk",
+      columns: [t.accountId, t.contactId],
+      foreignColumns: [contacts.accountId, contacts.id],
+    }),
+    unique("messages_account_id_idempotency_key_key").on(t.accountId, t.idempotencyKey),
+  ],
+);
+
+// Every action by a person, an agent or a key.
+export const activityLogEntries = pgTable(
+  "activity_log_entries",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId("act")),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    actorType: actorType("actor_type").notNull(),
+    actorId: text("actor_id"),
+    action: text("action").notNull(),
+    targetType: text("target_type"),
+    targetId: text("target_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("activity_log_entries_account_id_created_at_idx").on(t.accountId, t.createdAt)],
+);
