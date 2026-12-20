@@ -4,6 +4,31 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 06: Suppress an address (branch `feat/core-suppress-address`)
+
+**Date:** 2026-12-20
+**Scope:** PR 2 of the 10 PRs Mridu allowed while away. It is stacked on PR 7 (`feat/core-send-transactional`), because PR 7 is still open. The agent could not merge PR 7: the guard hook blocks merges, and Mridu then said to keep building.
+**Done:**
+- `suppressAddress` in `packages/core`. Safe to repeat and safe under a race. An unsubscribe also marks an existing contact unsubscribed.
+- `packages/db` re-exports `ne` as well.
+- No migration, no API or MCP change, no new package.
+
+**Decisions:** D-007 (proposed) in `docs/DECISIONS.md`, with three open questions.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
+- `pnpm test`: 24 of 24 pass. `pnpm test:safeguards`: 6 of 6 pass.
+- `pnpm test:db`: 47 of 47 pass, 12 of them new, against a throwaway Postgres 16 that was removed afterwards. `pnpm db:check`: no drift.
+- Test strength: I broke the code twice on purpose. Without the contact update, 2 tests failed. Without the conflict handling, 3 tests failed. I restored both and all 47 passed.
+- Not run: `test:workers`, `test:access`, `test:approval`, `size`. They do not exist yet.
+
+**Not done:**
+- Lifting a suppression. Who may call this. Bounce rules.
+- Mridu must answer the open questions in D-005, D-006 and D-007, and merge PR 7 first, then this PR.
+
+**Status:** Complete
+
+---
+
 ## Session 05: First transactional send (branch `feat/core-send-transactional`)
 
 **Date:** 2026-12-20
