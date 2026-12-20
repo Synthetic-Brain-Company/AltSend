@@ -4,6 +4,33 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 03: Seed and schema drift check (branch `feat/db-seed-and-drift-check`)
+
+**Date:** 2026-12-20
+**Scope:** Finish Phase 1. Mridu chose: `db:seed` and a better `db:check`, with no new packages. `pnpm dev` waits for Phase 2.
+**Done:**
+- `pnpm db:seed`: adds two made-up accounts. Safe to run twice. Refuses any database host that is not local.
+- `pnpm db:check`: now also fails when `src/schema.ts` has a change with no migration (`packages/db/scripts/check-drift.mjs`). It removes any file it made.
+- No migration, no API or MCP change, no new package.
+
+**Decisions:** none new. Moved `pnpm dev` from Phase 1 to Phase 2 in `docs/ROADMAP.md`.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass.
+- `pnpm lint`: 60 files, no errors.
+- `pnpm test`: 5 of 5 pass. `pnpm test:db`: 2 of 2 pass, against a throwaway Postgres 16 in this container, removed afterwards.
+- By hand: seed run twice gave "Added 2" then "Added 0". Seed refused `db.example.org`. The drift check passed on the clean schema, failed after I added a column with no migration, and passed again after I reverted it. The working tree was clean each time.
+- No automated test covers the seed or the drift script. I checked them by hand only.
+- Not run: `test:workers`, `test:access`, `test:approval`, `test:safeguards`, `size`. They do not exist yet.
+
+**Not done:**
+- `pnpm dev` (Phase 2).
+- Automated tests for `db:seed` and `db:check`.
+- D-004 (the `accounts` columns) and the roadmap draft are still not confirmed by Mridu.
+
+**Status:** Complete
+
+---
+
 ## Session 02: Phase 1 foundations (branch `feat/phase-1-foundations`)
 
 **Date:** 2026-12-19

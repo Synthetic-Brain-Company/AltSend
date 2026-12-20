@@ -14,7 +14,8 @@
     "test:db": "vitest run --dir packages/db",
     "db:generate": "pnpm --filter @altsend/db run db:generate",
     "db:migrate:local": "pnpm --filter @altsend/db run db:migrate:local",
-    "db:check": "pnpm --filter @altsend/db run db:check"
+    "db:check": "pnpm --filter @altsend/db run db:check",
+    "db:seed": "pnpm --filter @altsend/db run db:seed"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
