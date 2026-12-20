@@ -40,7 +40,14 @@ importers:
 
   packages/billing: {}
 
-  packages/core: {}
+  packages/core:
+    dependencies:
+      '@altsend/db':
+        specifier: workspace:*
+        version: link:../db
+      '@altsend/safeguards':
+        specifier: workspace:*
+        version: link:../safeguards
 
   packages/db:
     dependencies:

@@ -2,6 +2,26 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-006: First transactional send in `packages/core`
+
+**Date:** 2026-12-20
+**Status:** Proposed. Mridu said to go with the agent's defaults. Please review once.
+
+`sendTransactional(db, config, input)` accepts one email: it checks it, saves a queued message and a contact, and writes an activity entry, all in one transaction. It does not call SES or a queue, and it stores no body yet.
+
+It refuses only for these reasons. Each has a stable code and names the field: `invalid_email`, `invalid_subject`, `sender_domain_not_allowed` (free mailbox), `sender_domain_not_found` (another account's domain looks the same), `sender_domain_not_verified`, `recipient_suppressed`. Plans, contact limits and marketing rules never stop it.
+
+The same idempotency key in one account returns the same message, with `duplicate: true`. Five sends at once with one key make one message.
+
+Open questions for Mridu:
+1. **Free-mailbox list.** The list is not in the code. The caller passes it as config. Where does it live: a settings table, a Worker variable, or a file? Which domains are on it?
+2. **Unsubscribe and transactional mail.** `CLAUDE.md` says an unsubscribe suppresses the address, and a suppressed address stops transactional mail. So a person who unsubscribes from marketing gets no password reset. Is that intended? A contact marked unsubscribed but with no suppression still gets transactional mail today.
+3. **Who may call it.** This function trusts the account and actor it is given. Roles and key scopes arrive with auth. No door may call it before that.
+4. **Stream auto-pause** is not checked yet. It needs the bounce and complaint data.
+5. **Body, queue and SES** come in later PRs.
+
+Also in this PR: `packages/db`, `packages/safeguards` and `packages/core` get an `exports` entry, and `packages/db` re-exports `and` and `eq` from Drizzle, so `core` needs no new dependency.
+
 ## D-005: Tables for the send path
 
 **Date:** 2026-12-20

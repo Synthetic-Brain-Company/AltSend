@@ -4,6 +4,35 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 05: First transactional send (branch `feat/core-send-transactional`)
+
+**Date:** 2026-12-20
+**Scope:** The send logic in `packages/core`, as agreed after PR 6, with no new packages.
+**Done:**
+- `packages/safeguards`: `checkSenderDomain`. The free-mailbox list is passed in as config. It is not in code.
+- `packages/core`: `sendTransactional` and `normalizeEmail`. One transaction: check, save contact (never subscribed), save queued message, write activity entry. Safe to repeat with an idempotency key, also under a race.
+- `exports` entries for `db`, `safeguards` and `core`. `db` exports a `Db` type and re-exports `and` and `eq`.
+- Scripts: `test:safeguards`, and `test:db` now runs every `*.db.test.ts`.
+- No migration, no API or MCP change, no new package.
+- Mid-session, Mridu said the agent may run commands, merge PRs and delete GitHub branches for the next 10 PRs, and that Mridu is away. This is PR 1 of those 10. The guard hook still blocks merges, and the agent does not change the hook.
+
+**Decisions:** D-006 (proposed) in `docs/DECISIONS.md`, with five open questions.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: 67 files, no errors.
+- `pnpm test`: 24 of 24 pass. `pnpm test:safeguards`: 6 of 6 pass.
+- `pnpm test:db`: 35 of 35 pass, 18 of them new, against a throwaway Postgres 16 that was removed afterwards. `pnpm db:check`: no drift.
+- Test strength: I broke the code twice on purpose. Without the suppression check, the suppression test failed. Without the race handler, the five-at-once test failed. I restored both and all 35 passed.
+- Not run: `test:workers`, `test:access`, `test:approval`, `size`. They do not exist yet.
+- Problems on the way: the worker restarted and lost the test Postgres, so I started a new one. `core` needed Node types to compile `ids`. A first pass of the safeguards files partly failed to write, so I checked what existed and wrote them again.
+
+**Not done:**
+- The queue, the SES call, the body, stream auto-pause, and who may call the function.
+- Mridu must answer the five questions in D-006, and the open ones in D-005.
+
+**Status:** Complete
+
+---
+
 ## Session 04: Phase 2 tables (branch `feat/phase-2-schema`)
 
 **Date:** 2026-12-20
