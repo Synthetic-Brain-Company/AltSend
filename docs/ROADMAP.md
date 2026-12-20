@@ -6,7 +6,7 @@
 |---|---|---|---|
 | 0 | Scaffold | pnpm workspace, Turborepo, strict TypeScript, Biome, Vitest, the folders from the repo map, starter docs | Done and merged (PR 3) |
 | 1 | Foundations | `packages/ids` with `generateId(prefix)`, `packages/db` with Drizzle and the first additive migrations, local Postgres, CI workflows, the other `pnpm` scripts from `CLAUDE.md` | Done and merged: ids, db with one `accounts` table, `compose.yaml`, CI workflow (PR 4). `db:seed` and a schema drift check were added after PR 4. `pnpm dev` moves to Phase 2, because it needs the apps |
-| 2 | Send path | Transactional send in `packages/core`, separate queues, SES through the rate-limiter Durable Object, SES events | Not started |
+| 2 | Send path | Transactional send in `packages/core`, separate queues, SES through the rate-limiter Durable Object, SES events | In progress. Tables for domains, contacts, suppressions, messages and the activity log (D-005, proposed). Next: transactional send logic in `packages/core`, with no new packages |
 | 3 | Safeguards and broadcasts | Consent, suppression, auto-pause, warm-up caps, broadcasts, the approval gate | Not started |
 | 4 | API and MCP | `/v1`, `/resend`, agent keys, the 8 MCP tools | Not started |
 | 5 | Billing | Polar, active contacts, plan limits | Not started |

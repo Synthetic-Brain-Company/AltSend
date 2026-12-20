@@ -4,6 +4,36 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 04: Phase 2 tables (branch `feat/phase-2-schema`)
+
+**Date:** 2026-12-20
+**Scope:** Mridu confirmed D-004 and asked the agent to start the next PR with its own defaults. The agent chose the first slice of Phase 2: the tables, with no logic yet.
+**Done:**
+- D-004 marked confirmed.
+- Tables `domains`, `contacts`, `suppressions`, `messages`, `activity_log_entries`, plus six enums. Migration `0001_hesitant_quasimodo.sql`: creates only, SQL read, additive. `accounts` is unchanged.
+- Database rules: lower-case checks on emails and domain names, per-account unique keys, and links from `messages` to domains and contacts that include the account.
+- 15 new database tests in `packages/db/src/schema.db.test.ts`.
+- No new package. No API or MCP change.
+
+**Decisions:** D-005 (proposed) in `docs/DECISIONS.md`, with four open questions for Mridu.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass.
+- `pnpm lint`: 61 files, no errors.
+- `pnpm test`: 5 of 5 pass. `pnpm test:db`: 17 of 17 pass, against a throwaway Postgres 16 in this container, removed afterwards.
+- `pnpm db:check`: no problem and no schema drift.
+- Test strength: I gave one test a wrong constraint name. It failed, as it should. I restored it and all 17 passed.
+- I wanted a second proof by removing a constraint by hand in the test database. The guard hook blocked that command, so I did not.
+- Not run: `test:workers`, `test:access`, `test:approval`, `test:safeguards`, `size`. They do not exist yet.
+
+**Not done:**
+- Transactional send logic in `packages/core`. It is the next PR.
+- Consent records, lists, templates, broadcasts and events.
+- Mridu must review the D-005 columns and answer its four questions.
+
+**Status:** Complete
+
+---
+
 ## Session 03: Seed and schema drift check (branch `feat/db-seed-and-drift-check`)
 
 **Date:** 2026-12-20
