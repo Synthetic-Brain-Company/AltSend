@@ -2,6 +2,22 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-007: Suppressing an address
+
+**Date:** 2026-12-20
+**Status:** Proposed. Mridu said to go with the agent's defaults. Please review once.
+
+`suppressAddress` in `packages/core` stops all mail to one address in one account. Reasons: unsubscribe, bounce, complaint, manual. It is safe to repeat. Five calls at once make one suppression. The first reason stays.
+
+- An unsubscribe also marks an existing contact as unsubscribed. It does not create a contact. A bounce, a complaint or a manual block leaves the contact status alone.
+- The activity log gets `address.suppressed` and, when a contact really changed, `contact.unsubscribed`. Entries name rows by ID and hold no address.
+- **Nothing removes a suppression.** No function for it exists. `CLAUDE.md` says nothing re-adds a suppressed address, and deleting data goes through the approval gate.
+
+Open questions for Mridu:
+1. How does a suppression get lifted, for example when a person asks to be added back? It must go through the approval gate. It needs a design first.
+2. A bounce usually is not forever (a full mailbox). Should a bounce suppression expire, or only hard bounces suppress? The bounce rules belong to the SES events work.
+3. Same as D-006 question 3: who may call this is not checked yet.
+
 ## D-006: First transactional send in `packages/core`
 
 **Date:** 2026-12-20

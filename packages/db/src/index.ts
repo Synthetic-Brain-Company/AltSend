@@ -1,4 +1,4 @@
-export { and, eq } from "drizzle-orm";
+export { and, eq, ne } from "drizzle-orm";
 export { createDb, type Db } from "./client.js";
 export {
   accounts,
