@@ -2,6 +2,54 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-016: Mridu's answers to the open questions
+
+**Date:** 2026-12-22
+**Status:** Confirmed by Mridu in the session, as listed. One item is Proposed: the name `/compat` (item 15), because Mridu said "you do best".
+
+Mridu answered 16 questions. Fifteen took the agent's recommendation. One was left to the agent. This entry is the one place that holds the answers. Nothing here is built yet unless it says so.
+
+**Auto-pause (D-013, D-014, D-015)**
+1. **A transactional stream may pause** on its own numbers. A person is alerted at once. (Built: the pause. Not built: the alert.)
+2. **An owner or an admin may lift a pause,** through the approval gate. A developer, a marketer or an agent key never can. (Not built.)
+3. **`minSample` is 1,000 emails.** It goes in settings. The caller passes it to `evaluateAutoPause`. (Not built: the setting.)
+4. **A soft bounce does not suppress an address** (D-012). This is how the code works today.
+5. **A complaint counts when it arrived in the last 30 days,** even if its message is older (D-015). This is how the code works today.
+6. **The bounce rate for the transactional stream uses the last 500 emails of that stream.** A marketing broadcast is judged per send, as before. (Not built: `checkAutoPause` judges only complaints today.)
+
+**Suppression and storage (D-005, D-006, D-007)**
+7. **An unsubscribe blocks marketing only.** A bounce or a complaint blocks all mail. This needs a small, additive change: a scope on each suppression, and `sendTransactional` must block only the scope "all". Today every suppression blocks all mail, so an unsubscribe would wrongly stop a password reset. (Not built. It is the next change to make.)
+8. **Suppressions are per account.** No list is shared between customers. This is how the code works today.
+9. **Email bodies go to R2,** and Postgres keeps only the key. (Not built. It needs Wrangler and an R2 bucket.)
+
+**Roles, approvals and checks**
+10. **The roles are owner, admin, developer and marketer.** There is no viewer. This settles Known conflict 1.
+11. **A signed approval link lasts 24 hours.** An expired link needs a new one. This settles Known conflict 2.
+12. **The pre-send check blocks only on legal must-haves and on marketing sent as transactional.** Any other problem, such as a broken link, is a warning that a person may accept. This settles Known conflict 3.
+
+**Billing and limits**
+13. **Over a plan's contact count:** keep sending, warn, and move the plan up at the next bill. A billing limit never holds mail.
+14. **The 30 email marketing ceiling is per contact.** No single person gets more than 30 marketing emails. This is **not** the planning default (pooled). Check `docs/BILLING.md` when it is written, because it may assume pooled.
+
+**Product**
+15. **The public API.** Mridu said: "you do best but dont include words or paths like resend, we might get into law suits".
+   - The host is `api.altsend.dev`. The product API is `/v1`. This follows `CLAUDE.md`. The host comes from config, not from code.
+   - **The compatibility path is `/compat`** (proposed name, please confirm). Customers set their base URL to `https://api.altsend.dev/compat` and keep their key format. The paths and bodies below it are the shapes they already use.
+   - The name of the other sender does not appear in a public path, a public doc, marketing or a code name. It appears only here, so engineers know which shapes to copy. `CLAUDE.md` points to this entry.
+   - No `/resend` code exists, so this renames nothing that customers can see. `CLAUDE.md`, `AGENTS.md`, `docs/ROADMAP.md` and the two skills are updated in this change.
+   - **Please ask a lawyer** whether copying the request and response shapes is fine, and how the product may say "works with" in public. A new name does not settle that question.
+16. **No hosted sign-up forms for the first release.** Opt-ins come in through the API, the dashboard and imports, each with a source and a note. Double opt-in comes later with the forms.
+
+**Still open (not asked yet)**
+- Who may call each `packages/core` function (D-008).
+- The display name rules, the message-ID tag and who builds the unsubscribe link (D-009).
+- The SES region setting, and which SES errors map to `ses_block` (D-010).
+- Send limiter: priority, one limiter per account or shared, and how the warm-up cap grows (D-011).
+- How often the auto-pause job runs, and who is told on a pause and how (D-015).
+- Postgres host, SES region at launch, SES tenant fee and margin keep their defaults in `CLAUDE.md`.
+
+**Next changes these answers make:** (a) the suppression scope, with its migration and tests; (b) the minimum-sample setting; (c) the 500-email bounce check; (d) the per-contact ceiling; (e) roles and the 24 hour link, when auth is built.
+
 ## D-015: Counting complaints and pausing a stream
 
 **Date:** 2026-12-22

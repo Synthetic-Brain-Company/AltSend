@@ -34,7 +34,7 @@ Read only what the task needs:
 |---|---|
 | Scope, plans, what ships and what waits | `docs/PRD.md` |
 | Workers, queues, Workflows, data, send flow | `docs/ARCHITECTURE.md` |
-| Any change to `/v1`, `/resend` or an MCP tool | `docs/API.md` (a contract) |
+| Any change to `/v1`, `/compat` or an MCP tool | `docs/API.md` (a contract) |
 | Built-in agents, agent keys, approvals, MCP | `docs/AI_AGENTS.md` |
 | Plans, active contacts, limits, margin | `docs/BILLING.md` |
 | SES, warm-up, bounces, complaints, auto-pause | `docs/DELIVERABILITY.md` |
@@ -61,7 +61,7 @@ All **(proposed)** until built. Versions are pinned in `package.json`. Do not up
 
 - **Language and repo:** TypeScript (strict). pnpm workspaces + Turborepo. **pnpm only**, never npm, yarn or bun
 - **Runtime:** Cloudflare Workers (`api`, `pipeline`, `edge`), KV, R2, Queues (separate transactional and marketing queues), Workflows, Durable Objects (SES rate limiter, agent kill switch), Cron
-- **API:** Hono + Zod. Public path `/v1` and a Resend-compatible `/resend`
+- **API:** Hono + Zod. Public paths `/v1` and `/compat` (a compatibility API for customers who switch from another sender)
 - **Data:** Postgres through Hyperdrive (Neon for the beta), Drizzle ORM
 - **Sending:** SES v2 `SendEmail` with raw MIME via aws4fetch. Events: SES → EventBridge → `edge` Worker → queue
 - **Auth and billing:** Better Auth, Polar
@@ -133,7 +133,7 @@ IMPORTANT: `.claude/hooks/guard.mjs` blocks or asks about many of these, and CI 
 3. **Transactional mail is never held** by contact limits, the 30-email marketing ceiling, warm-up caps for marketing or marketing review rules. Only a suppressed address, an unverified domain, that stream's own auto-pause or an SES block can stop it.
 4. **Consent and safeguards.**
    - A transactional send creates a contact as "never subscribed". Marketing goes only to contacts with a stored opt-in.
-   - Every marketing email has one-click unsubscribe (`List-Unsubscribe` and `List-Unsubscribe-Post`). Unsubscribes, bounces and complaints suppress the address at once. Nothing re-adds a suppressed address.
+   - Every marketing email has one-click unsubscribe (`List-Unsubscribe` and `List-Unsubscribe-Post`). Unsubscribes, bounces and complaints suppress the address at once. An unsubscribe blocks marketing only. A bounce or a complaint blocks all mail (D-016). Nothing re-adds a suppressed address.
    - The sender domain must be verified. Free-mailbox senders (gmail.com and similar) are refused.
    - Transactional and marketing use separate streams and queues.
    - Auto-pause is on for every account (4% bounce rate per send, 0.08% complaint rate over 30 days). The numbers live in `packages/safeguards` and `docs/DELIVERABILITY.md`. Loosening them needs a `docs/DECISIONS.md` entry approved by Mridu.
@@ -141,7 +141,7 @@ IMPORTANT: `.claude/hooks/guard.mjs` blocks or asks about many of these, and CI 
 5. **Secrets.** AWS, Polar and model keys are encrypted at rest (`docs/SECURITY.md`). Agent keys are shown once and stored only as a hash, and the dashboard shows only the last 4 characters. A key never reaches a model: a tool uses it inside the Worker and returns only the result.
 6. **Personal data.** Never log email addresses, message bodies, tokens or keys. Fixtures and seeds use made-up people at `example.com` and `example.org`.
 7. **Test integrity.** Never skip, delete or weaken a test. Never lower a size or coverage limit, update snapshots, loosen access, approval or safeguard tests or lint rules, or add `continue-on-error`, unless the session prompt approves it in plain words. Add the `approved-test-change` PR label only for a change Mridu named in this session. Never add `destructive-migration`: only Mridu does.
-8. **The API is a contract.** Never remove or rename a field, route, error code or MCP tool in `/v1`, `/resend` or `/mcp`. Add new ones. A breaking change needs `/v2` and an approved decision. `/resend` keeps Resend's request and response shapes, so customers switch with a URL and a key.
+8. **The API is a contract.** Never remove or rename a field, route, error code or MCP tool in `/v1`, `/compat` or `/mcp`. Add new ones. A breaking change needs `/v2` and an approved decision. `/compat` keeps the request and response shapes that customers already use, so they switch with a URL and a key. The name of the other sender never appears in a public path, public doc or code name (D-016).
 9. **No hard-coded values.** Domains, prices, plan limits and safeguard numbers come from config or settings. The owner doc for each number says where.
 
 ---
@@ -179,8 +179,8 @@ IMPORTANT: `.claude/hooks/guard.mjs` blocks or asks about many of these, and CI 
   | `pau_` | stream pause | | |
 
 - **Names:** files `kebab-case`, types and components `PascalCase`, variables and functions `camelCase`, constants `SCREAMING_SNAKE_CASE`, JSON fields `camelCase`. Better Auth tables keep its singular names. Our tables are plural `snake_case`.
-- **Roles:** owner, admin, developer, marketer **(see Known conflicts)**. Agent keys get scopes, never a role. Check role or scope on every route and tool.
-- **Validation and errors:** Zod on every body, query, tool input and webhook. One error shape, `{ "error": { "code", "message", "field" } }`, with stable `snake_case` codes. `/resend` returns Resend's error shape. Handle failures at every I/O boundary.
+- **Roles:** owner, admin, developer, marketer (D-016). Agent keys get scopes, never a role. Check role or scope on every route and tool.
+- **Validation and errors:** Zod on every body, query, tool input and webhook. One error shape, `{ "error": { "code", "message", "field" } }`, with stable `snake_case` codes. `/compat` returns the error shape that customers already use. Handle failures at every I/O boundary.
 - **Safe retries:** every create route accepts an `Idempotency-Key`. Every SES send carries our message ID.
 - **Pagination:** cursor based, never offset. **TypeScript:** no `any`, use `unknown` and narrow.
 - **UI:** follow `DESIGN.md`.
@@ -251,24 +251,17 @@ If you hit a doc conflict, a blocking open decision or a rule that looks wrong, 
 
 Remove a line when Mridu settles it and log it in `docs/DECISIONS.md`. Default in brackets. Build on a default only after saying so in the PR.
 
-- Is the 30 marketing emails per contact ceiling pooled across the account, or per contact? [pooled]
-- What happens over a plan's contact count? [keep sending, warn, move the plan up at the next bill]
 - Postgres host. [Neon for the beta]
 - SES region at launch. [US East only]
 - SES tenant fee and per-customer account cost. Unknown. Track from the beta.
-- Public API base URL: `api.altsend.dev/v1` and `/resend`, or `api.altsend.com/emails`.
-- Hosted sign-up forms: double opt-in and consent proof assume them, but no screen or MVP feature builds a form builder.
 - Margin: $0.18 per 1,000 emails assumed. Daily senders lose money from Growth up. Accepted, tracked from the beta.
 
 ## Known conflicts between the planning documents
 
 Do not pick a side silently. Ask Mridu when your task touches one, then record the answer.
 
-1. **Roles:** tech stack says owner, admin, developer, viewer. Screens say owner, admin, developer, marketer.
-2. **Signed approval link lifetime:** 72 hours (tech stack) or 24 hours (screens).
-3. **Pre-send check blocking:** the MVP blocks only on legal must-haves and marketing sent as transactional. The screens block on any "Fix" result, such as a broken link.
-4. **Tracking host:** `links.ledgerly.app`, `links.mail.ledgerly.app` and `t.mail.acme.dev` are made-up samples. The real host comes from config.
-5. **Stale design files:** `06-screens.md`, `03-layout.md` and the design README still list self-hosted screens the MVP dropped. The MVP document and `docs/SCREENS.md` are the master.
+1. **Tracking host:** `links.ledgerly.app`, `links.mail.ledgerly.app` and `t.mail.acme.dev` are made-up samples. The real host comes from config.
+2. **Stale design files:** `06-screens.md`, `03-layout.md` and the design README still list self-hosted screens the MVP dropped. The MVP document and `docs/SCREENS.md` are the master.
 
 ---
 

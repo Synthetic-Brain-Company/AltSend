@@ -46,7 +46,7 @@ Rules:
 ## 3. Update the other docs
 
 - If a phase changed state, update its row in `docs/ROADMAP.md`.
-- If you changed `/v1`, `/resend` or an MCP tool, check that `docs/API.md` says the same thing.
+- If you changed `/v1`, `/compat` or an MCP tool, check that `docs/API.md` says the same thing.
 - If you added a table, check that its ID prefix is in `CLAUDE.md` > Conventions.
 - If you changed how secrets, sign-in, keys or approvals work, check `docs/SECURITY.md` and `docs/AI_AGENTS.md`.
 - If you changed a price, plan limit or safeguard number, change it only in the doc that owns it (`docs/BILLING.md`, `docs/DELIVERABILITY.md` or `docs/SAFEGUARDS.md`).

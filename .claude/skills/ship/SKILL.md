@@ -31,7 +31,7 @@ gh pr view --json number,url || gh pr create --fill --base main
 The branch is named `<type>/<short-name>` and the PR title is a conventional commit line. Say in the PR body:
 
 - If a migration is not additive. Mridu must not merge it before the `destructive-migration` label is added, which only a human adds. Tell the user.
-- If `/v1`, `/resend` or an MCP tool changed. List the added fields, routes or tools. A removal or rename is not allowed.
+- If `/v1`, `/compat` or an MCP tool changed. List the added fields, routes or tools. A removal or rename is not allowed.
 - If you added a dependency, with its licence.
 - If a rule, an open decision or a known conflict from `CLAUDE.md` came up, and what Mridu answered.
 
