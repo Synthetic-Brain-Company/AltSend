@@ -4,6 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "types": "wrangler types",
+    "typecheck": "wrangler types && tsc --noEmit",
+    "test:workers": "vitest run"
+  },
+  "dependencies": {
+    "@altsend/safeguards": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.13.2",
+    "wrangler": "4.176.2"
   }
 }

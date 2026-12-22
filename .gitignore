@@ -9,3 +9,5 @@ coverage/
 !.env.example
 *.log
 .DS_Store
+# Made by `wrangler types` (about 700 KB). The typecheck makes it.
+worker-configuration.d.ts

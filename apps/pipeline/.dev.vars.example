@@ -1,0 +1,5 @@
+# Copy this file to `.dev.vars` for local work. These are made-up values, not the real limits.
+# The real numbers are set in the Cloudflare settings for each environment (D-029).
+SES_RATE_PER_SECOND=1
+SES_BURST=1
+MARKETING_DAILY_CAP=0

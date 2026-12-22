@@ -4,6 +4,32 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 30: The send limiter Durable Object (branch `feat/send-limiter-durable-object`)
+
+**Date:** 2026-12-22
+**Scope:** Mridu said "Start Cloudflare side". The first piece is the send limiter, the gate that every SES call must pass.
+**Done:**
+- `SendLimiter` Durable Object in `apps/pipeline`, its settings reader, `wrangler.jsonc`, and the tests in the real Cloudflare runtime.
+- `pnpm test:workers`, a new CI job for it, and `.gitignore` for the generated types file.
+- D-029, a glossary row, the roadmap line, and D-025 item (c) now says the limiter is done.
+
+**Packages:** `wrangler` 4.176.2 and `@cloudflare/vitest-plugin` 1.13.2, exact, only in `apps/pipeline`. Mridu approved the test package by its old name. I installed it, and pnpm warned that it is retired and wants Vitest 4. I stopped, removed it (restored the lockfile), and asked again. Mridu approved the new name.
+**Decisions:** D-029 (Proposed), with two open questions about where the numbers live and what they are.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
+- `pnpm test`: 208 of 208 pass, 47 of them new (the settings text rules). `pnpm test:workers`: 12 of 12 pass in the real runtime, exit status 0.
+- `pnpm test:safeguards`: 50 of 50 pass.
+- Not run in this session: `pnpm test:db` and `pnpm db:check`, because no table or database code changed. CI runs the database job.
+- **Test strength:** 11 deliberate breaks, each failed at least 1 test: no stream check, state never saved, state saved on a held send, a wait between reading and saving (3 tests failed, so the 20-at-once test works), saved state ignored, every send treated as marketing, every send treated as transactional, retry time always 0, a missing cap treated as none, any `Number()` text accepted, and the range check skipped. I restored every break.
+- `wrangler deploy --dry-run` bundles the Worker (4.5 KiB, it includes the `safeguards` code). I did not deploy.
+- Not run, because the scripts do not exist yet: `test:access`, `test:approval`, `size`.
+
+**Not done:** Nothing calls the limiter yet. No per-account cap, no real numbers, no warm-up schedule. Six old remote branches still need deleting by hand.
+
+**Status:** Complete
+
+---
+
 ## Session 28: The send functions read the free-mailbox list themselves (branch `feat/send-reads-free-mailbox-list`)
 
 **Date:** 2026-12-22

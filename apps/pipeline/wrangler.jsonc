@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "altsend-pipeline",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // No usage data goes to anyone from our commands.
+  "send_metrics": false,
+  // The send limiter. Every SES call asks it for a slot first (D-011, D-029).
+  // The three settings it reads (SES_RATE_PER_SECOND, SES_BURST, MARKETING_DAILY_CAP) are not set
+  // here. Real numbers are Mridu's call. Without them the limiter throws and nothing sends.
+  // Local values live in `.dev.vars` (see `.dev.vars.example`).
+  "durable_objects": {
+    "bindings": [{ "name": "SEND_LIMITER", "class_name": "SendLimiter" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SendLimiter"] }]
+}
