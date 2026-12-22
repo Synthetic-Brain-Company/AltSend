@@ -2,6 +2,34 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-026: Changing the unsubscribe secret without breaking old links
+
+**Date:** 2026-12-22
+**Status:** Proposed. Mridu asked for this ("Let the unsubscribe secret change without breaking old links"), which is item 1 of D-025. The setting name and how a change is done are the agent's design. Please review once.
+
+The unsubscribe link is locked with a secret (D-024). Before this change, a new secret meant that every link in mail already sent stopped working. A person who opens an old email and cannot unsubscribe is the worst result for a mail sender. Now the secret can change safely.
+
+- **A new optional setting, `previousSecrets`,** sits next to `secret` in the config. It is a list of old secrets.
+- **New links are always signed with `secret`,** the newest one. An old secret never signs.
+- **Reading a link tries `secret` first, then each old secret.** A link made with any of them works. A link made with a secret that is in none of them is refused, as before.
+- **Each old secret must be 32 characters or more,** as the current one must. A short old secret throws at start-up, and the message never holds the secret. The builder checks the list too, so a bad list stops at start-up and not at the first click.
+- **No existing setting or test changed.** A config with no `previousSecrets` works exactly as before.
+
+**How to change the secret (plain steps):**
+1. Make a new secret of 32 characters or more.
+2. Put the new secret in `secret`.
+3. Move the old secret into `previousSecrets`. Do not delete it.
+4. Keep it there for as long as mail it signed can still be opened. Links never expire, so this can be a very long time.
+
+**If a secret leaks:** take it out of `previousSecrets` as well. Then nobody can forge a link with it. The cost is that links it signed stop working, so those people cannot unsubscribe from the old email until they get a new one. Choose by how bad the leak is.
+
+**What this does not do yet.**
+- Nothing loads these settings, because no app exists yet. The caller will read `baseUrl`, `secret` and `previousSecrets` from its environment.
+- There is no limit on how many old secrets the list holds. Each link click does one check per secret. A long list makes each click a little slower. I think this is fine for a handful of secrets over many years.
+
+Open questions for Mridu:
+1. **Should the code limit the list to a small number, for example five old secrets?** I think no. The list comes from our own settings, and nobody else can make it longer.
+
 ## D-025: Mridu's third round of answers
 
 **Date:** 2026-12-22
@@ -10,7 +38,7 @@
 These answers close the open questions in D-019, D-020, D-021, D-022, D-023 and D-024. They also close the questions in D-002, D-005, D-006, D-008 and D-012 that D-016 and D-018 had not named. The older entries keep their text. This entry is the one place that holds the answers. "Built" means the code already works this way. "Not built" means a later change must do it.
 
 **The unsubscribe link (D-024)**
-1. **The link secret can be changed later without breaking old links.** The reader accepts a list of secrets, the newest first. The newest signs new links, and every secret in the list can read. **Not built.** It is a small, additive change to `readUnsubscribeToken` and `buildUnsubscribeLink`, and it must be done before launch. (D-024 question 1)
+1. **The link secret can be changed later without breaking old links.** The reader accepts a list of secrets, the newest first. The newest signs new links, and every secret in the list can read. **Built:** see D-026. (D-024 question 1)
 2. **The word in the link stays `/unsubscribe/`.** It is permanent once mail goes out. Built. (D-024 question 2)
 3. **A link never expires.** People read old mail for months. Built. (D-024 question 3)
 
@@ -46,7 +74,7 @@ These answers close the open questions in D-019, D-020, D-021, D-022, D-023 and 
 - The old entries D-005 to D-015, D-017 and D-019 to D-024 still say "Proposed" for their design details. Their open questions are answered here.
 
 **Next changes these answers make:**
-(a) The link secret list, which is small and needs no new package.
+(a) Done: the link secret list (D-026).
 (b) The free-mailbox settings table, with its migration and a starting list.
 (c) The Cloudflare side, which needs Hono, Zod and Wrangler. Mridu approved them. The queue job, the unsubscribe route, the rate-limiter and the `/switch` name reader all wait for it.
 

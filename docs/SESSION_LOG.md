@@ -4,6 +4,30 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 26: Changing the unsubscribe secret without breaking old links (branch `feat/unsubscribe-secret-list`)
+
+**Date:** 2026-12-22
+**Scope:** Mridu said "Let the unsubscribe secret change without breaking old links". This builds item 1 of D-025.
+**Done:**
+- `UnsubscribeConfig` has a new optional `previousSecrets` list. New links are signed with `secret`. Reading tries `secret` first, then each old secret.
+- Each old secret must be 32 characters or more. A short one throws at start-up, in both the builder and the reader, and the message never holds the secret.
+- D-026, the roadmap line, and D-025 item 1 now says "Built".
+
+**Decisions:** D-026, with one open question (a limit on the list size). The setting name is Proposed.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
+- `pnpm test`: 161 of 161 pass, 9 of them new. `pnpm test:safeguards`: 50 of 50 pass.
+- `pnpm test:db`: 187 of 187 pass on a throwaway Postgres 16 that was removed afterwards. `pnpm db:check`: no drift. (No schema change this session.)
+- Test strength: eight deliberate breaks, each failed at least 1 test: the reader ignoring old secrets, the reader trying only the first old secret, the builder signing with an old secret, an old secret always trusted, old secrets not length-checked, the error holding the secret, the reader skipping the newest secret, and the builder not checking the old list. I restored all eight.
+- No old test changed. The test file gained 99 lines and lost none. All 84 older email tests passed before I added any new one.
+- Not run: `test:workers`, `test:access`, `test:approval`, `size`. They do not exist yet.
+
+**Not done:** Loading `baseUrl`, `secret` and `previousSecrets` from an environment (no app exists). The free-mailbox settings table and the Cloudflare side are still next. Six old remote branches still need deleting by hand.
+
+**Status:** Complete
+
+---
+
 ## Session 25: Recording the third round of answers (branch `docs/record-third-answers`)
 
 **Date:** 2026-12-22
