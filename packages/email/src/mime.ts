@@ -4,7 +4,10 @@
 export type MimeInput = {
   // Our message ID, for example msg_abc. Used in the Message-ID header.
   messageId: string;
+  // The address only, with no name in it.
   from: string;
+  // The name people see in their inbox (D-020, D-022). Optional. The builder writes it safely.
+  fromName?: string | undefined;
   to: string;
   subject: string;
   // At least one of text or html is required. With both, the email is multipart/alternative.
@@ -18,6 +21,7 @@ export type MimeInput = {
 export type MimeError = {
   code:
     | "invalid_email"
+    | "invalid_from_name"
     | "invalid_subject"
     | "invalid_message_id"
     | "invalid_date"
@@ -30,10 +34,16 @@ export type MimeError = {
 export type MimeResult = { ok: true; mime: string } | { ok: false; error: MimeError };
 
 const CRLF = "\r\n";
-// A plain address only. Display names are not supported yet.
+// A plain address only. A name goes in `fromName`, never in `from`.
 const ADDRESS = /^[^\s<>()[\],;:"\\@]+@[^\s<>()[\],;:"\\@]+\.[^\s<>()[\],;:"\\@]+$/;
 const MESSAGE_ID = /^[A-Za-z0-9_]{1,64}$/;
 const PRINTABLE_ASCII = /^[\x20-\x7e]*$/;
+// A control character in a header could add a header line or hide text.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: matching control characters is the point.
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/;
+// Words made only of characters that need no quotes (RFC 5322 "atext"), joined by single spaces.
+const PLAIN_NAME = /^[A-Za-z0-9!#$%&'*+\-/=?^_`{|}~]+( [A-Za-z0-9!#$%&'*+\-/=?^_`{|}~]+)*$/;
+const MAX_HEADER_LINE = 78;
 const MAX_PLAIN_SUBJECT = 70;
 // "Subject: " takes 9 characters and "=?UTF-8?B?" with "?=" take 12. 42 bytes become 56
 // base64 characters, so the first line is 77 characters and no line passes 78.
@@ -57,13 +67,12 @@ function base64Lines(text: string): string {
 }
 
 // RFC 2047. Splits on whole characters, so no character is cut in two.
-function encodeSubject(subject: string): string {
-  if (PRINTABLE_ASCII.test(subject) && subject.length <= MAX_PLAIN_SUBJECT) return subject;
+function encodeWords(text: string): string[] {
   const encoder = new TextEncoder();
   const words: string[] = [];
   let chunk = "";
   let chunkBytes = 0;
-  for (const char of subject) {
+  for (const char of text) {
     const size = encoder.encode(char).length;
     if (chunkBytes + size > MAX_WORD_BYTES) {
       words.push(chunk);
@@ -74,7 +83,28 @@ function encodeSubject(subject: string): string {
     chunkBytes += size;
   }
   if (chunk !== "") words.push(chunk);
-  return words.map((word) => `=?UTF-8?B?${toBase64(encoder.encode(word))}?=`).join(`${CRLF} `);
+  return words.map((word) => `=?UTF-8?B?${toBase64(encoder.encode(word))}?=`);
+}
+
+function encodeSubject(subject: string): string {
+  if (PRINTABLE_ASCII.test(subject) && subject.length <= MAX_PLAIN_SUBJECT) return subject;
+  return encodeWords(subject).join(`${CRLF} `);
+}
+
+// The value of the From header (RFC 5322 and RFC 2047). The name is the part people see.
+// - Plain words go in as they are: Example Shop <hello@example.com>
+// - A comma, quote, dot or other special character goes in quotes, with " and \ escaped.
+// - Accents, other scripts, a long name, or text that looks like an encoded word go in encoded
+//   words, each on its own line. The address then follows on its own line.
+function formatFrom(address: string, fromName: string): string {
+  const name = fromName.trim();
+  if (name === "") return address;
+  if (PRINTABLE_ASCII.test(name) && !name.includes("=?")) {
+    const phrase = PLAIN_NAME.test(name) ? name : `"${name.replace(/["\\]/g, "\\$&")}"`;
+    const line = `${phrase} <${address}>`;
+    if ("From: ".length + line.length <= MAX_HEADER_LINE) return line;
+  }
+  return `${encodeWords(name).join(`${CRLF} `)}${CRLF} <${address}>`;
 }
 
 function formatDate(date: Date): string {
@@ -91,7 +121,7 @@ function part(contentType: string, body: string): string {
 }
 
 export function buildRawMime(input: MimeInput): MimeResult {
-  const { messageId, from, to, subject, text, html, date, unsubscribe } = input;
+  const { messageId, from, fromName, to, subject, text, html, date, unsubscribe } = input;
 
   if (!MESSAGE_ID.test(messageId)) {
     return fail(
@@ -105,6 +135,13 @@ export function buildRawMime(input: MimeInput): MimeResult {
   }
   if (!ADDRESS.test(to)) {
     return fail("invalid_email", "The recipient address is not valid. Fix it and try again.", "to");
+  }
+  if (fromName !== undefined && CONTROL_CHARACTER.test(fromName)) {
+    return fail(
+      "invalid_from_name",
+      "The from name cannot have a line break or other control character. Remove it.",
+      "fromName",
+    );
   }
   // A line break in a header would let text add its own headers.
   if (/[\r\n\0]/.test(subject)) {
@@ -121,7 +158,7 @@ export function buildRawMime(input: MimeInput): MimeResult {
 
   const headers = [
     `Date: ${formatDate(date)}`,
-    `From: ${from}`,
+    `From: ${formatFrom(from, fromName ?? "")}`,
     `To: ${to}`,
     `Subject: ${encodeSubject(subject)}`,
     `Message-ID: <${messageId}@${from.slice(from.lastIndexOf("@") + 1)}>`,
