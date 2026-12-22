@@ -4,6 +4,26 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 25: Recording the third round of answers (branch `docs/record-third-answers`)
+
+**Date:** 2026-12-22
+**Scope:** Mridu said: "ask the pending questions as prompts with your recos and get done with all pending decision and use non tech jargon free lang in the questions". This session built nothing. It asked 17 questions in plain words, in five rounds, and recorded the answers.
+**Done:**
+- Read every open question in D-002 to D-024 and sorted out which ones D-016 and D-018 had already closed. 17 were still open.
+- Asked all 17 with a recommendation. Mridu took the recommendation every time.
+- D-025 holds the answers. For each one it says "Built" or "Not built". D-002 is now Confirmed.
+
+**Decisions:** D-025 (Confirmed).
+**Checked:** This is a docs-only change. `pnpm lint` and `pnpm typecheck` pass. No code and no test changed.
+
+**Not done:** None of the "Not built" items in D-025. Seven old remote branches still need deleting by hand.
+
+**Next:** (a) The unsubscribe link secret list. (b) The free-mailbox settings table. (c) The Cloudflare side, which needs Hono, Zod and Wrangler.
+
+**Status:** Complete
+
+---
+
 ## Session 24: The unsubscribe link and the marketing guard (branch `feat/unsubscribe-link`)
 
 **Date:** 2026-12-22
