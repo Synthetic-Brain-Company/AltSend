@@ -4,6 +4,31 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 10: Send limiter rules (branch `feat/safeguards-send-limiter`)
+
+**Date:** 2026-12-22
+**Scope:** PR 6 of the 10 PRs Mridu allowed while away. PR 11 is merged.
+**Done:**
+- `trySendSlot` and its helpers in `packages/safeguards`: an account send rate (token bucket) and a marketing-only daily cap. Pure code, no clock and no storage.
+- Only new files and exports. No existing safeguard test or number was changed.
+- No migration, no API or MCP change, no new package.
+
+**Decisions:** D-011 in `docs/DECISIONS.md`, with three open questions.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
+- `pnpm test`: 84 of 84 pass. `pnpm test:safeguards`: 24 of 24 pass, 18 of them new.
+- One new test failed first because my expectation was wrong, not the code. I fixed the test and said why in the commit.
+- Test strength: I broke the code twice on purpose. With the marketing cap applied to transactional mail, 2 tests failed. With the daily reset removed, 2 tests failed. I restored both and all passed.
+- Not run: `test:db` (no database change), `test:workers`, `test:access`, `test:approval`, `size`. The last four do not exist yet.
+
+**Not done:**
+- The Durable Object that uses this (needs Wrangler). The warm-up schedule. Real numbers for the settings.
+- The remote branches `feat/core-send-transactional` and `feat/phase-2-schema` still exist. The GitHub proxy refused delete requests, so Mridu must delete them.
+
+**Status:** Complete
+
+---
+
 ## Session 09: SES client (branch `feat/email-ses-client`)
 
 **Date:** 2026-12-22
