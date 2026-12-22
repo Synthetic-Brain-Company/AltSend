@@ -9,6 +9,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -34,6 +35,7 @@ export const messageStatus = pgEnum("message_status", [
   "complained",
   "failed",
 ]);
+export const pauseReason = pgEnum("pause_reason", ["bounce_rate", "complaint_rate", "ses_block"]);
 export const emailEventType = pgEnum("email_event_type", [
   "delivered",
   "hard_bounce",
@@ -212,6 +214,32 @@ export const emailEvents = pgTable(
     }),
     unique("email_events_account_id_source_event_id_key").on(t.accountId, t.sourceEventId),
     index("email_events_account_id_message_id_idx").on(t.accountId, t.messageId),
+  ],
+);
+
+// A stream that is paused. Each stream pauses on its own: a marketing pause never touches
+// transactional mail. Only one pause per stream is active at a time. See D-014.
+export const streamPauses = pgTable(
+  "stream_pauses",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId("pau")),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    stream: stream("stream").notNull(),
+    reason: pauseReason("reason").notNull(),
+    createdAt: createdAt(),
+    // Set when the pause is lifted. Nothing sets it yet: lifting goes through the approval gate,
+    // which is not built. A pause with no value here is active.
+    liftedAt: timestamp("lifted_at", { withTimezone: true }),
+  },
+  (t) => [
+    // One active pause per stream. Lifted pauses stay as history.
+    uniqueIndex("stream_pauses_one_active_idx")
+      .on(t.accountId, t.stream)
+      .where(sql`${t.liftedAt} is null`),
   ],
 );
 

@@ -176,6 +176,7 @@ IMPORTANT: `.claude/hooks/guard.mjs` blocks or asks about many of these, and CI 
   | `apr_` | approval request | `sup_` | suppression entry |
   | `act_` | activity log entry | `cns_` | consent record |
   | `tpl_` | template | `run_` | agent run |
+  | `pau_` | stream pause | | |
 
 - **Names:** files `kebab-case`, types and components `PascalCase`, variables and functions `camelCase`, constants `SCREAMING_SNAKE_CASE`, JSON fields `camelCase`. Better Auth tables keep its singular names. Our tables are plural `snake_case`.
 - **Roles:** owner, admin, developer, marketer **(see Known conflicts)**. Agent keys get scopes, never a role. Check role or scope on every route and tool.

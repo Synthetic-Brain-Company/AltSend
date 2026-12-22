@@ -2,6 +2,26 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-014: Stream pauses
+
+**Date:** 2026-12-22
+**Status:** Proposed. Mridu said to go with the agent's defaults. Please review once.
+
+This is the place where an auto-pause is stored and where `sendTransactional` looks for it. The rules that decide a pause are in D-013. The job that counts the mail and calls this comes later.
+
+- **A new table, `stream_pauses`** (`pau_` IDs, added to the table in `CLAUDE.md`). One row per pause: the account, the stream, the reason (`bounce_rate`, `complaint_rate` or `ses_block`), the time, and `lifted_at`. The migration is additive: one type, one table, one index.
+- **One active pause per stream per account.** A partial unique index (`lifted_at` is empty) enforces it. A lifted pause stays as history, and a new pause can follow it. I added `lifted_at` now so lifting later needs no change to the index. Nothing sets it yet.
+- **`pauseStream` in `packages/core`** saves a pause and logs `stream.paused.<stream>` by ID. It is safe to repeat: the first pause and its reason stay, and five calls at once make one pause.
+- **`sendTransactional` now refuses with `stream_paused` when the transactional stream is paused.** It reads only the transactional stream's own pause. A marketing pause never stops transactional mail, and tests prove it. A refused send saves nothing, not even a contact. A repeat of a send that was accepted before the pause still returns the first answer.
+- Another account's pause has no effect.
+
+**What this does not do yet.** The email already in the queue is not stopped by this. The queue job must check the pause before it calls SES. There is no job that decides to pause. **There is no way to lift a pause.** Lifting must go through the approval gate, which is not built. Until it is, a pause can only be lifted by hand in the database.
+
+Open questions for Mridu:
+1. This is the only way left to stop transactional mail, as `CLAUDE.md` allows ("that stream's own auto-pause"). Is a plain refusal right, or should the sender get a softer message? Right now the message says to check email or contact support, and no email is sent. Please confirm the wording and who is told.
+2. Who may lift a pause: an owner only, or an admin too? It needs the approval gate.
+3. `ses_block` as a reason: which SES errors map to it (D-010 question 2)?
+
 ## D-013: Auto-pause rules in `packages/safeguards`
 
 **Date:** 2026-12-22
