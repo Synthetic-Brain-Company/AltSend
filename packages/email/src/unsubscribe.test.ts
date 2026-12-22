@@ -168,6 +168,105 @@ describe("readUnsubscribeToken", () => {
   });
 });
 
+describe("changing the secret", () => {
+  // The first secret in these tests is the one the config above uses. Then it is replaced.
+  const oldSecret = config.secret;
+  const newSecret = otherSecret;
+  const thirdSecret = "third-secret-5555555555-qqqqqqqqqqqq";
+  const afterChange = { ...config, secret: newSecret, previousSecrets: [oldSecret] };
+
+  it("still reads a link made with the old secret", async () => {
+    const token = tokenOf(await buildUnsubscribeLink(config, "msg_example123"));
+    expect(await readUnsubscribeToken(afterChange, token)).toBe("msg_example123");
+  });
+
+  it("signs new links with the newest secret, not an old one", async () => {
+    const link = await buildUnsubscribeLink(afterChange, "msg_example123");
+    const expected = createHmac("sha256", newSecret)
+      .update("unsubscribe:msg_example123")
+      .digest("base64url");
+    expect(tokenOf(link)).toBe(`msg_example123.${expected}`);
+    expect(link).toBe(
+      await buildUnsubscribeLink({ ...config, secret: newSecret }, "msg_example123"),
+    );
+    // A config that has only the old secret cannot read it.
+    expect(await readUnsubscribeToken(config, tokenOf(link))).toBeNull();
+  });
+
+  it("reads links from the new secret and the old secret in the same list", async () => {
+    const oldToken = tokenOf(await buildUnsubscribeLink(config, "msg_old"));
+    const newToken = tokenOf(await buildUnsubscribeLink(afterChange, "msg_new"));
+    expect(await readUnsubscribeToken(afterChange, oldToken)).toBe("msg_old");
+    expect(await readUnsubscribeToken(afterChange, newToken)).toBe("msg_new");
+  });
+
+  it("reads links from every old secret in the list, in any order", async () => {
+    const first = tokenOf(await buildUnsubscribeLink(config, "msg_first"));
+    const second = tokenOf(
+      await buildUnsubscribeLink({ ...config, secret: thirdSecret }, "msg_second"),
+    );
+    for (const previousSecrets of [
+      [oldSecret, thirdSecret],
+      [thirdSecret, oldSecret],
+    ]) {
+      const list = { ...config, secret: newSecret, previousSecrets };
+      expect(await readUnsubscribeToken(list, first)).toBe("msg_first");
+      expect(await readUnsubscribeToken(list, second)).toBe("msg_second");
+    }
+  });
+
+  it("refuses a link made with a secret that is not in the list", async () => {
+    const token = tokenOf(await buildUnsubscribeLink({ ...config, secret: thirdSecret }, "msg_x"));
+    expect(await readUnsubscribeToken(afterChange, token)).toBeNull();
+  });
+
+  it("stops reading an old secret once it is taken out of the list", async () => {
+    const token = tokenOf(await buildUnsubscribeLink(config, "msg_example123"));
+    expect(await readUnsubscribeToken(afterChange, token)).toBe("msg_example123");
+    expect(await readUnsubscribeToken({ ...config, secret: newSecret }, token)).toBeNull();
+    expect(
+      await readUnsubscribeToken({ ...config, secret: newSecret, previousSecrets: [] }, token),
+    ).toBeNull();
+  });
+
+  it("still refuses a changed message ID or signature with an old secret in the list", async () => {
+    const token = tokenOf(await buildUnsubscribeLink(config, "msg_example123"));
+    const signature = token.split(".")[1];
+    expect(await readUnsubscribeToken(afterChange, `msg_example124.${signature}`)).toBeNull();
+    expect(await readUnsubscribeToken(afterChange, token.slice(0, -1))).toBeNull();
+    expect(await readUnsubscribeToken(afterChange, `${token}A`)).toBeNull();
+  });
+
+  it("works the same with no list, an empty list, or a list that is undefined", async () => {
+    const token = tokenOf(await buildUnsubscribeLink(config, "msg_example123"));
+    for (const previousSecrets of [undefined, []]) {
+      expect(await readUnsubscribeToken({ ...config, previousSecrets }, token)).toBe(
+        "msg_example123",
+      );
+      expect(
+        await buildUnsubscribeLink({ ...config, previousSecrets }, "msg_example123"),
+      ).toContain("/unsubscribe/msg_example123.");
+    }
+  });
+
+  it("throws for an old secret that is too short, and never puts it in the error", async () => {
+    const short = "short-old-secret";
+    for (const run of [
+      () =>
+        buildUnsubscribeLink({ ...config, previousSecrets: [oldSecret, short] }, "msg_example123"),
+      () => readUnsubscribeToken({ ...config, previousSecrets: [short] }, "msg_example123.AAAA"),
+    ]) {
+      const error = await run().catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(Error);
+      expect((error as Error).message).toMatch(/old unsubscribe secret/);
+      expect((error as Error).message).not.toContain(short);
+    }
+    await expect(
+      readUnsubscribeToken({ ...config, previousSecrets: [""] }, "msg_example123.AAAA"),
+    ).rejects.toThrow(/secret/);
+  });
+});
+
 describe("with the email builder", () => {
   it("puts the link in List-Unsubscribe with the one-click header, for a marketing email", async () => {
     const url = await buildUnsubscribeLink(config, "msg_example123");
