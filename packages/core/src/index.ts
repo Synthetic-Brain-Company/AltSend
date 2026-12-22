@@ -10,6 +10,7 @@ export {
   createSenderIdentity,
 } from "./create-sender-identity.js";
 export { domainOf, normalizeEmail } from "./email.js";
+export { loadSenderDomainConfig } from "./load-sender-domain-config.js";
 export {
   type PauseReason,
   type PauseStreamInput,

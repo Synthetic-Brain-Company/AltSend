@@ -8,6 +8,7 @@ import {
   contacts,
   domains,
   emailEvents,
+  freeMailboxDomains,
   messages,
   senderIdentities,
   streamPauses,
@@ -510,6 +511,35 @@ describe("schema rules", () => {
         .returning();
       expect(row?.id).toMatch(/^act_[0-9A-Za-z]{24}$/);
       expect(row?.actorType).toBe("agent");
+    });
+  });
+
+  describe("free mailbox domains", () => {
+    // Each test removes the row it made, so the list is the same afterwards.
+    const remove = (domain: string) =>
+      db.delete(freeMailboxDomains).where(eq(freeMailboxDomains.domain, domain));
+
+    it("makes an fmd_ ID and keeps one row for each domain", async () => {
+      const domain = "schema-check-unique.example.net";
+      try {
+        const [row] = await db.insert(freeMailboxDomains).values({ domain }).returning();
+        expect(row?.id).toMatch(/^fmd_[0-9A-Za-z]{24}$/);
+        await expectPgError(
+          db.insert(freeMailboxDomains).values({ domain }),
+          "23505",
+          "free_mailbox_domains_domain_key",
+        );
+      } finally {
+        await remove(domain);
+      }
+    });
+
+    it("refuses a domain with capital letters, so a different spelling cannot get around it", async () => {
+      await expectPgError(
+        db.insert(freeMailboxDomains).values({ domain: "Schema-Check-Case.Example.NET" }),
+        "23514",
+        "free_mailbox_domains_domain_lowercase",
+      );
     });
   });
 });

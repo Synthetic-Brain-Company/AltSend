@@ -7,6 +7,7 @@ export {
   contacts,
   domains,
   emailEvents,
+  freeMailboxDomains,
   messages,
   senderIdentities,
   streamPauses,
