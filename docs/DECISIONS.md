@@ -2,6 +2,34 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-033: A refused SES key holds the message and does not fail it
+
+**Date:** 2026-12-22
+**Status:** Confirmed. Mridu answered "Hold and retry" to the question in D-032 (question 2). This changes one rule in D-030.
+
+**The old rule (D-030).** When SES answered `ses_auth` (it refused our own key), the message became `failed` with that code and was never sent again.
+
+**The problem.** A refused key is our mistake: the key is wrong, expired or not yet set. It is not a problem with the message. SES did not take the email. With the old rule, every transactional email sent while the key was bad would be lost for good, and nobody would see it until the customers complained.
+
+**The new rule.** When SES answers `ses_auth`, `deliverMessage` gives the claim back and answers `retry` with the reason `ses_auth` and the wait `sesRetryAfterMs`. The message stays `queued`. Nothing is written to the activity log and no failure code is set. The Worker holds the job like any other held job (D-032), so the message goes out once the key works. The claim is given back with the same safe statement as for a slow-down: it changes the row only if the message is still `queued`, so a delivery event that arrived first is never undone.
+
+**What did not change.** `ses_invalid_request` and `ses_rejected` still fail the message for good, because those say something is wrong with that email. A dropped connection, a server error or an answer we cannot read still ends as `failed` with `outcome_unknown`, because SES may have taken the email.
+
+**Code.**
+- `RetryReason` gets `ses_auth`. `DeliveryFailureCode` loses `ses_auth`, so no new message can fail with it. Old rows in the database are untouched. No migration is needed, because `failure_code` is plain text.
+- The `ses_auth` check comes before the `retryable` check, because SES marks a refused key as not retryable. The email package is unchanged.
+- The claim is given back in one small function (`releaseClaim`), used for both holds.
+
+**Tests.** One old test changed: the list of three answers that fail the message lost `ses_auth` (inputs only; the assertions are the same, and the other two answers still run through it). Three tests were added: a refused key holds the message, leaves no failure code, and the message is sent once the key works; three messages in a row are all held and none fail; and a message that a delivery event already moved on keeps its claim. I broke the code 8 ways. 6 failed a test at once. Two survived. One was the release ignoring the message status, so I added the third test, and then that break failed too. The other was the release not checking the account. No test can show it, because every message ID is unique across all accounts. I kept the account check anyway, as the rule in CLAUDE.md asks for every query.
+
+**Not done here.**
+- **An alert.** A hold that repeats for a bad key is quiet. Nothing tells a person that mail is waiting. It needs the alert path that is not built yet. Until then, the Worker's log line shows the `held` count, and a count that keeps growing means a problem.
+- **A limit on how long a message may be held.** A held message waits as long as the key is bad. The sweep (D-030 question 4) is the place to decide this.
+- **Marketing.** The marketing queue is not built, and it may need the same rule.
+
+Open question for Mridu:
+1. **How long may a message be held before a person is told?** I recommend an alert when the same stream has held mail for 15 minutes because of `ses_auth`, and no automatic failure.
+
 ## D-031: Email bodies are kept in R2, and `sendTransactional` writes them
 
 **Date:** 2026-12-22
@@ -50,7 +78,7 @@ Open questions for Mridu:
 
 **An email is sent once.** The claim is saved before the call to SES. After that:
 - SES took it: the message is `sent`, with `sent_at` and `ses_message_id`. A delivery event that arrived first is not undone: the status only moves from `queued`, but the SES ID is always saved.
-- SES said no and sending again will not help (`ses_invalid_request`, `ses_auth`, `ses_rejected`): the message is `failed` with that code.
+- SES said no and sending again will not help (`ses_invalid_request`, `ses_rejected`): the message is `failed` with that code. (`ses_auth`, a refused key, was in this list until D-033. It now holds the message instead.)
 - SES said to slow down and did not take the email: the claim is given back and the job answers "try again in 5 seconds" (a setting).
 - SES may have taken it (a dropped connection, a server error, an answer we could not read) or the worker crashed: the job does **not** send again. The message is `failed` with `outcome_unknown`, because a second send could reach the person twice. A later delivery event still moves it up to `delivered`. I tested that too.
 

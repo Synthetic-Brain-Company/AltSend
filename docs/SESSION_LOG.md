@@ -4,6 +4,30 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 34: A refused SES key holds the message (branch `fix/ses-auth-hold-and-retry`)
+
+**Date:** 2026-12-22
+**Scope:** Mridu answered "Hold and retry" to the question in D-032: when SES refuses our own key, keep the message and try again, instead of failing it. This branch starts from `main`, so it does not include the queue Worker (PR 35).
+**Done:**
+- `deliverMessage` now answers `retry` with the reason `ses_auth` for a refused key, gives the claim back and leaves the message `queued`. `ses_auth` is no longer a failure code.
+- A small function `releaseClaim` is shared by the slow-down hold and the new hold.
+- D-033, and a note in D-030 where it listed `ses_auth` as a failure.
+
+**Packages:** none added. No migration.
+**Decisions:** D-033 (Confirmed). One open question: how long a message may be held before a person is told.
+**Checked:**
+- `pnpm typecheck`: 15 of 15. `pnpm lint`: clean.
+- `pnpm test`: 249. `pnpm test:safeguards`: 50. `pnpm test:db`: 271 (3 new, and one case left the old list). `pnpm test:workers`: 17, exit status 0. `pnpm db:check`: no drift.
+- **Test change, in plain words:** one old test lost `ses_auth` from its list of answers that fail a message. Its assertions are unchanged. Three tests were added.
+- **Test strength:** 8 deliberate breaks. 6 failed at once. Two survived. The release ignoring the message status got a new test, and then it failed. The release not checking the account cannot be shown by any test, because message IDs are unique across accounts. I kept the check as the rule asks.
+- Not run, because the scripts do not exist yet: `test:access`, `test:approval`, `size`.
+
+**Not done:** an alert for a long hold, a limit on how long a message may be held, and the same rule for marketing.
+
+**Status:** Complete. When PR 35 merges, `docs/DECISIONS.md` and this log will have a small merge conflict at the top (both PRs add an entry there). Keep both entries. D-032 question 2 is answered by D-033.
+
+---
+
 ## Session 32: The R2 body write (branch `feat/r2-body-write`)
 
 **Date:** 2026-12-22
