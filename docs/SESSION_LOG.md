@@ -17,7 +17,7 @@ One entry per working session, newest at the top. At the start of a session, rea
 **Checked:**
 - `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
 - `pnpm test`: 84 of 84 pass. `pnpm test:safeguards`: 24 of 24 pass, 18 of them new.
-- One new test failed first because my expectation was wrong, not the code. I fixed the test and said why in the commit.
+- One new test failed first because my expectation was wrong, not the code. I fixed the test. The send after the clock moved back is itself allowed, so the count goes from 1 to 2.
 - Test strength: I broke the code twice on purpose. With the marketing cap applied to transactional mail, 2 tests failed. With the daily reset removed, 2 tests failed. I restored both and all passed.
 - Not run: `test:db` (no database change), `test:workers`, `test:access`, `test:approval`, `size`. The last four do not exist yet.
 
