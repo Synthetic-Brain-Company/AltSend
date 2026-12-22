@@ -2,6 +2,25 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-011: The send limiter rules, in `packages/safeguards`
+
+**Date:** 2026-12-22
+**Status:** Proposed. Mridu said to go with the agent's defaults. Please review once.
+
+`trySendSlot` in `packages/safeguards` decides if one SES send may go now. It is pure code: no clock, no storage, no network. The caller passes the time and the saved state, and saves the state it gets back. The rate-limiter Durable Object will be that caller. It handles one request at a time, so two sends cannot take the same slot. The Durable Object itself comes later, with Wrangler.
+
+- **Account send rate:** a token bucket. Settings: `ratePerSecond` and `burst`. Both streams use it, because SES sets this limit for the whole account. A send over the limit gets `retryAfterMs` and waits. It is not dropped.
+- **Marketing daily cap:** setting `marketingDailyCap` (a whole number, or `null` for no cap). It counts per UTC day. Only marketing uses it. A capped marketing send takes no rate slot and is told to wait until the next UTC midnight.
+- **Transactional is never held by the marketing cap.** Tests prove it, including with a cap of 0. This follows hard rule 3 in `CLAUDE.md`.
+- **All numbers come from settings.** This PR sets none. The warm-up schedule (how the cap grows by day) and the real SES rate are not decided here.
+- A clock that goes back counts as no time passing, and never resets the day.
+- Bad settings throw, because a wrong setting is a bug in our config, not a user error.
+
+Open questions for Mridu:
+1. Should transactional mail go first when both streams wait on the rate? Today it is first come, first served. Marketing sends go through their own queue, so a big broadcast should not starve transactional. A later change can add priority.
+2. Does one account share one limiter, or does each customer get its own cap? `CLAUDE.md` says SES per-customer cost is unknown. The caller picks the state, so either works.
+3. How does the warm-up schedule grow the cap by day? It belongs to `docs/DELIVERABILITY.md`, which does not exist yet.
+
 ## D-010: SES client in `packages/email`
 
 **Date:** 2026-12-22
