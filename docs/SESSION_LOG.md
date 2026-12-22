@@ -4,6 +4,22 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 18: Record the second round of answers (branch `docs/record-answers`)
+
+**Date:** 2026-12-22
+**Scope:** Mridu answered 14 more questions in four rounds, each with a recommendation. This session writes them down. No code changed.
+**Done:**
+- D-018 in `docs/DECISIONS.md` holds the answers and says what is built and what is not.
+- Two answers needed care. The bounce check needs its own minimum, because 500 emails can never reach a minimum of 1,000. Mridu chose 200. The sender identity (from domain, from email, from name) is the agent's design, which Mridu allowed.
+
+**Decisions:** D-018. Item 8 (the sender identity design) is Proposed.
+**Checked:** `pnpm lint` passes. No code or test changed.
+**Not done:** The auto-pause settings and the bounce check (next PR). Everything marked "Not built" in D-018.
+
+**Status:** Complete
+
+---
+
 ## Session 17: Suppression scope (branch `feat/suppression-scope`)
 
 **Date:** 2026-12-22

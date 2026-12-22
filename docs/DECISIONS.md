@@ -2,6 +2,47 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-018: Mridu's second round of answers
+
+**Date:** 2026-12-22
+**Status:** Confirmed by Mridu in the session, as listed. Item 8 is partly the agent's design, as Mridu allowed ("settings or wherever you think").
+
+These answers close open questions in D-009, D-010, D-011, D-015 and D-017, and two in D-006 and D-008. Nothing here is built unless it says so.
+
+**Suppression and pauses (D-014, D-017)**
+1. **A widened suppression changes its reason** to the new one. The first entry stays in the activity log. This is how it works today (D-017 question 1).
+2. **An unsubscribed person may opt in again later,** with new proof of consent and a person's approval. It goes through the approval gate. Nothing is built, and nothing re-adds a suppressed address until then (D-017 question 2, D-008 question 1).
+3. **When a stream pauses, owners and admins get an email at once, and the dashboard shows a banner** with the reason until a person lifts the pause. (Not built.) (D-015 question 3)
+
+**Sending (D-009, D-010, D-011)**
+4. **Transactional goes first** when both streams wait for the send rate. (Not built.) (D-011 question 1)
+5. **One limiter for our whole SES account, plus a cap for each account.** The caps are settings. (Not built.) (D-011 question 2)
+6. **The warm-up cap comes from a table of daily limits in settings.** The code holds no numbers. The agent proposes a safe starting list in the PR that builds it. (D-011 question 3)
+7. **Only errors that say the whole account cannot send pause a stream:** `AccountSuspendedException` and `SendingPausedException`. A throttle or a bad address does not. The list is a setting and can grow. They become the pause reason `ses_block`. (Not built.) (D-010 question 2)
+8. **Sender identity has three parts: the from domain, the from email and the from name.** Mridu said they live "in settings or wherever you think".
+   - The agent's design (Proposed): a table of sender identities for each account. Each one belongs to a verified domain. The from email must be on that domain. The from name is the display name.
+   - So display names are in the first release. The email builder needs a quoting rule for names with commas, quotes and accents, and it must refuse line breaks. (Not built.) (D-009 question 1)
+   - The new table needs an ID prefix. The agent proposes `snd_` and adds it to `CLAUDE.md` in the PR that builds it.
+9. **Our message ID travels as an SES tag.** The code already does this. No other column is needed (D-009 question 2).
+10. **Our send code builds the unsubscribe link** from config. The tracking host comes from config too. A customer cannot leave it out. (Not built.) (D-009 question 3)
+
+**Access (D-006, D-008)**
+11. **Every core function takes the caller (a person or a key) and checks its role or scope itself.** The API, the MCP server and the dashboard cannot skip a check. It comes with the auth work. (D-006 question 3, D-008 question 4)
+
+**Auto-pause numbers (D-013, D-015)**
+12. **The bounce check needs its own minimum.** Mridu asked for a minimum of 1,000 emails and a bounce window of the last 500 emails. One minimum of 1,000 would make the bounce check impossible, because 500 is less than 1,000. Mridu chose:
+   - The complaint check keeps its minimum of 1,000 emails.
+   - **The bounce check has its own minimum of 200 emails.** It looks at the last 500 emails of a stream. At 4%, 8 hard bounces pause the stream.
+   - Both minimums are settings. The bounce window is a setting.
+   - This covers the transactional stream. Marketing is judged per send, and that waits for broadcasts.
+13. **The auto-pause job runs every 5 minutes,** and only for streams that sent mail since the last check. The time is a setting. (Not built.) (D-015 question 2)
+14. **Next piece to build:** the auto-pause settings and the bounce check (items 12). That is the next PR.
+
+**Still open**
+- D-005 to D-008: any question not named above, such as whether a note is proof enough of consent.
+- D-013 question 3 is answered by D-016 (an owner or admin lifts a pause).
+- Postgres host, SES region at launch, SES tenant fee and margin keep their defaults in `CLAUDE.md`.
+
 ## D-017: Suppression scope
 
 **Date:** 2026-12-22
