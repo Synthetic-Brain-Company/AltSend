@@ -41,7 +41,7 @@ A crash between the claim and the answer leaves the claim set and the status `qu
 - No deploy, and no call to SES.
 
 Open questions for Mridu:
-1. **Where is the body kept?** I recommend R2, with the key `accountId/messageId`. `sendTransactional` would write it when it saves the message, so the queue job reads it by ID. The other way is a column in Postgres, which is simpler but stores every email body in the main database.
+1. **Where is the body kept?** **Answered by Mridu: use R2 ("Use R2 for bodies").** The key is `accountId/messageId`. `sendTransactional` will write the body when it saves the message, and the queue job reads it by ID. Not built yet. It needs a new input on `sendTransactional` (the body) and a new dependency for it (the R2 write).
 2. **Is "failed, outcome unknown" the right choice when we cannot tell if SES took the email?** I recommend yes. The cost is that a rare email may be lost without a retry. The other way (send again) can send one email twice, which is worse for a password reset or a receipt.
 3. **How long should a paused stream wait before the job looks again, and how long after SES says slow down?** I used 60 seconds and 5 seconds in the tests only. There are no defaults in the code. I recommend 60 and 5 in `wrangler.jsonc` `vars`.
 4. **Should a message that stays claimed after a crash be found by a sweep?** I recommend yes, as a Cron job that marks it `failed` with `outcome_unknown` after 15 minutes, so a person can see it. It is not built.
