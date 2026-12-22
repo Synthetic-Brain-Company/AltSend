@@ -1,4 +1,13 @@
 export {
+  type AutoPauseConfig,
+  type AutoPauseDecision,
+  type AutoPauseInput,
+  type AutoPauseReason,
+  assertAutoPauseConfig,
+  DEFAULT_AUTO_PAUSE_RATES,
+  evaluateAutoPause,
+} from "./auto-pause.js";
+export {
   assertSendLimiterConfig,
   initialSendLimiterState,
   type SendLimiterConfig,

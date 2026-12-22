@@ -2,6 +2,27 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-013: Auto-pause rules in `packages/safeguards`
+
+**Date:** 2026-12-22
+**Status:** Proposed. Mridu said to go with the agent's defaults. Please review once.
+
+`evaluateAutoPause` in `packages/safeguards` says if a stream must pause. It is pure code: it gets counts and returns an answer. It reads no database and changes no state. A later change counts the mail, saves the pause and tells the account.
+
+- **The two rates are the ones in `CLAUDE.md` hard rule 4,** exported as `DEFAULT_AUTO_PAUSE_RATES`: a bounce rate of 4% per send, and a complaint rate of 0.08% over 30 days. The function takes them as settings, so a test can use others, but the real values are these. Loosening them needs a decision approved by Mridu.
+- **Bounce rate is per send:** hard bounces as a share of that send's recipients. **Complaint rate is per stream over 30 days:** complaints as a share of the mail sent. Soft bounces do not count (D-012).
+- **"At or above" pauses.** A rate of exactly 4% pauses. This is the safer reading of "4%". Tests cover the exact edge.
+- **A small sample never pauses.** `minSample` is the fewest emails a rate needs. One bounce out of one email is 100%, and it must not pause an account. **I set no default for `minSample`.** The caller must pass it from settings. It is a new number and it can only delay a pause, so please set it.
+- **Each stream is judged on its own numbers.** The function does not know about streams. The caller passes one stream's counts, and only that stream pauses. A marketing pause never stops transactional mail.
+- No mail means no rate (`null`) and no pause.
+- Bad settings or bad counts throw, because they are bugs in our code or config.
+
+Open questions for Mridu:
+1. What should `minSample` be? Today there is no default.
+2. Per send for bounces: what is "one send" for transactional mail, which has no batches? The caller could use the last N transactional emails or the last hour. This needs a rule before the transactional stream can be judged on bounces.
+3. Should a pause by itself stop the stream, or also need a person to lift it? Lifting a pause should go through the approval gate. `docs/DELIVERABILITY.md` does not exist yet.
+4. A pause on the transactional stream blocks transactional mail, which the product promises never to hold. `CLAUDE.md` allows "that stream's own auto-pause". Please confirm that is what you want for transactional.
+
 ## D-012: Recording delivery, bounce and complaint events
 
 **Date:** 2026-12-22
