@@ -3,6 +3,7 @@ export { createDb, type Db } from "./client.js";
 export {
   accounts,
   activityLogEntries,
+  consents,
   contacts,
   domains,
   messages,

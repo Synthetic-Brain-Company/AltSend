@@ -2,6 +2,26 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-008: Storing an opt-in
+
+**Date:** 2026-12-22
+**Status:** Proposed. Mridu said to go with the agent's defaults. Please review once.
+
+`recordOptIn` in `packages/core` stores a person's yes to marketing mail. `CLAUDE.md` says marketing goes only to contacts with a stored opt-in, so this is the base for that rule.
+
+- A new table, `consents` (`cns_` IDs). One row per opt-in: the contact, a source (`api`, `form`, `import` or `dashboard`), an optional short note and the time. Rows are only added, never changed. The contact must belong to the same account, and the database enforces it.
+- `recordOptIn` makes the contact if needed, marks it `subscribed`, saves one consent row and logs `contact.subscribed`. The log names rows by ID and holds no address.
+- It is safe to repeat. A contact that is already subscribed gets no second row. Five calls at once make one row.
+- **A suppressed address is refused** with `recipient_suppressed`. This follows "nothing re-adds a suppressed address". It also means a person who unsubscribed cannot opt in again through this function.
+- The note has a limit of 500 characters, from a constant in core. It is for text like "ticked the box on the sign-up page". It must not hold a message body, an IP address or other personal data.
+- The migration is additive: one new type and one new table.
+
+Open questions for Mridu:
+1. A person who unsubscribed wants to come back. This needs the way to lift a suppression (D-007 question 1). It must go through the approval gate.
+2. Is a note enough proof of consent? The planning notes mention double opt-in and consent proof. Hosted sign-up forms are not built (see "Open decisions" in `CLAUDE.md`). A later change can add a confirmed-at time or a link to the confirm email.
+3. A suppression made at the same moment as an opt-in could leave a subscribed contact who is also suppressed. Sending checks the suppression list anyway, so no mail goes out. A later change can lock the row to close the gap.
+4. Same as D-006 question 3: who may call this is not checked yet.
+
 ## D-007: Suppressing an address
 
 **Date:** 2026-12-20

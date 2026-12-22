@@ -35,6 +35,7 @@ export const messageStatus = pgEnum("message_status", [
   "failed",
 ]);
 export const actorType = pgEnum("actor_type", ["person", "agent", "key", "system"]);
+export const consentSource = pgEnum("consent_source", ["api", "form", "import", "dashboard"]);
 
 // An account is a customer workspace. Every query on customer data is scoped to one.
 export const accounts = pgTable("accounts", {
@@ -108,6 +109,34 @@ export const suppressions = pgTable(
   (t) => [
     unique("suppressions_account_id_email_key").on(t.accountId, t.email),
     check("suppressions_email_lowercase", sql`${t.email} = lower(${t.email})`),
+  ],
+);
+
+// Proof that a contact said yes to marketing mail. Rows are only added, never changed.
+// Marketing goes only to contacts with a stored opt-in. See D-008.
+export const consents = pgTable(
+  "consents",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId("cns")),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    contactId: text("contact_id").notNull(),
+    source: consentSource("source").notNull(),
+    // Short free text about how the person agreed. Never a message body.
+    note: text("note"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // The contact must belong to the same account as the consent.
+    foreignKey({
+      name: "consents_contact_fk",
+      columns: [t.accountId, t.contactId],
+      foreignColumns: [contacts.accountId, contacts.id],
+    }),
+    index("consents_account_id_contact_id_idx").on(t.accountId, t.contactId),
   ],
 );
 
