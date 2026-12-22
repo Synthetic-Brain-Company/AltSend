@@ -3,6 +3,7 @@ import { buildRawMime, type MimeInput } from "./mime.js";
 
 const base: MimeInput = {
   messageId: "msg_example123",
+  stream: "transactional",
   from: "hello@verified.example.com",
   to: "reader@example.org",
   subject: "Your receipt",
@@ -304,6 +305,31 @@ describe("buildRawMime", () => {
       const map = headerMap(split(build()).headers);
       expect(map.has("list-unsubscribe")).toBe(false);
       expect(map.has("list-unsubscribe-post")).toBe(false);
+    });
+
+    it("refuses a marketing email with no unsubscribe link, so it cannot be left out", () => {
+      expect(failure({ stream: "marketing" })).toMatchObject({
+        code: "missing_unsubscribe",
+        field: "unsubscribe",
+      });
+    });
+
+    it("refuses any stream that is not plainly transactional when there is no link", () => {
+      expect(failure({ stream: "promotion" as never }).code).toBe("missing_unsubscribe");
+      expect(failure({ stream: undefined as never }).code).toBe("missing_unsubscribe");
+    });
+
+    it("builds a marketing email that has the link, with both headers", () => {
+      const map = headerMap(
+        split(
+          build({
+            stream: "marketing",
+            unsubscribe: { url: "https://links.example.com/u/abc123" },
+          }),
+        ).headers,
+      );
+      expect(map.get("list-unsubscribe")).toBe("<https://links.example.com/u/abc123>");
+      expect(map.get("list-unsubscribe-post")).toBe("List-Unsubscribe=One-Click");
     });
 
     it("adds List-Unsubscribe and List-Unsubscribe-Post for one-click unsubscribe", () => {

@@ -9,3 +9,9 @@ export {
   type SesErrorCode,
   sendRawEmail,
 } from "./ses.js";
+export {
+  buildUnsubscribeLink,
+  readUnsubscribeToken,
+  UNSUBSCRIBE_PATH,
+  type UnsubscribeConfig,
+} from "./unsubscribe.js";

@@ -2,6 +2,35 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-024: The unsubscribe link and the marketing guard
+
+**Date:** 2026-12-22
+**Status:** Proposed. Mridu asked for this ("Build the unsubscribe link and marketing headers"). It builds item 10 of D-018: our send code builds the link from config, the tracking host comes from config, and a customer cannot leave it out. The link format and the signing are the agent's design. Please review once.
+
+The two headers, `List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`, were already in the email builder (D-009). What was missing was the link itself, and a rule that stops a marketing email going out without one. Both are in `packages/email` now.
+
+- **The link:** `https://<tracking host>/unsubscribe/<message ID>.<signature>`. `buildUnsubscribeLink(config, messageId)` makes it.
+  - **The host comes from config** (`baseUrl`). It must be https. It can have a path, such as `https://links.example.com/t`. No query, no fragment and no login. Nothing in the code names a domain.
+  - **The link holds our message ID, never an email address.** So a log line with a link in it holds no personal data. The route that receives it will find the account and the contact from the message.
+  - **The signature is HMAC-SHA256** over `unsubscribe:<message ID>`, made with a secret from config (`secret`, at least 32 characters). It uses the Web Crypto API that Node and Workers already have, so there is no new package. Nobody can make a link for a message that is not theirs. The words `unsubscribe:` keep this signature from fitting any other use of the secret.
+  - **The same message always gets the same link,** so a retry builds the same email.
+  - **A link does not expire.** Mail is read for months.
+- **Reading a link:** `readUnsubscribeToken(config, token)` takes what follows `/unsubscribe/` and gives back the message ID, or `null` for anything wrong. It never says why. Only the exact spelling we wrote is accepted, so each message has one link. A test found that the last character of a signature has spare bits, so two spellings used to decode to the same bytes. It was not a forgery, but I fixed it.
+- **A bad setting throws,** with a message that never holds the secret. A bad host or a short secret is a mistake in our own settings, so it should stop at start-up and not be hidden in a result.
+- **The guard:** `buildRawMime` now needs a `stream`. A `marketing` email with no `unsubscribe` link is refused with `missing_unsubscribe`, field `unsubscribe`. Any value that is not plainly `transactional` counts as marketing, so a wrong value cannot skip the rule. A transactional email needs no link and is not held by this rule.
+- **The format is permanent.** Links in mail that is already sent must keep working for good. A test calculates the signature with Node's own crypto library and compares it, so the format cannot change by accident.
+
+**What this does not do yet.**
+- **The route.** It needs Hono, which is not added yet. When it is built, a `GET` must only show a page, and a `POST` must unsubscribe, because link scanners open every link in a mail with a `GET` (see the Gotchas in `CLAUDE.md`). The `POST` calls `suppressAddress` with the reason `unsubscribe`.
+- **The queue job** that calls `buildUnsubscribeLink` and then `buildRawMime` for marketing mail. Nothing sends marketing mail yet.
+- **Where the settings come from.** The caller loads `baseUrl` and `secret` from its environment. No app exists yet.
+- **A `mailto:` option.** The builder can write one, but this function does not make it, because no mailbox is set up to receive it.
+
+Open questions for Mridu:
+1. **A changed secret breaks every link already sent.** Should the reader accept a list of secrets, the newest first, so the secret can be changed later? I think yes before launch. It is a small, additive change. I did not build it because nothing is live yet.
+2. **Is `/unsubscribe/` the right path on the tracking host?** It is permanent once mail goes out. I chose a plain, clear word.
+3. **Should a link ever expire?** I think no, because a person who reads old mail should still be able to leave.
+
 ## D-023: Refusing text-direction characters in a from name
 
 **Date:** 2026-12-22
