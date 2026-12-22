@@ -4,6 +4,30 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 20: Sender identities (branch `feat/sender-identities`)
+
+**Date:** 2026-12-22
+**Scope:** Item 8 of D-018: the from domain, the from email and the from name. Mridu said "start the next piece", and this was the next piece that needs no new package and no open answer.
+**Done:**
+- `sender_identities` table and the `snd_` ID prefix, with migration `0006`. It is additive. I read the SQL.
+- `createSenderIdentity` in `packages/core` with its checks, and three new error codes: `invalid_from_name`, `sender_not_on_domain`, `sender_exists`.
+- Glossary, roadmap, the prefix table in `CLAUDE.md`, and D-020.
+
+**Decisions:** D-020, with three open questions. The design is Proposed.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
+- `pnpm test`: 110 of 110 pass. `pnpm test:safeguards`: 50 of 50 pass.
+- `pnpm test:db`: 161 of 161 pass, 30 of them new, on a throwaway Postgres 16 that was removed afterwards. `pnpm db:check`: no drift.
+- Test strength: nine deliberate breaks, each failed at least 1 test: a domain not scoped to the account, no free mailbox check, no check that the email is on the domain, `@` allowed in a name, control characters allowed, no trim, a duplicate not handled, no log entry, and a name limit of 200. I restored all nine.
+- One old test file changed, in its cleanup only: `schema.db.test.ts` deletes sender identities before domains. No assertion changed.
+- Not run: `test:workers`, `test:access`, `test:approval`, `size`. They do not exist yet.
+
+**Not done:** Using an identity when sending. Writing the display name in the email builder. Changing or removing an identity. Who may call this. The four old remote branches still need deleting by hand.
+
+**Status:** Complete
+
+---
+
 ## Session 19: Auto-pause settings and the bounce check (branch `feat/auto-pause-bounce-check`)
 
 **Date:** 2026-12-22

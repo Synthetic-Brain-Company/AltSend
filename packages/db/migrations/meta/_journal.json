@@ -43,6 +43,13 @@
       "when": 1797923416349,
       "tag": "0005_wealthy_frightful_four",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797924414193,
+      "tag": "0006_pale_skreet",
+      "breakpoints": true
     }
   ]
 }
