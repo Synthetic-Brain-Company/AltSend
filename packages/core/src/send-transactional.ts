@@ -5,7 +5,9 @@ import {
   type Db,
   domains,
   eq,
+  isNull,
   messages,
+  streamPauses,
   suppressions,
 } from "@altsend/db";
 import { checkSenderDomain, type SenderDomainConfig } from "@altsend/safeguards";
@@ -31,6 +33,7 @@ export type ServiceError = {
     | "invalid_note"
     | "invalid_event"
     | "message_not_found"
+    | "stream_paused"
     | "sender_domain_not_allowed"
     | "sender_domain_not_found"
     | "sender_domain_not_verified"
@@ -154,6 +157,24 @@ export async function sendTransactional(
           "recipient_suppressed",
           "The recipient is on the suppression list, so we cannot send to this address.",
           "to",
+        );
+      }
+
+      // Only this stream's own pause can stop it. A marketing pause never does.
+      const [paused] = await tx
+        .select({ id: streamPauses.id })
+        .from(streamPauses)
+        .where(
+          and(
+            eq(streamPauses.accountId, accountId),
+            eq(streamPauses.stream, "transactional"),
+            isNull(streamPauses.liftedAt),
+          ),
+        );
+      if (paused) {
+        return fail(
+          "stream_paused",
+          "Transactional sending is paused for this account. Check your email for the reason, or contact support.",
         );
       }
 

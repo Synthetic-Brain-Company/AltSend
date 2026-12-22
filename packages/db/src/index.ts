@@ -1,4 +1,4 @@
-export { and, eq, inArray, ne } from "drizzle-orm";
+export { and, eq, inArray, isNull, ne } from "drizzle-orm";
 export { createDb, type Db } from "./client.js";
 export {
   accounts,
@@ -8,5 +8,6 @@ export {
   domains,
   emailEvents,
   messages,
+  streamPauses,
   suppressions,
 } from "./schema.js";

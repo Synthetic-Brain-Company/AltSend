@@ -1,5 +1,12 @@
 export { domainOf, normalizeEmail } from "./email.js";
 export {
+  type PauseReason,
+  type PauseStreamInput,
+  type PauseStreamResult,
+  pauseStream,
+  type StreamName,
+} from "./pause-stream.js";
+export {
   type EmailEventType,
   type RecordEmailEventInput,
   type RecordEmailEventResult,

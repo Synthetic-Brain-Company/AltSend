@@ -9,6 +9,7 @@ import {
   domains,
   emailEvents,
   messages,
+  streamPauses,
   suppressions,
 } from "./schema.js";
 
@@ -51,6 +52,7 @@ describe("schema rules", () => {
     // Remove only the rows these tests made, children first.
     for (const id of accountIds) {
       await db.delete(emailEvents).where(eq(emailEvents.accountId, id));
+      await db.delete(streamPauses).where(eq(streamPauses.accountId, id));
       await db.delete(consents).where(eq(consents.accountId, id));
       await db.delete(messages).where(eq(messages.accountId, id));
       await db.delete(activityLogEntries).where(eq(activityLogEntries.accountId, id));
@@ -339,6 +341,57 @@ describe("schema rules", () => {
         "email_events_account_id_source_event_id_key",
       );
       await db.insert(emailEvents).values({ accountId: b, messageId: theirs, ...base });
+    });
+  });
+
+  describe("stream pauses", () => {
+    it("makes a pau_ ID and starts active", async () => {
+      const [row] = await db
+        .insert(streamPauses)
+        .values({ accountId: a, stream: "marketing", reason: "bounce_rate" })
+        .returning();
+      expect(row?.id).toMatch(/^pau_[0-9A-Za-z]{24}$/);
+      expect(row?.liftedAt).toBeNull();
+    });
+
+    it("refuses a second active pause for the same stream in one account", async () => {
+      await db
+        .insert(streamPauses)
+        .values({ accountId: a, stream: "transactional", reason: "ses_block" });
+      await expectPgError(
+        db
+          .insert(streamPauses)
+          .values({ accountId: a, stream: "transactional", reason: "bounce_rate" }),
+        "23505",
+        "stream_pauses_one_active_idx",
+      );
+    });
+
+    it("allows another stream, another account, and a new pause after a lift", async () => {
+      await db
+        .insert(streamPauses)
+        .values({ accountId: b, stream: "transactional", reason: "ses_block" });
+      await db
+        .insert(streamPauses)
+        .values({ accountId: b, stream: "marketing", reason: "ses_block" });
+      await db
+        .update(streamPauses)
+        .set({ liftedAt: new Date() })
+        .where(eq(streamPauses.accountId, b));
+      await db
+        .insert(streamPauses)
+        .values({ accountId: b, stream: "transactional", reason: "complaint_rate" });
+    });
+
+    it("refuses a reason that is not on the list", async () => {
+      await expect(
+        db.insert(streamPauses).values({
+          accountId: a,
+          stream: "marketing",
+          // Not a real reason: the database must refuse it.
+          reason: "bad_vibes" as unknown as "ses_block",
+        }),
+      ).rejects.toThrow();
     });
   });
 

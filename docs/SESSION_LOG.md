@@ -4,6 +4,34 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 13: Stream pauses (branch `feat/core-pause-stream`)
+
+**Date:** 2026-12-22
+**Scope:** PR 9 of the 10 PRs Mridu allowed while away. PR 14 is merged.
+**Done:**
+- A `stream_pauses` table and migration `0004` (additive: one type, one table, one partial unique index). New ID prefix `pau_`, added to `packages/ids` and to the table in `CLAUDE.md`, as `CLAUDE.md` says to do.
+- `pauseStream` in `packages/core`. Safe to repeat and safe under a race.
+- `sendTransactional` refuses with `stream_paused` when the transactional stream is paused. A marketing pause never stops it.
+- `packages/db` exports `streamPauses` and `isNull`.
+- No API or MCP change, no new package.
+
+**Decisions:** D-014 in `docs/DECISIONS.md`, with three open questions.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
+- `pnpm test`: 104 of 104 pass. `pnpm test:safeguards`: 44 of 44 pass.
+- `pnpm test:db`: 95 of 95 pass, 13 of them new, against a throwaway Postgres 16 that was removed afterwards. `pnpm db:check`: no drift.
+- I found a mistake of mine: my edit to `packages/core/src/index.ts` did not match, so `pauseStream` was not exported. The tests import the file directly, so they did not show it. `git status` did. I fixed it. I should check `git diff` after a scripted edit.
+- Test strength: I broke the code three times on purpose. With the send check ignoring the stream, 1 test failed. With it ignoring lifted pauses, 1 test failed. Without conflict handling in `pauseStream`, 2 tests failed. I restored all three and all passed.
+- Not run: `test:workers`, `test:access`, `test:approval`, `size`. They do not exist yet.
+
+**Not done:**
+- Lifting a pause (needs the approval gate). The job that counts mail and decides to pause. The queue job that checks the pause before SES.
+- The remote branches `feat/core-send-transactional` and `feat/phase-2-schema` still exist. The GitHub proxy refused delete requests, so Mridu must delete them.
+
+**Status:** Complete
+
+---
+
 ## Session 12: Auto-pause rules (branch `feat/safeguards-auto-pause`)
 
 **Date:** 2026-12-22
