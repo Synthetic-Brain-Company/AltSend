@@ -18,6 +18,7 @@
 | Free-mailbox list | The sites, such as gmail.com, that may never be a sender. It lives in the table `free_mailbox_domains` (ID prefix `fmd_`), one row for each site. One list for the whole platform. Edit the rows to change it. |
 | Send limiter | The gate that every SES call asks first. A Durable Object in `apps/pipeline` (`SendLimiter`), one for our whole SES account. It answers if a send may go now, using the rules in `packages/safeguards`. |
 | Body store | Where the text and HTML of an email are kept: R2, under `accountId/messageId` (D-031). Postgres holds no body. `sendTransactional` writes it, and the queue job reads it. |
+| Held job | A queue job that could not run yet because the send limiter had no slot, the stream was paused, or SES said to slow down. The Worker sends a new job with a delay and acknowledges the old one, so a held message is never counted against the queue's `max_retries` (D-032). |
 | Claim | A mark on a message (`sending_started_at`) that says one worker has started to send it. Only one worker can set it. After it is set, the queue job never sends that message again, even after a crash. |
 | Sender identity | Who an email comes from: a from email on one of the account's domains, and a from name that people see in their inbox. ID prefix `snd_`. |
 | Stream pause | A stored stop on one stream of one account, made by auto-pause. Each stream pauses on its own. Only a person can lift it, through the approval gate (not built yet). ID prefix `pau_`. |
