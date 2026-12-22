@@ -2,6 +2,25 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-010: SES client in `packages/email`
+
+**Date:** 2026-12-22
+**Status:** Proposed. Mridu said to go with the agent's defaults. Please review once.
+
+`sendRawEmail` in `packages/email` sends one raw email through SES v2 (`SendEmail`). It is the first use of `aws4fetch`, which is now a dependency of `packages/email` at an exact version (`1.0.20`).
+
+- **One request, no retry.** SES `SendEmail` is not safe to repeat blindly. `aws4fetch` retries by itself when you use its `fetch`, so this code uses only its `sign` and sends the request itself. The queue job decides whether to try again.
+- **Every error says whether a retry could work (`retryable`) and whether SES may have taken the email anyway (`maybeSent`).** A network failure and a server error both set `maybeSent`. The caller must record the attempt before it retries, so one email is sent once.
+- **Error codes:** `ses_invalid_request`, `ses_auth`, `ses_throttled`, `ses_rejected`, `ses_unavailable`, `ses_network`, `ses_bad_response`. The result may also carry SES's error name (for example `MessageRejected`), but only when it is a plain name.
+- **No personal data in errors.** SES's own message text can name an address, so it is never passed on. An error holds no address and no key. The code never logs.
+- **Our message ID goes to SES as a tag** named `message_id`. That answers D-009 question 2: an SES event can be matched to our `msg_` row even if SES changes the `Message-ID` header. The configuration set name is a setting. Production must set it, because events reach us through it.
+- **Not here:** the rate-limiter Durable Object (every SES call must come through it), warm-up caps, suppression checks, and the queue job. This file only speaks to SES. It takes `fetch` as an argument, so tests never call SES.
+- **Credentials are passed in as settings.** Nothing is stored in the repo. How they are encrypted and loaded belongs to the secrets work (`docs/SECURITY.md`, not written yet).
+
+Open questions for Mridu:
+1. Should the SES region be a setting only, or one per account later? CLAUDE.md says US East only at launch. The code takes the region as a setting.
+2. Which SES errors mean "SES blocked us" and must pause the stream (for example `SendingPausedException`, `AccountSuspendedException`)? Today they are all `ses_rejected`. The auto-pause work should decide.
+
 ## D-009: Four packages approved, and the raw email builder
 
 **Date:** 2026-12-22

@@ -4,6 +4,30 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 09: SES client (branch `feat/email-ses-client`)
+
+**Date:** 2026-12-22
+**Scope:** PR 5 of the 10 PRs Mridu allowed while away. PR 10 is merged. This is the first use of one of the four approved packages.
+**Done:**
+- `aws4fetch` 1.0.20 added to `packages/email`, pinned to an exact version like the other packages.
+- `sendRawEmail` in `packages/email`: one signed SES v2 request, our message ID as a tag, errors with `retryable` and `maybeSent`, no retry, no personal data in errors.
+- No migration, no API or MCP change. Hono, Zod and Wrangler are still not added: nothing uses them yet.
+
+**Decisions:** D-010 in `docs/DECISIONS.md`, with two open questions.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors. `pnpm install --frozen-lockfile`: works.
+- `pnpm test`: 66 of 66 pass, 20 of them new. Tests use a stand-in for `fetch`. No test calls SES.
+- Test strength: I broke the code twice on purpose. With the error-name check removed, 1 test failed. With `maybeSent` turned off for server errors, 1 test failed. I restored both and all passed.
+- Not run: `test:db` (no database change), `test:workers`, `test:access`, `test:approval`, `size`. The last four do not exist yet.
+
+**Not done:**
+- The rate-limiter Durable Object, warm-up caps and the queue job. A real call to SES. Loading credentials.
+- The remote branches `feat/core-send-transactional` and `feat/phase-2-schema` still exist. The GitHub proxy refused delete requests, so Mridu must delete them.
+
+**Status:** Complete
+
+---
+
 ## Session 08: Raw email builder (branch `feat/email-raw-mime`)
 
 **Date:** 2026-12-22
