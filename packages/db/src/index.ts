@@ -1,4 +1,4 @@
-export { and, eq, inArray, isNull, ne } from "drizzle-orm";
+export { and, count, countDistinct, eq, gte, inArray, isNull, ne } from "drizzle-orm";
 export { createDb, type Db } from "./client.js";
 export {
   accounts,

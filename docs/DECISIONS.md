@@ -2,6 +2,27 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-015: Counting complaints and pausing a stream
+
+**Date:** 2026-12-22
+**Status:** Proposed. Mridu said to go with the agent's defaults. Please review once.
+
+`checkAutoPause` in `packages/core` joins the earlier pieces. It counts one stream's mail and complaints in Postgres, applies the D-013 rules and calls `pauseStream` (D-014) when they say so. It is the body of the job that will run on a schedule. The job itself is not built.
+
+- **Mail counted:** this stream's messages in this account from the last 30 days that left the queue: `sent`, `delivered`, `bounced` or `complained`. A `queued` or `failed` email is not mail that SES took.
+- **Complaints counted:** this stream's messages with a complaint event in the last 30 days. One message counts once, even when SES sends the complaint twice. A soft bounce is not a complaint.
+- **Only the complaint rate is judged.** A bounce rate needs "one send", and that is not defined yet for transactional mail (D-013 question 2). The function leaves the bounce rate out. It is a gap, and the code says so.
+- **Only that stream pauses,** and only that account. A pause records the reason `complaint_rate`.
+- **It is safe to run again and again.** A second run finds the first pause (`alreadyPaused`).
+- **`now` is passed in,** so tests choose the time. `minSample` and the two rates come from the caller as settings (D-013). The real rate of 0.08% is tested at the edge: 1 complaint in 1,250 emails pauses, and 1 in 1,251 does not.
+- **The 30 day window uses the message time for mail and the event time for complaints.** An old message with a new complaint counts as a complaint but not as mail sent. This can push the rate up a little. I think it is the safer error, but please confirm.
+- It does not tell anyone. Telling the account is the next piece.
+
+Open questions for Mridu:
+1. The window rule above: should a complaint count only when its message is also inside the window?
+2. How often should the job run, and per account or in one sweep? A large account may need counts kept as totals, not counted each time. `CLAUDE.md` says to derive active contacts from send records, so I counted from the records.
+3. Who is told when a stream pauses, and how (email, dashboard banner, both)? The send path says only "check your email", so the email must exist.
+
 ## D-014: Stream pauses
 
 **Date:** 2026-12-22

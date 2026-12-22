@@ -1,3 +1,8 @@
+export {
+  type CheckAutoPauseInput,
+  type CheckAutoPauseResult,
+  checkAutoPause,
+} from "./check-auto-pause.js";
 export { domainOf, normalizeEmail } from "./email.js";
 export {
   type PauseReason,
