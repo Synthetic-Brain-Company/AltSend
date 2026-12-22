@@ -2,6 +2,37 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-029: The send limiter Durable Object, the first Cloudflare piece
+
+**Date:** 2026-12-22
+**Status:** Proposed. Mridu said "Start Cloudflare side" and approved the test package twice (the second time for its new name, see below). The design is the agent's. Please review once. Two questions are open at the end.
+
+Every call to SES must ask the send limiter first. This builds that gate as a Durable Object in `apps/pipeline`. It is the first Cloudflare code in the repo. No code calls it yet.
+
+- **`SendLimiter`** (`apps/pipeline/src/send-limiter.ts`) has one method, `trySlot(stream)`. It answers `{ allowed: true }`, or `{ allowed: false, reason, retryAfterMs }`. The caller sends the email only on `allowed: true`. The class never calls SES.
+- **One limiter for our whole SES account,** named `ses-account` (`SEND_LIMITER_NAME`). That is the answer to D-011 question 2. The per-account cap is not built (see below).
+- **The rules stay in `packages/safeguards`** (`trySendSlot`, D-011). The Durable Object only keeps the state and reads the settings. It awaits nothing but its own storage, so two sends can never take the same slot. I showed this: 20 sends at the same moment get exactly 3 slots (the burst). When I put a wait between reading and saving, three tests failed.
+- **Three settings, with no defaults:** `SES_RATE_PER_SECOND`, `SES_BURST` and `MARKETING_DAILY_CAP` (a whole number, or the word `none`). They are not in `wrangler.jsonc`. A missing or bad setting makes the limiter throw, so nothing sends. That holds back both streams. I chose this on purpose. The limit is SES's limit for the whole account, so a missing number would mean sending with no limit into SES. It is the same reasoning as D-028: a broken setup is not a business reason, and the promise that transactional mail is never held is about business reasons. The text rules are strict: a plain number only (no `1e3`, no spaces, no sign). `none` is the only way to say no cap.
+- **A send that is held saves nothing.** A held answer only refills the slots and changes the day, and the next call works that out again from the saved state. So a caller that keeps retrying does not cause a write each time. A test shows that the saved state does not change.
+- **A stream name that is not `transactional` or `marketing` throws.** Without this check it would pass as transactional and skip the marketing cap.
+- **A throw across the Durable Object edge is also logged by the runtime as an uncaught exception.** That is normal, and the test tool counts it as a failed run. So the tests that expect a throw catch it inside the object.
+
+**Packages.** Exact versions, only in `apps/pipeline`: `wrangler` 4.176.2, and `@cloudflare/vitest-plugin` 1.13.2. Mridu first approved `@cloudflare/vitest-pool-workers`. That package is retired and does not work with our Vitest 5, so I removed it before I used it and asked again. The plugin is the same Cloudflare project under its new name. `@altsend/safeguards` is linked as a workspace package. Hono and Zod are not added, because nothing uses them yet.
+
+**Types.** `wrangler types` makes `worker-configuration.d.ts` (about 700 KB). It is in `.gitignore`, and the typecheck makes it. `wrangler.jsonc` sets `send_metrics: false`, and I turned Wrangler telemetry off on this machine.
+
+**Tests.** `pnpm test:workers` runs `*.workers.test.ts` files in the real Cloudflare runtime. The plain `pnpm test` skips them, as it skips the database tests. CI has a new job, "Cloudflare runtime tests". The settings text rules have plain tests that run in `pnpm test`.
+
+**Not done here.**
+- Nothing calls the limiter yet. The queue job and the SES call come next.
+- The cap for each customer account (second half of the D-011 answer). It needs the account in the call.
+- The real numbers and the warm-up schedule (D-011 question 3).
+- No deploy. I ran only `wrangler deploy --dry-run`, which bundles the Worker and does not publish it.
+
+Open questions for Mridu:
+1. **Where should the three numbers live?** I recommend in `wrangler.jsonc` as `vars`, in a PR, once you pick them, so every change is reviewed and CI deploys it. The other way is to set them in the Cloudflare dashboard. Then a deploy from CI would remove them, unless the config says to keep them.
+2. **What are the numbers?** The SES send rate and burst for the account come from the SES console. The marketing cap is the first day of warm-up. Until you pick them, nothing can send in production.
+
 ## D-028: The send functions read the free-mailbox list themselves
 
 **Date:** 2026-12-22
@@ -122,7 +153,7 @@ These answers close the open questions in D-019, D-020, D-021, D-022, D-023 and 
 **Next changes these answers make:**
 (a) Done: the link secret list (D-026).
 (b) Done: the free-mailbox settings table (D-027).
-(c) The Cloudflare side, which needs Hono, Zod and Wrangler. Mridu approved them. The queue job, the unsubscribe route, the rate-limiter and the `/switch` name reader all wait for it.
+(c) The Cloudflare side, which needs Hono, Zod and Wrangler. Mridu approved them. Started: the send limiter Durable Object is done (D-029). The queue job, the unsubscribe route and the `/switch` name reader are still to build.
 
 ## D-024: The unsubscribe link and the marketing guard
 
