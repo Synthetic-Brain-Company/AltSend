@@ -4,6 +4,18 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 16: Rename the compatibility path (branch `docs/rename-api-path`)
+
+**Date:** 2026-12-22
+**Scope:** Mridu said the name `/compat` was not wanted and told the agent to suggest one and use it. The new name is `/switch`. No code changed.
+**Done:** `/compat` became `/switch` in `CLAUDE.md`, `AGENTS.md`, `docs/ROADMAP.md`, the `ship` and `log-session` skills, and D-016. Session 15 below is left as it was written, so it still says `/compat`.
+**Checked:** `pnpm lint` passes. A search of the repo finds `/compat` only where this log and D-016 tell the history. No code used either name.
+**Not done:** The suppression scope. Mridu has not said yes to it since the stop. A lawyer has not checked the compatibility API.
+
+**Status:** Complete
+
+---
+
 ## Session 15: Record Mridu's answers (branch `docs/record-decisions`)
 
 **Date:** 2026-12-22

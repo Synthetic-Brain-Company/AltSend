@@ -5,7 +5,7 @@
 ## D-016: Mridu's answers to the open questions
 
 **Date:** 2026-12-22
-**Status:** Confirmed by Mridu in the session, as listed. One item is Proposed: the name `/compat` (item 15), because Mridu said "you do best".
+**Status:** Confirmed by Mridu in the session, as listed. Item 15 (the name of the compatibility path) was left to the agent twice: first "you do best", then "you suggest and use it". The agent chose `/switch`. The first choice, `/compat`, was replaced the same day.
 
 Mridu answered 16 questions. Fifteen took the agent's recommendation. One was left to the agent. This entry is the one place that holds the answers. Nothing here is built yet unless it says so.
 
@@ -34,7 +34,7 @@ Mridu answered 16 questions. Fifteen took the agent's recommendation. One was le
 **Product**
 15. **The public API.** Mridu said: "you do best but dont include words or paths like resend, we might get into law suits".
    - The host is `api.altsend.dev`. The product API is `/v1`. This follows `CLAUDE.md`. The host comes from config, not from code.
-   - **The compatibility path is `/compat`** (proposed name, please confirm). Customers set their base URL to `https://api.altsend.dev/compat` and keep their key format. The paths and bodies below it are the shapes they already use.
+   - **The compatibility path is `/switch`.** Customers set their base URL to `https://api.altsend.dev/switch` and keep their key format. The paths and bodies below it are the shapes they already use.
    - The name of the other sender does not appear in a public path, a public doc, marketing or a code name. It appears only here, so engineers know which shapes to copy. `CLAUDE.md` points to this entry.
    - No `/resend` code exists, so this renames nothing that customers can see. `CLAUDE.md`, `AGENTS.md`, `docs/ROADMAP.md` and the two skills are updated in this change.
    - **Please ask a lawyer** whether copying the request and response shapes is fine, and how the product may say "works with" in public. A new name does not settle that question.
