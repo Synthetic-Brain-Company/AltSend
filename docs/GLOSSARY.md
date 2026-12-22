@@ -17,6 +17,7 @@
 | Unsubscribe link | The signed link in a marketing email, built from config as `<tracking host>/unsubscribe/<message ID>.<signature>`. It holds no email address. It also goes in the `List-Unsubscribe` header. |
 | Free-mailbox list | The sites, such as gmail.com, that may never be a sender. It lives in the table `free_mailbox_domains` (ID prefix `fmd_`), one row for each site. One list for the whole platform. Edit the rows to change it. |
 | Send limiter | The gate that every SES call asks first. A Durable Object in `apps/pipeline` (`SendLimiter`), one for our whole SES account. It answers if a send may go now, using the rules in `packages/safeguards`. |
+| Body store | Where the text and HTML of an email are kept: R2, under `accountId/messageId` (D-031). Postgres holds no body. `sendTransactional` writes it, and the queue job reads it. |
 | Claim | A mark on a message (`sending_started_at`) that says one worker has started to send it. Only one worker can set it. After it is set, the queue job never sends that message again, even after a crash. |
 | Sender identity | Who an email comes from: a from email on one of the account's domains, and a from name that people see in their inbox. ID prefix `snd_`. |
 | Stream pause | A stored stop on one stream of one account, made by auto-pause. Each stream pauses on its own. Only a person can lift it, through the approval gate (not built yet). ID prefix `pau_`. |

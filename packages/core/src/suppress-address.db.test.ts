@@ -12,6 +12,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sendTransactional } from "./send-transactional.js";
 import { suppressAddress } from "./suppress-address.js";
+import { makeMemoryBodyStore } from "./test-support.js";
 
 // Needs a migrated Postgres. Run `pnpm db:migrate:local`, then `pnpm test:db`.
 const connectionString = process.env.DATABASE_URL;
@@ -203,35 +204,50 @@ describe("suppressAddress", () => {
 
   it("makes sendTransactional refuse the address afterwards", async () => {
     const address = email();
-    const before = await sendTransactional(db, {
-      accountId: a,
-      actor,
-      from: "hello@verified.example.com",
-      to: address,
-      subject: "Example subject",
-    });
+    const before = await sendTransactional(
+      db,
+      {
+        accountId: a,
+        actor,
+        from: "hello@verified.example.com",
+        to: address,
+        subject: "Example subject",
+        text: "Example body.",
+      },
+      { bodies: makeMemoryBodyStore() },
+    );
     expect(before.ok).toBe(true);
 
     await suppressAddress(db, { accountId: a, actor, email: address, reason: "complaint" });
-    const after = await sendTransactional(db, {
-      accountId: a,
-      actor,
-      from: "hello@verified.example.com",
-      to: address,
-      subject: "Example subject",
-    });
+    const after = await sendTransactional(
+      db,
+      {
+        accountId: a,
+        actor,
+        from: "hello@verified.example.com",
+        to: address,
+        subject: "Example subject",
+        text: "Example body.",
+      },
+      { bodies: makeMemoryBodyStore() },
+    );
     expect(after).toMatchObject({ ok: false, error: { code: "recipient_suppressed" } });
   });
 
   describe("scope (D-016, D-017)", () => {
     const sendTo = (to: string) =>
-      sendTransactional(db, {
-        accountId: a,
-        actor,
-        from: "hello@verified.example.com",
-        to,
-        subject: "Example subject",
-      });
+      sendTransactional(
+        db,
+        {
+          accountId: a,
+          actor,
+          from: "hello@verified.example.com",
+          to,
+          subject: "Example subject",
+          text: "Example body.",
+        },
+        { bodies: makeMemoryBodyStore() },
+      );
 
     it.each([
       ["unsubscribe", "marketing"],

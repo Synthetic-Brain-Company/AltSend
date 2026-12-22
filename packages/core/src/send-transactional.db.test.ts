@@ -14,7 +14,7 @@ import {
 } from "@altsend/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type SendTransactionalInput, sendTransactional } from "./send-transactional.js";
-import { withEmptyFreeMailboxList } from "./test-support.js";
+import { makeMemoryBodyStore, withEmptyFreeMailboxList } from "./test-support.js";
 
 // Needs a migrated Postgres. Run `pnpm db:migrate:local`, then `pnpm test:db`.
 const connectionString = process.env.DATABASE_URL;
@@ -28,6 +28,8 @@ const actor = { type: "key" as const, id: "key_example" };
 
 describe("sendTransactional", () => {
   const { db, close } = createDb(connectionString);
+  const memory = makeMemoryBodyStore();
+  const deps = { bodies: memory };
   const accountIds: string[] = [];
   let a = "";
   let b = "";
@@ -41,6 +43,7 @@ describe("sendTransactional", () => {
     from: "hello@verified.example.com",
     to: recipient(),
     subject: "Example subject",
+    text: "Example body.",
     ...overrides,
   });
 
@@ -94,7 +97,7 @@ describe("sendTransactional", () => {
 
   it("queues a transactional message and creates a never-subscribed contact", async () => {
     const to = recipient();
-    const result = await sendTransactional(db, input({ to }));
+    const result = await sendTransactional(db, input({ to }), deps);
     expect(result).toMatchObject({ ok: true, duplicate: false });
     if (!result.ok) return;
 
@@ -113,7 +116,7 @@ describe("sendTransactional", () => {
   });
 
   it("writes one activity entry that names the message and holds no address", async () => {
-    const result = await sendTransactional(db, input());
+    const result = await sendTransactional(db, input(), deps);
     if (!result.ok) throw new Error("Send should work.");
     const entries = await db
       .select()
@@ -134,6 +137,7 @@ describe("sendTransactional", () => {
     const result = await sendTransactional(
       db,
       input({ from: "Hello@Verified.Example.COM", to: "Mixed.Case@Example.ORG" }),
+      deps,
     );
     expect(result.ok).toBe(true);
     expect(await findContacts(a, "mixed.case@example.org")).toHaveLength(1);
@@ -141,8 +145,8 @@ describe("sendTransactional", () => {
 
   it("reuses one contact for the same recipient", async () => {
     const to = recipient();
-    const first = await sendTransactional(db, input({ to }));
-    const second = await sendTransactional(db, input({ to }));
+    const first = await sendTransactional(db, input({ to }), deps);
+    const second = await sendTransactional(db, input({ to }), deps);
     if (!first.ok || !second.ok) throw new Error("Both sends should work.");
     expect(second.contactId).toBe(first.contactId);
     expect(second.messageId).not.toBe(first.messageId);
@@ -155,13 +159,13 @@ describe("sendTransactional", () => {
       ["to", { to: "not an address" }],
     ])("refuses a bad %s address and names the field", async (field, overrides) => {
       const before = await countMessages(a);
-      const result = await sendTransactional(db, input(overrides));
+      const result = await sendTransactional(db, input(overrides), deps);
       expect(result).toMatchObject({ ok: false, error: { code: "invalid_email", field } });
       expect(await countMessages(a)).toBe(before);
     });
 
     it("refuses an empty subject", async () => {
-      const result = await sendTransactional(db, input({ subject: "   " }));
+      const result = await sendTransactional(db, input({ subject: "   " }), deps);
       expect(result).toMatchObject({
         ok: false,
         error: { code: "invalid_subject", field: "subject" },
@@ -173,28 +177,38 @@ describe("sendTransactional", () => {
       const result = await sendTransactional(
         db,
         input({ from: "someone@freemail.example.net", to }),
+        deps,
       );
       expect(result).toMatchObject({ ok: false, error: { code: "sender_domain_not_allowed" } });
       expect(await findContacts(a, to)).toHaveLength(0);
     });
 
     it("refuses a domain that is not verified", async () => {
-      const result = await sendTransactional(db, input({ from: "hello@pending.example.com" }));
+      const result = await sendTransactional(
+        db,
+        input({ from: "hello@pending.example.com" }),
+        deps,
+      );
       expect(result).toMatchObject({ ok: false, error: { code: "sender_domain_not_verified" } });
     });
 
     it("refuses a domain that is not in the account", async () => {
-      const result = await sendTransactional(db, input({ from: "hello@unknown.example.com" }));
+      const result = await sendTransactional(
+        db,
+        input({ from: "hello@unknown.example.com" }),
+        deps,
+      );
       expect(result).toMatchObject({ ok: false, error: { code: "sender_domain_not_found" } });
     });
 
     it("treats another account's domain as not found", async () => {
-      const result = await sendTransactional(db, input({ from: "hello@other.example.com" }));
+      const result = await sendTransactional(db, input({ from: "hello@other.example.com" }), deps);
       expect(result).toMatchObject({ ok: false, error: { code: "sender_domain_not_found" } });
       // The other account can still use its own domain.
       const own = await sendTransactional(
         db,
         input({ accountId: b, from: "hello@other.example.com" }),
+        deps,
       );
       expect(own.ok).toBe(true);
     });
@@ -203,7 +217,7 @@ describe("sendTransactional", () => {
       const to = recipient();
       await db.insert(suppressions).values({ accountId: a, email: to, reason: "bounce" });
       const before = await countMessages(a);
-      const result = await sendTransactional(db, input({ to: to.toUpperCase() }));
+      const result = await sendTransactional(db, input({ to: to.toUpperCase() }), deps);
       expect(result).toMatchObject({
         ok: false,
         error: { code: "recipient_suppressed", field: "to" },
@@ -215,13 +229,13 @@ describe("sendTransactional", () => {
     it("is not blocked by a suppression in another account", async () => {
       const to = recipient();
       await db.insert(suppressions).values({ accountId: b, email: to, reason: "complaint" });
-      expect((await sendTransactional(db, input({ to }))).ok).toBe(true);
+      expect((await sendTransactional(db, input({ to }), deps)).ok).toBe(true);
     });
 
     it("never puts an address in an error message", async () => {
       const to = recipient();
       await db.insert(suppressions).values({ accountId: a, email: to, reason: "manual" });
-      const result = await sendTransactional(db, input({ to }));
+      const result = await sendTransactional(db, input({ to }), deps);
       expect(JSON.stringify(result)).not.toContain(to);
     });
   });
@@ -231,7 +245,7 @@ describe("sendTransactional", () => {
     await db
       .insert(contacts)
       .values({ accountId: a, email: to, subscriptionStatus: "unsubscribed" });
-    const result = await sendTransactional(db, input({ to }));
+    const result = await sendTransactional(db, input({ to }), deps);
     expect(result.ok).toBe(true);
     const [contact] = await findContacts(a, to);
     expect(contact?.subscriptionStatus).toBe("unsubscribed");
@@ -240,8 +254,8 @@ describe("sendTransactional", () => {
   describe("idempotency", () => {
     it("returns the same message for the same key and logs once", async () => {
       const to = recipient();
-      const first = await sendTransactional(db, input({ to, idempotencyKey: "same-key" }));
-      const second = await sendTransactional(db, input({ to, idempotencyKey: "same-key" }));
+      const first = await sendTransactional(db, input({ to, idempotencyKey: "same-key" }), deps);
+      const second = await sendTransactional(db, input({ to, idempotencyKey: "same-key" }), deps);
       if (!first.ok || !second.ok) throw new Error("Both sends should work.");
       expect(first.duplicate).toBe(false);
       expect(second).toMatchObject({ duplicate: true, messageId: first.messageId });
@@ -256,7 +270,7 @@ describe("sendTransactional", () => {
       const to = recipient();
       const results = await Promise.all(
         Array.from({ length: 5 }, () =>
-          sendTransactional(db, input({ to, idempotencyKey: "race-key" })),
+          sendTransactional(db, input({ to, idempotencyKey: "race-key" }), deps),
         ),
       );
       const ids = new Set(results.map((r) => (r.ok ? r.messageId : "failed")));
@@ -271,10 +285,11 @@ describe("sendTransactional", () => {
     });
 
     it("lets two accounts use the same key", async () => {
-      const first = await sendTransactional(db, input({ idempotencyKey: "shared-key" }));
+      const first = await sendTransactional(db, input({ idempotencyKey: "shared-key" }), deps);
       const second = await sendTransactional(
         db,
         input({ accountId: b, from: "hello@other.example.com", idempotencyKey: "shared-key" }),
+        deps,
       );
       if (!first.ok || !second.ok) throw new Error("Both sends should work.");
       expect(second.duplicate).toBe(false);
@@ -330,7 +345,7 @@ describe("sendTransactional", () => {
     });
 
     it("sends with the identity's address and saves its name on the message", async () => {
-      const result = await sendTransactional(db, withSender(verifiedSender));
+      const result = await sendTransactional(db, withSender(verifiedSender), deps);
       if (!result.ok) throw new Error("This should work.");
       const [message] = await db.select().from(messages).where(eq(messages.id, result.messageId));
       expect(message).toMatchObject({
@@ -342,7 +357,7 @@ describe("sendTransactional", () => {
     });
 
     it("keeps the name on the message when the identity changes later", async () => {
-      const result = await sendTransactional(db, withSender(verifiedSender));
+      const result = await sendTransactional(db, withSender(verifiedSender), deps);
       if (!result.ok) throw new Error("This should work.");
       await db
         .update(senderIdentities)
@@ -357,7 +372,7 @@ describe("sendTransactional", () => {
     });
 
     it("leaves the name empty when a plain address is used", async () => {
-      const result = await sendTransactional(db, input());
+      const result = await sendTransactional(db, input(), deps);
       if (!result.ok) throw new Error("This should work.");
       const [message] = await db.select().from(messages).where(eq(messages.id, result.messageId));
       expect(message?.fromName).toBeNull();
@@ -365,8 +380,8 @@ describe("sendTransactional", () => {
 
     it("needs exactly one of a from address and a sender, and saves nothing", async () => {
       const before = await countMessages(a);
-      const both = await sendTransactional(db, input({ senderId: verifiedSender }));
-      const neither = await sendTransactional(db, input({ from: undefined }));
+      const both = await sendTransactional(db, input({ senderId: verifiedSender }), deps);
+      const neither = await sendTransactional(db, input({ from: undefined }), deps);
       for (const result of [both, neither]) {
         expect(result).toMatchObject({
           ok: false,
@@ -379,7 +394,7 @@ describe("sendTransactional", () => {
     it("refuses a sender that does not exist, or belongs to another account", async () => {
       const before = await countMessages(a);
       for (const senderId of ["snd_000000000000000000000000", theirSender]) {
-        const result = await sendTransactional(db, withSender(senderId));
+        const result = await sendTransactional(db, withSender(senderId), deps);
         expect(result).toMatchObject({
           ok: false,
           error: { code: "sender_not_found", field: "senderId" },
@@ -389,7 +404,7 @@ describe("sendTransactional", () => {
     });
 
     it("refuses a sender whose domain is not verified", async () => {
-      const result = await sendTransactional(db, withSender(pendingSender));
+      const result = await sendTransactional(db, withSender(pendingSender), deps);
       expect(result).toMatchObject({
         ok: false,
         error: { code: "sender_domain_not_verified", field: "senderId" },
@@ -397,7 +412,7 @@ describe("sendTransactional", () => {
     });
 
     it("refuses a sender on a domain that is now a free mailbox", async () => {
-      const result = await sendTransactional(db, withSender(freeSender));
+      const result = await sendTransactional(db, withSender(freeSender), deps);
       expect(result).toMatchObject({
         ok: false,
         error: { code: "sender_domain_not_allowed", field: "senderId" },
@@ -407,7 +422,7 @@ describe("sendTransactional", () => {
     it("still refuses a recipient blocked from all mail", async () => {
       const to = recipient();
       await db.insert(suppressions).values({ accountId: a, email: to, reason: "bounce" });
-      const result = await sendTransactional(db, withSender(verifiedSender, { to }));
+      const result = await sendTransactional(db, withSender(verifiedSender, { to }), deps);
       expect(result).toMatchObject({ ok: false, error: { code: "recipient_suppressed" } });
     });
 
@@ -416,7 +431,7 @@ describe("sendTransactional", () => {
       await db
         .insert(suppressions)
         .values({ accountId: a, email: to, reason: "unsubscribe", scope: "marketing" });
-      const result = await sendTransactional(db, withSender(verifiedSender, { to }));
+      const result = await sendTransactional(db, withSender(verifiedSender, { to }), deps);
       expect(result.ok).toBe(true);
     });
 
@@ -424,24 +439,29 @@ describe("sendTransactional", () => {
       await db
         .insert(streamPauses)
         .values({ accountId: c, stream: "transactional", reason: "bounce_rate" });
-      const result = await sendTransactional(db, withSender(pausedSender, { accountId: c }));
+      const result = await sendTransactional(db, withSender(pausedSender, { accountId: c }), deps);
       expect(result).toMatchObject({ ok: false, error: { code: "stream_paused" } });
     });
 
     it("returns the first answer for the same idempotency key", async () => {
       const to = recipient();
       const idempotencyKey = "sender-identity-key";
-      const first = await sendTransactional(db, withSender(verifiedSender, { to, idempotencyKey }));
+      const first = await sendTransactional(
+        db,
+        withSender(verifiedSender, { to, idempotencyKey }),
+        deps,
+      );
       const second = await sendTransactional(
         db,
         withSender(verifiedSender, { to, idempotencyKey }),
+        deps,
       );
       if (!first.ok || !second.ok) throw new Error("Both sends should work.");
       expect(second).toMatchObject({ duplicate: true, messageId: first.messageId });
     });
 
     it("does not put the address or the name in the activity log", async () => {
-      const result = await sendTransactional(db, withSender(verifiedSender));
+      const result = await sendTransactional(db, withSender(verifiedSender), deps);
       if (!result.ok) throw new Error("This should work.");
       const entries = await db
         .select()
@@ -470,10 +490,10 @@ describe("sendTransactional", () => {
 
       it("refuses a plain from address once its domain joins the list, and allows it after it leaves", async () => {
         const from = `hello@${LATER_FREE}`;
-        expect((await sendTransactional(db, input({ from }))).ok).toBe(true);
+        expect((await sendTransactional(db, input({ from }), deps)).ok).toBe(true);
         await addToList();
         try {
-          const refused = await sendTransactional(db, input({ from }));
+          const refused = await sendTransactional(db, input({ from }), deps);
           expect(refused).toMatchObject({
             ok: false,
             error: { code: "sender_domain_not_allowed", field: "from" },
@@ -481,14 +501,14 @@ describe("sendTransactional", () => {
         } finally {
           await removeFromList();
         }
-        expect((await sendTransactional(db, input({ from }))).ok).toBe(true);
+        expect((await sendTransactional(db, input({ from }), deps)).ok).toBe(true);
       });
 
       it("refuses a sender identity once its domain joins the list, and allows it after it leaves", async () => {
-        expect((await sendTransactional(db, withSender(laterSender))).ok).toBe(true);
+        expect((await sendTransactional(db, withSender(laterSender), deps)).ok).toBe(true);
         await addToList();
         try {
-          const refused = await sendTransactional(db, withSender(laterSender));
+          const refused = await sendTransactional(db, withSender(laterSender), deps);
           expect(refused).toMatchObject({
             ok: false,
             error: { code: "sender_domain_not_allowed", field: "senderId" },
@@ -496,7 +516,7 @@ describe("sendTransactional", () => {
         } finally {
           await removeFromList();
         }
-        expect((await sendTransactional(db, withSender(laterSender))).ok).toBe(true);
+        expect((await sendTransactional(db, withSender(laterSender), deps)).ok).toBe(true);
       });
 
       it.each([
@@ -506,7 +526,7 @@ describe("sendTransactional", () => {
         "throws when the list is empty, so a missing list cannot let a free mailbox send (%s)",
         async (_name, make) => {
           const outcome = await withEmptyFreeMailboxList(db, (empty) =>
-            sendTransactional(empty, make()).then(
+            sendTransactional(empty, make(), deps).then(
               () => "did not throw",
               (error: unknown) => error,
             ),
@@ -515,6 +535,182 @@ describe("sendTransactional", () => {
           expect((outcome as Error).message).toMatch(/free-mailbox list is empty/);
         },
       );
+    });
+  });
+  describe("the body (D-031)", () => {
+    const keyOf = (messageId: string, accountId = a) => `${accountId}/${messageId}`;
+    const countActivity = async (accountId: string) =>
+      (
+        await db
+          .select({ id: activityLogEntries.id })
+          .from(activityLogEntries)
+          .where(eq(activityLogEntries.accountId, accountId))
+      ).length;
+
+    it("saves the body under accountId/messageId", async () => {
+      const result = await sendTransactional(
+        db,
+        input({ text: "Hello there.", html: "<p>Hello there.</p>" }),
+        deps,
+      );
+      if (!result.ok) throw new Error("Send should work.");
+      expect(memory.saved.get(keyOf(result.messageId))).toEqual({
+        text: "Hello there.",
+        html: "<p>Hello there.</p>",
+      });
+    });
+
+    it.each([
+      ["text only", { text: "Only text.", html: undefined }],
+      ["html only", { text: undefined, html: "<p>Only html.</p>" }],
+    ])("accepts a body with %s", async (_name, body) => {
+      const result = await sendTransactional(db, input(body), deps);
+      if (!result.ok) throw new Error("Send should work.");
+      expect(memory.saved.get(keyOf(result.messageId))).toEqual(body);
+    });
+
+    it("keeps the body out of Postgres and out of the activity log", async () => {
+      const words = "private words for this test only";
+      const result = await sendTransactional(db, input({ text: words }), deps);
+      if (!result.ok) throw new Error("Send should work.");
+      const [message] = await db.select().from(messages).where(eq(messages.id, result.messageId));
+      const entries = await db
+        .select()
+        .from(activityLogEntries)
+        .where(eq(activityLogEntries.targetId, result.messageId));
+      expect(JSON.stringify(message)).not.toContain(words);
+      expect(JSON.stringify(entries)).not.toContain(words);
+    });
+
+    it.each([
+      ["no text and no html", { text: undefined, html: undefined }],
+      ["an empty text", { text: "", html: undefined }],
+      ["an empty text and an empty html", { text: "", html: "" }],
+    ])("refuses %s, and saves nothing", async (_name, body) => {
+      const before = { messages: await countMessages(a), puts: memory.puts.length };
+      const activityBefore = await countActivity(a);
+      const to = recipient();
+      const result = await sendTransactional(db, input({ ...body, to }), deps);
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: "invalid_body", field: "text" },
+      });
+      expect(await countMessages(a)).toBe(before.messages);
+      expect(memory.puts).toHaveLength(before.puts);
+      expect(await countActivity(a)).toBe(activityBefore);
+      expect(await findContacts(a, to)).toHaveLength(0);
+    });
+
+    it("says what is wrong and what to do, and holds none of the email", async () => {
+      const to = recipient();
+      const result = await sendTransactional(db, input({ text: "", to }), deps);
+      if (result.ok) throw new Error("Send should fail.");
+      expect(result.error.message).toBe(
+        "The email has no body. Add a text body or an HTML body and try again.",
+      );
+      expect(JSON.stringify(result)).not.toContain(to);
+    });
+
+    describe("when the body store fails", () => {
+      const failing = {
+        bodies: {
+          put: async () => {
+            throw new Error("The bucket is down.");
+          },
+        },
+      };
+
+      it("saves no message, no contact and no log entry, and tells the caller", async () => {
+        const to = recipient();
+        const messagesBefore = await countMessages(a);
+        const activityBefore = await countActivity(a);
+        await expect(sendTransactional(db, input({ to }), failing)).rejects.toThrow(
+          "The bucket is down.",
+        );
+        expect(await countMessages(a)).toBe(messagesBefore);
+        expect(await countActivity(a)).toBe(activityBefore);
+        expect(await findContacts(a, to)).toHaveLength(0);
+      });
+
+      it("lets the same key work later, once the store is back", async () => {
+        const to = recipient();
+        const key = "key-after-store-failure";
+        await expect(
+          sendTransactional(db, input({ to, idempotencyKey: key }), failing),
+        ).rejects.toThrow("The bucket is down.");
+        const result = await sendTransactional(db, input({ to, idempotencyKey: key }), deps);
+        expect(result).toMatchObject({ ok: true, duplicate: false });
+        if (!result.ok) return;
+        expect(memory.saved.has(keyOf(result.messageId))).toBe(true);
+      });
+    });
+
+    describe("a repeat of the same key", () => {
+      it("returns the first message, writes no second body, and keeps the first body", async () => {
+        const to = recipient();
+        const key = "key-body-repeat";
+        const first = await sendTransactional(
+          db,
+          input({ to, idempotencyKey: key, text: "First body." }),
+          deps,
+        );
+        if (!first.ok) throw new Error("Send should work.");
+        const putsAfterFirst = memory.puts.length;
+
+        const second = await sendTransactional(
+          db,
+          input({ to, idempotencyKey: key, text: "A different body." }),
+          deps,
+        );
+        expect(second).toMatchObject({ ok: true, duplicate: true, messageId: first.messageId });
+        expect(memory.puts).toHaveLength(putsAfterFirst);
+        expect(memory.saved.get(keyOf(first.messageId))).toEqual({
+          text: "First body.",
+          html: undefined,
+        });
+      });
+
+      it("writes exactly one body when five sends with the same key run at once", async () => {
+        const to = recipient();
+        const key = "key-body-race";
+        const putsBefore = memory.puts.length;
+        const results = await Promise.all(
+          Array.from({ length: 5 }, () =>
+            sendTransactional(db, input({ to, idempotencyKey: key }), deps),
+          ),
+        );
+        const ids = new Set(results.map((r) => (r.ok ? r.messageId : "failed")));
+        expect(ids.size).toBe(1);
+        expect(ids.has("failed")).toBe(false);
+        expect(memory.puts.length - putsBefore).toBe(1);
+      });
+    });
+
+    describe("a refused send writes no body", () => {
+      it.each([
+        ["a bad to address", () => input({ to: "not-an-address" })],
+        ["an empty subject", () => input({ subject: "  " })],
+        ["an unverified domain", () => input({ from: "hello@pending.example.com" })],
+        ["a domain that is not set up", () => input({ from: "hello@unknown.example.com" })],
+        ["a free-mailbox sender", () => input({ from: "someone@freemail.example.net" })],
+        ["a sender and a from address together", () => input({ senderId: "snd_example" })],
+      ])("%s", async (_name, make) => {
+        const putsBefore = memory.puts.length;
+        const result = await sendTransactional(db, make(), deps);
+        expect(result.ok).toBe(false);
+        expect(memory.puts).toHaveLength(putsBefore);
+      });
+
+      it("a suppressed recipient", async () => {
+        const to = recipient();
+        await db
+          .insert(suppressions)
+          .values({ accountId: a, email: to, reason: "bounce", scope: "all" });
+        const putsBefore = memory.puts.length;
+        const result = await sendTransactional(db, input({ to }), deps);
+        expect(result).toMatchObject({ ok: false, error: { code: "recipient_suppressed" } });
+        expect(memory.puts).toHaveLength(putsBefore);
+      });
     });
   });
 });
