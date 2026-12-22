@@ -4,6 +4,19 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 29: Recording the answer about the starting list (branch `docs/record-starting-list-answer`)
+
+**Date:** 2026-12-22
+**Scope:** Mridu answered "List is fine" to question 2 of D-027. I waited for PR 30 to merge, because it changed the same lines. This records the answer. It is docs only.
+**Done:** D-027 is now Confirmed, and question 2 says "Answered: yes". The "Still open" line in D-028 no longer lists the starting list.
+**Decisions:** None new. This only records an answer.
+**Checked:** Docs only, so I ran no tests. `pnpm lint`: no errors. Biome skips Markdown (D-025).
+**Not done:** Nothing edits the free-mailbox list from a screen or the API. Six old remote branches still need deleting by hand.
+
+**Status:** Complete
+
+---
+
 ## Session 28: The send functions read the free-mailbox list themselves (branch `feat/send-reads-free-mailbox-list`)
 
 **Date:** 2026-12-22
