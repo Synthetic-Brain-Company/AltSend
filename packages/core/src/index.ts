@@ -9,6 +9,19 @@ export {
   type CreateSenderIdentityResult,
   createSenderIdentity,
 } from "./create-sender-identity.js";
+export {
+  assertDeliverMessageConfig,
+  type DeliverMessageConfig,
+  type DeliverMessageDeps,
+  type DeliverMessageInput,
+  type DeliverMessageResult,
+  type DeliveryFailureCode,
+  deliverMessage,
+  type MessageBody,
+  type RetryReason,
+  type SendSlotAnswer,
+  type SkipReason,
+} from "./deliver-message.js";
 export { domainOf, normalizeEmail } from "./email.js";
 export { loadSenderDomainConfig } from "./load-sender-domain-config.js";
 export {

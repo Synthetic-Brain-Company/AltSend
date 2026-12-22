@@ -2,6 +2,50 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-030: The queue job for one transactional email
+
+**Date:** 2026-12-22
+**Status:** Proposed. Mridu said "Build the queue job and SES call". The design is the agent's, and I built it before asking, because the job logic can be tested without the parts that are not built yet. Please review once. Four questions are open at the end.
+
+`deliverMessage(db, deps, config, { accountId, messageId })` in `packages/core` is what the queue runs for one message. The queue message carries only the two IDs. Nothing calls it yet, because the Worker that reads the queue is not built.
+
+**The order of the steps.**
+1. Read the row. Stop if it is not found (another account's message looks the same), not `queued`, already claimed, or not transactional. Nothing is changed in these cases.
+2. The checks that can stop a transactional email: an address suppressed for all mail, a domain that is not verified, a sender on the free-mailbox list (read again, because the list can change after the email was accepted), and this stream's own pause. Nothing else stops it: no marketing pause, no limit, no review rule. The first three mark the message `failed` with a code. A pause does not fail it: the job answers "try again in 60 seconds" (a setting) and the message stays queued.
+3. Read the body and build the raw email with `buildRawMime`. A missing body or a bad email marks the message `failed`.
+4. Ask the send limiter for a slot (D-029). If it says wait, the job answers "try again after N ms" and writes nothing.
+5. **Claim the message.** One statement sets `sending_started_at` only if it is still unset and the message is still `queued`. Exactly one worker wins, so eight workers that get the same message at the same moment send once. I tested that.
+6. Call SES (`sendRawEmail`, D-010) and record the answer.
+
+**An email is sent once.** The claim is saved before the call to SES. After that:
+- SES took it: the message is `sent`, with `sent_at` and `ses_message_id`. A delivery event that arrived first is not undone: the status only moves from `queued`, but the SES ID is always saved.
+- SES said no and sending again will not help (`ses_invalid_request`, `ses_auth`, `ses_rejected`): the message is `failed` with that code.
+- SES said to slow down and did not take the email: the claim is given back and the job answers "try again in 5 seconds" (a setting).
+- SES may have taken it (a dropped connection, a server error, an answer we could not read) or the worker crashed: the job does **not** send again. The message is `failed` with `outcome_unknown`, because a second send could reach the person twice. A later delivery event still moves it up to `delivered`. I tested that too.
+
+A crash between the claim and the answer leaves the claim set and the status `queued`. The job never sends that message again. A sweep that finds such messages is not built (see below).
+
+**Table change (migration `0009`, additive).** Four nullable columns on `messages`: `sending_started_at`, `sent_at`, `ses_message_id`, `failure_code`. The failure code is a short word. It holds no address and no text from SES. The log row (`message.sent` or `message.failed`) names the message by ID only.
+
+**The job calls nothing itself.** SES, the limiter, the body store and the clock come in through `deps`, so the tests never call them. Two waits (`pausedRetryAfterMs`, `sesRetryAfterMs`) come in through `config`, with no defaults. A zero, a negative number or a fraction throws before anything is read.
+
+**Marketing.** The job skips a marketing message untouched (`unsupported_stream`). Marketing sends go through a Workflow (CLAUDE.md), which is a different piece.
+
+**Packages.** None added. `@altsend/core` now depends on `@altsend/email`, which is already in the repo.
+
+**Not done here.**
+- The Worker `queue()` handler, the queue bindings in `wrangler.jsonc`, and the Hyperdrive and SES settings. They need the answers below.
+- The body store. D-005 left the body out of Postgres. `loadBody` is a function that comes in through `deps`.
+- Putting a message on the queue after `sendTransactional` saves it, and a sweep (Cron) for messages that were saved but never queued, or that stay claimed after a crash.
+- Turning an SES account block into a `ses_block` pause of the stream.
+- No deploy, and no call to SES.
+
+Open questions for Mridu:
+1. **Where is the body kept?** **Answered by Mridu: use R2 ("Use R2 for bodies").** The key is `accountId/messageId`. `sendTransactional` will write the body when it saves the message, and the queue job reads it by ID. Not built yet. It needs a new input on `sendTransactional` (the body) and a new dependency for it (the R2 write).
+2. **Is "failed, outcome unknown" the right choice when we cannot tell if SES took the email?** I recommend yes. The cost is that a rare email may be lost without a retry. The other way (send again) can send one email twice, which is worse for a password reset or a receipt.
+3. **How long should a paused stream wait before the job looks again, and how long after SES says slow down?** I used 60 seconds and 5 seconds in the tests only. There are no defaults in the code. I recommend 60 and 5 in `wrangler.jsonc` `vars`.
+4. **Should a message that stays claimed after a crash be found by a sweep?** I recommend yes, as a Cron job that marks it `failed` with `outcome_unknown` after 15 minutes, so a person can see it. It is not built.
+
 ## D-029: The send limiter Durable Object, the first Cloudflare piece
 
 **Date:** 2026-12-22
@@ -153,7 +197,7 @@ These answers close the open questions in D-019, D-020, D-021, D-022, D-023 and 
 **Next changes these answers make:**
 (a) Done: the link secret list (D-026).
 (b) Done: the free-mailbox settings table (D-027).
-(c) The Cloudflare side, which needs Hono, Zod and Wrangler. Mridu approved them. Started: the send limiter Durable Object is done (D-029). The queue job, the unsubscribe route and the `/switch` name reader are still to build.
+(c) The Cloudflare side, which needs Hono, Zod and Wrangler. Mridu approved them. Started: the send limiter Durable Object is done (D-029), and the queue job logic is done (D-030, without the Worker that runs it). The unsubscribe route and the `/switch` name reader are still to build.
 
 ## D-024: The unsubscribe link and the marketing guard
 

@@ -217,6 +217,15 @@ export const messages = pgTable(
     status: messageStatus("status").notNull().default("queued"),
     // Same key twice in one account is the same send. Many NULLs are allowed.
     idempotencyKey: text("idempotency_key"),
+    // Set before the call to SES, by one worker only. A message with this set is never sent
+    // again by the queue job, so a retry or a crash cannot send it twice. See D-030.
+    sendingStartedAt: timestamp("sending_started_at", { withTimezone: true }),
+    // When SES took the email, and the ID SES gave it. Both are set together.
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    sesMessageId: text("ses_message_id"),
+    // A short code for why the message is "failed", for example recipient_suppressed.
+    // It holds no address and no text from SES.
+    failureCode: text("failure_code"),
     createdAt: createdAt(),
   },
   (t) => [
