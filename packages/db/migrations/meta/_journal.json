@@ -36,6 +36,13 @@
       "when": 1797918638782,
       "tag": "0004_previous_speed",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797923416349,
+      "tag": "0005_wealthy_frightful_four",
+      "breakpoints": true
     }
   ]
 }

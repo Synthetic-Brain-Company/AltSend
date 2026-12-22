@@ -151,7 +151,14 @@ export async function sendTransactional(
       const [suppressed] = await tx
         .select({ id: suppressions.id })
         .from(suppressions)
-        .where(and(eq(suppressions.accountId, accountId), eq(suppressions.email, to)));
+        .where(
+          and(
+            eq(suppressions.accountId, accountId),
+            eq(suppressions.email, to),
+            // An unsubscribe blocks marketing only, so it never stops transactional mail (D-016).
+            eq(suppressions.scope, "all"),
+          ),
+        );
       if (suppressed) {
         return fail(
           "recipient_suppressed",

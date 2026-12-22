@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb } from "./client.js";
 import {
@@ -144,6 +144,39 @@ describe("schema rules", () => {
         "23505",
         "suppressions_account_id_email_key",
       );
+    });
+
+    it("blocks all mail unless a scope is given", async () => {
+      const [row] = await db
+        .insert(suppressions)
+        .values({ accountId: a, email: "scope-default@example.com", reason: "manual" })
+        .returning();
+      expect(row?.scope).toBe("all");
+      const [marketing] = await db
+        .insert(suppressions)
+        .values({
+          accountId: a,
+          email: "scope-marketing@example.com",
+          reason: "unsubscribe",
+          scope: "marketing",
+        })
+        .returning();
+      expect(marketing?.scope).toBe("marketing");
+    });
+
+    it("refuses a scope that is not all or marketing", async () => {
+      const error: unknown = await db
+        .execute(
+          sql`insert into suppressions (id, account_id, email, reason, scope) values ('sup_bad', ${a}, 'scope-bad@example.com', 'manual', 'transactional')`,
+        )
+        .then(
+          () => null,
+          (e: unknown) => e,
+        );
+      if (error === null) throw new Error("Expected a Postgres error, but the query worked.");
+      const cause = (error as { cause?: unknown }).cause ?? error;
+      // 22P02 is "invalid input value for enum".
+      expect(cause).toMatchObject({ code: "22P02" });
     });
 
     it("refuses an address with capital letters", async () => {

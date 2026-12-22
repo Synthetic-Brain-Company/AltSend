@@ -223,4 +223,108 @@ describe("suppressAddress", () => {
     });
     expect(after).toMatchObject({ ok: false, error: { code: "recipient_suppressed" } });
   });
+
+  describe("scope (D-016, D-017)", () => {
+    const config = { freeMailboxDomains: [] };
+    const sendTo = (to: string) =>
+      sendTransactional(db, config, {
+        accountId: a,
+        actor,
+        from: "hello@verified.example.com",
+        to,
+        subject: "Example subject",
+      });
+
+    it.each([
+      ["unsubscribe", "marketing"],
+      ["bounce", "all"],
+      ["complaint", "all"],
+      ["manual", "all"],
+    ] as const)("the reason %s blocks %s", async (reason, scope) => {
+      const address = email();
+      await suppressAddress(db, { accountId: a, actor, email: address, reason });
+      const rows = await findSuppressions(a, address);
+      expect(rows[0]).toMatchObject({ reason, scope });
+    });
+
+    it("lets a transactional email through after an unsubscribe", async () => {
+      const address = email();
+      await suppressAddress(db, { accountId: a, actor, email: address, reason: "unsubscribe" });
+      const result = await sendTo(address);
+      expect(result.ok).toBe(true);
+    });
+
+    it("widens an unsubscribe to all mail when a bounce follows, and blocks transactional", async () => {
+      const address = email();
+      const first = await suppressAddress(db, {
+        accountId: a,
+        actor,
+        email: address,
+        reason: "unsubscribe",
+      });
+      if (!first.ok) throw new Error("The first call should work.");
+      const second = await suppressAddress(db, {
+        accountId: a,
+        actor,
+        email: address,
+        reason: "bounce",
+      });
+      expect(second).toMatchObject({ ok: true, suppressionId: first.suppressionId });
+      const rows = await findSuppressions(a, address);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ reason: "bounce", scope: "all" });
+      expect(await sendTo(address)).toMatchObject({
+        ok: false,
+        error: { code: "recipient_suppressed" },
+      });
+      const actions = (await entriesFor(first.suppressionId)).map((entry) => entry.action);
+      expect(actions.sort()).toEqual(["address.suppressed", "address.suppression_widened"]);
+    });
+
+    it("keeps all mail blocked when an unsubscribe follows a bounce", async () => {
+      const address = email();
+      await suppressAddress(db, { accountId: a, actor, email: address, reason: "bounce" });
+      await suppressAddress(db, { accountId: a, actor, email: address, reason: "unsubscribe" });
+      const rows = await findSuppressions(a, address);
+      expect(rows[0]).toMatchObject({ reason: "bounce", scope: "all" });
+      expect(await sendTo(address)).toMatchObject({ ok: false });
+    });
+
+    it("ends with all mail blocked when an unsubscribe and a bounce arrive at once", async () => {
+      const address = email();
+      const reasons = ["unsubscribe", "bounce", "unsubscribe", "complaint", "unsubscribe"] as const;
+      const results = await Promise.all(
+        reasons.map((reason) =>
+          suppressAddress(db, { accountId: a, actor, email: address, reason }),
+        ),
+      );
+      expect(results.every((r) => r.ok)).toBe(true);
+      const rows = await findSuppressions(a, address);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.scope).toBe("all");
+    });
+
+    it("keeps marketing only when the same address unsubscribes twice", async () => {
+      const address = email();
+      await suppressAddress(db, { accountId: a, actor, email: address, reason: "unsubscribe" });
+      await suppressAddress(db, { accountId: a, actor, email: address, reason: "unsubscribe" });
+      const rows = await findSuppressions(a, address);
+      expect(rows[0]).toMatchObject({ reason: "unsubscribe", scope: "marketing" });
+      expect((await sendTo(address)).ok).toBe(true);
+    });
+
+    it("does not log a widening when nothing changes", async () => {
+      const address = email();
+      const first = await suppressAddress(db, {
+        accountId: a,
+        actor,
+        email: address,
+        reason: "complaint",
+      });
+      if (!first.ok) throw new Error("The first call should work.");
+      await suppressAddress(db, { accountId: a, actor, email: address, reason: "bounce" });
+      await suppressAddress(db, { accountId: a, actor, email: address, reason: "bounce" });
+      expect(await entriesFor(first.suppressionId)).toHaveLength(1);
+    });
+  });
 });

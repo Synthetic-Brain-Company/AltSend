@@ -4,6 +4,15 @@ import type { Actor, ServiceError } from "./send-transactional.js";
 
 export type SuppressionReason = "unsubscribe" | "bounce" | "complaint" | "manual";
 
+// What each reason blocks. An unsubscribe blocks marketing only. A bounce, a complaint or a
+// manual entry blocks all mail. The reason picks the scope, so a caller cannot get it wrong.
+const SCOPE_BY_REASON = {
+  unsubscribe: "marketing",
+  bounce: "all",
+  complaint: "all",
+  manual: "all",
+} as const satisfies Record<SuppressionReason, "all" | "marketing">;
+
 export type SuppressAddressInput = {
   accountId: string;
   actor: Actor;
@@ -15,8 +24,11 @@ export type SuppressAddressResult =
   | { ok: true; suppressionId: string; alreadySuppressed: boolean }
   | { ok: false; error: ServiceError };
 
-// Stops all mail to one address in one account, at once. Safe to call twice.
-// Nothing here removes a suppression, and the first reason stays.
+// Stops mail to one address in one account, at once. Safe to call twice.
+// An unsubscribe stops marketing only. A bounce or complaint stops all mail.
+// Nothing here removes a suppression, and the first reason stays, with one exception: a
+// bounce, complaint or manual entry on an unsubscribed address widens it to all mail, and the
+// reason becomes the new one. The activity log keeps both.
 // An unsubscribe also marks an existing contact as unsubscribed.
 // The activity log names rows by ID and never holds an address.
 //
@@ -38,6 +50,7 @@ export async function suppressAddress(
   }
 
   const { accountId, actor, reason } = input;
+  const scope = SCOPE_BY_REASON[reason];
   const entry = (action: string, targetType: string, targetId: string) => ({
     accountId,
     actorType: actor.type,
@@ -50,7 +63,7 @@ export async function suppressAddress(
   return db.transaction(async (tx): Promise<SuppressAddressResult> => {
     const [created] = await tx
       .insert(suppressions)
-      .values({ accountId, email, reason })
+      .values({ accountId, email, reason, scope })
       .onConflictDoNothing()
       .returning({ id: suppressions.id });
 
@@ -67,6 +80,26 @@ export async function suppressAddress(
       suppressionId = existing?.id;
     }
     if (suppressionId === undefined) throw new Error("Suppression was not saved.");
+
+    // An earlier unsubscribe blocks marketing only. A worse reason must block everything.
+    if (created === undefined && scope === "all") {
+      const [widened] = await tx
+        .update(suppressions)
+        .set({ scope: "all", reason })
+        .where(
+          and(
+            eq(suppressions.accountId, accountId),
+            eq(suppressions.email, email),
+            eq(suppressions.scope, "marketing"),
+          ),
+        )
+        .returning({ id: suppressions.id });
+      if (widened) {
+        await tx
+          .insert(activityLogEntries)
+          .values(entry("address.suppression_widened", "suppression", widened.id));
+      }
+    }
 
     if (reason === "unsubscribe") {
       const changed = await tx

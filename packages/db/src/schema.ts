@@ -26,6 +26,9 @@ export const suppressionReason = pgEnum("suppression_reason", [
   "complaint",
   "manual",
 ]);
+// What a suppression blocks. An unsubscribe blocks marketing only. A bounce or a complaint
+// blocks all mail. See D-016 and D-017.
+export const suppressionScope = pgEnum("suppression_scope", ["all", "marketing"]);
 export const stream = pgEnum("stream", ["transactional", "marketing"]);
 export const messageStatus = pgEnum("message_status", [
   "queued",
@@ -112,6 +115,8 @@ export const suppressions = pgTable(
       .references(() => accounts.id),
     email: text("email").notNull(),
     reason: suppressionReason("reason").notNull(),
+    // The safe default is "all". Only an unsubscribe is "marketing".
+    scope: suppressionScope("scope").notNull().default("all"),
     createdAt: createdAt(),
   },
   (t) => [
