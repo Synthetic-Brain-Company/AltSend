@@ -223,6 +223,15 @@ describe("createSenderIdentity", () => {
       ["an angle bracket", "Support <help>"],
       ["a closing bracket", "Support>"],
       ["a control character", "Example\u0007Team"],
+      // U+202A to U+202E, U+2066 to U+2069. One test each, so a gap in the list is caught.
+      ...[0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069].map(
+        (code): [string, string] => [
+          `a text direction character (U+${code.toString(16).toUpperCase()})`,
+          `Example${String.fromCodePoint(code)}Team`,
+        ],
+      ),
+      ["a right-to-left override at the end", "Example Team\u202e"],
+      ["a right-to-left override that hides the end", "Example\u202e moc.elpmaxe@pleh"],
     ])("refuses %s", async (_label, fromName) => {
       const result = await make({ fromName });
       expect(result).toMatchObject({
@@ -236,6 +245,9 @@ describe("createSenderIdentity", () => {
       ["an apostrophe", "Joe's Shop"],
       ["accents and other scripts", "Café Zoë 東京"],
       ["exactly 100 characters", "x".repeat(100)],
+      ["Arabic letters", "مكتبة النور"],
+      ["Hebrew letters", "חנות דוגמה"],
+      ["the plain left and right marks", "Example\u200e Team\u200f"],
     ])("accepts %s", async (_label, fromName) => {
       const result = await make({ fromName });
       expect(result).toMatchObject({ ok: true, fromName });
