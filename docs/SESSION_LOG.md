@@ -4,6 +4,32 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 27: The free-mailbox list in a settings table (branch `feat/free-mailbox-table`)
+
+**Date:** 2026-12-22
+**Scope:** Mridu said "Move the free-mailbox list into a settings table". This builds item 14 of D-025.
+**Done:**
+- New table `free_mailbox_domains` (`fmd_` IDs, added to `CLAUDE.md`), with migration `0008`. It is additive: one table. I read the generated SQL, then added the starting list of 34 sites to the same file (the guard allowed the edit).
+- `loadSenderDomainConfig(db)` in `packages/core`. It reads the table and gives back the list in the shape the send functions already take. An empty table throws.
+- D-027, a glossary row, the roadmap line, and D-025 item 14 now says "Built".
+
+**Decisions:** D-027, with two open questions. The table design and the starting list are Proposed.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
+- `pnpm test`: 161 of 161 pass. `pnpm test:safeguards`: 50 of 50 pass.
+- `pnpm test:db`: 195 of 195 pass, 8 of them new, on a throwaway Postgres 16 with all nine migrations applied from nothing (34 rows, every ID the right length). The cluster was removed afterwards. `pnpm db:check`: no drift.
+- **A break found a flaw in my own test.** My first "empty list throws" test emptied the table inside a transaction. When I broke the loader so it no longer threw, the transaction committed and wiped the list. I rewrote the test so that it always rolls back, rebuilt the database, and showed that after each break the table still has 34 rows.
+- Test strength: four code breaks (an empty list does not throw, only 10 rows read, the answer kept from the first call, the list always empty) and five database breaks, made with a scratch copy of the migration and a scratch database (the lower-case check removed, the unique rule removed, a starting row missing, a bad ID shape, no starting rows). Each failed at least 1 test. I restored all of them.
+- **The guard blocked one command** that had destructive SQL text in it. I did not work around it. I used the scratch copy method instead.
+- No old test changed. `schema.db.test.ts` gained 30 lines and lost none.
+- Not run: `test:workers`, `test:access`, `test:approval`, `size`. They do not exist yet.
+
+**Not done:** `sendTransactional` and `createSenderIdentity` still take the list as a parameter, so a caller must call the loader first (D-027 question 1). No screen or API edits the list. Six old remote branches still need deleting by hand.
+
+**Status:** Complete
+
+---
+
 ## Session 26: Changing the unsubscribe secret without breaking old links (branch `feat/unsubscribe-secret-list`)
 
 **Date:** 2026-12-22

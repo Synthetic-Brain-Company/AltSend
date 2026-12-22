@@ -2,6 +2,35 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-027: The free-mailbox list in a settings table
+
+**Date:** 2026-12-22
+**Status:** Proposed. Mridu asked for this ("Move the free-mailbox list into a settings table"), which is item 14 of D-025. The table design and the starting list are the agent's, as D-025 said they would be. Please review once.
+
+The list of free mailbox sites (such as gmail.com) that may never be a sender used to be passed in by each caller. It now lives in the database, so it can change without a new release.
+
+- **A new table, `free_mailbox_domains`** (`fmd_` IDs, added to the table in `CLAUDE.md`). One row for each site. The site name must be in lower case and cannot appear twice. The migration is additive: one new table and its starting rows.
+- **One list for the whole platform.** The table has no account on its row. It is the first table like this. It is a rule of the platform and holds no customer data, so the rule "every query on customer data is scoped by account" does not apply to it.
+- **A starting list of 34 sites** is put in the table by the same migration (`0008`), so the table is never empty after a migration. It has the common free mail sites: Gmail, Outlook and Hotmail, Yahoo (including the UK and India sites), iCloud, AOL, Proton, Tuta, GMX, Zoho, Rediffmail, Yandex and a few more from the mail.ru, qq.com and 163.com groups. **It is not complete.** A site that is not on it is allowed. The regional sites of one brand are different names, so each must be listed (`yahoo.co.uk` is not covered by `yahoo.com`). A subdomain of a listed site is refused too, as before (`mail.gmail.com`).
+- **`loadSenderDomainConfig(db)`** in `packages/core` reads the table and gives back the list in the shape that `sendTransactional` and `createSenderIdentity` already take. Call it for each request and do not keep the answer, so a change to the list works at once. The source is Postgres. A copy in KV could be a minute old.
+- **An empty list throws.** An empty list would let every free mailbox send. A missing list is a mistake in our own setup, so it must stop loudly and not pass quietly.
+- **The starting rows get their IDs in SQL,** because SQL cannot call `generateId`. They have the same shape (`fmd_` and 24 characters). Rows added later get their IDs from `generateId`.
+
+**How the list changes today.** No screen or API edits it yet.
+- To **add** a site: a new migration with an `INSERT`, in a pull request. This is additive.
+- To **remove** a site: that is destructive SQL, so it needs a human-approved pull request and the `destructive-migration` label, which only Mridu adds.
+- A later change should add an admin way to edit the list, with the activity log (the activity log needs an account today, so the list change needs a design first).
+
+**What this does not do yet.**
+- `sendTransactional` and `createSenderIdentity` still take the list as a parameter. A caller must call `loadSenderDomainConfig` first. A caller that passes an empty list by mistake would not be stopped.
+- There is no way to change the list from the dashboard or the API.
+
+**One flaw found while testing.** My first test for "an empty list throws" emptied the table inside a transaction. When I broke the loader on purpose, the transaction did not roll back, and the whole list was wiped. I rewrote the test so that it always rolls back, and then proved it: after a break, the table still had its 34 rows.
+
+Open questions for Mridu:
+1. **Should `sendTransactional` and `createSenderIdentity` read the table themselves,** so no caller can pass a wrong list? I think yes, as a separate change, because it changes how every caller and test calls them.
+2. **Is the starting list right?** Please tell me about any site to add or remove. Sites popular in your markets matter most.
+
 ## D-026: Changing the unsubscribe secret without breaking old links
 
 **Date:** 2026-12-22
@@ -59,7 +88,7 @@ These answers close the open questions in D-019, D-020, D-021, D-022, D-023 and 
 
 **Older questions (D-002, D-005, D-006, D-008, D-012)**
 13. **A note is enough proof of consent for the first release.** Each opt-in already saves a source and a note. A confirmation click comes later, with sign-up forms. Built. (D-008 question 2)
-14. **The free-mailbox list lives in a settings table** that can be edited without a new release. Today the caller passes the list as config. **Not built.** The agent proposes a starting list in the pull request that builds it. (D-006 question 1)
+14. **The free-mailbox list lives in a settings table** that can be edited without a new release. **Built:** see D-027. (D-006 question 1)
 15. **Opens and clicks from Apple Mail and link scanners are marked as likely machine activity.** They are shown, but never billed and never acted on. **Not built.** Open and click events are not recorded yet. (D-012 question 3)
 16. **The status words are right:** domain (pending, verified, failed), contact (never subscribed, subscribed, unsubscribed), block reason (unsubscribe, bounce, complaint, manual), actor (person, agent, key, system). A new word can be added later. Built. (D-005 question 4)
 17. **Biome skips Markdown files,** so it never rewrites the rule files by accident. D-002 is now Confirmed. Built.
@@ -75,7 +104,7 @@ These answers close the open questions in D-019, D-020, D-021, D-022, D-023 and 
 
 **Next changes these answers make:**
 (a) Done: the link secret list (D-026).
-(b) The free-mailbox settings table, with its migration and a starting list.
+(b) Done: the free-mailbox settings table (D-027).
 (c) The Cloudflare side, which needs Hono, Zod and Wrangler. Mridu approved them. The queue job, the unsubscribe route, the rate-limiter and the `/switch` name reader all wait for it.
 
 ## D-024: The unsubscribe link and the marketing guard

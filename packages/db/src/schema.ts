@@ -107,6 +107,21 @@ export const senderIdentities = pgTable(
   ],
 );
 
+// The free-mailbox sites (such as gmail.com) that may never be a sender. One list for the whole
+// platform, so there is no account on a row. Edit the rows to change the list: no release is
+// needed. The first rows come from the migration that made this table. See D-025 and D-027.
+export const freeMailboxDomains = pgTable(
+  "free_mailbox_domains",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId("fmd")),
+    domain: text("domain").notNull().unique("free_mailbox_domains_domain_key"),
+    createdAt: createdAt(),
+  },
+  (t) => [check("free_mailbox_domains_domain_lowercase", sql`${t.domain} = lower(${t.domain})`)],
+);
+
 // A person we may email. A transactional send creates a contact as never_subscribed.
 export const contacts = pgTable(
   "contacts",
