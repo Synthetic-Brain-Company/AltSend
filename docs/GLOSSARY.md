@@ -16,6 +16,7 @@
 | Message | One email to one address. ID prefix `msg_`. |
 | Unsubscribe link | The signed link in a marketing email, built from config as `<tracking host>/unsubscribe/<message ID>.<signature>`. It holds no email address. It also goes in the `List-Unsubscribe` header. |
 | Free-mailbox list | The sites, such as gmail.com, that may never be a sender. It lives in the table `free_mailbox_domains` (ID prefix `fmd_`), one row for each site. One list for the whole platform. Edit the rows to change it. |
+| Send limiter | The gate that every SES call asks first. A Durable Object in `apps/pipeline` (`SendLimiter`), one for our whole SES account. It answers if a send may go now, using the rules in `packages/safeguards`. |
 | Sender identity | Who an email comes from: a from email on one of the account's domains, and a from name that people see in their inbox. ID prefix `snd_`. |
 | Stream pause | A stored stop on one stream of one account, made by auto-pause. Each stream pauses on its own. Only a person can lift it, through the approval gate (not built yet). ID prefix `pau_`. |
 | Stream | A separate path for one kind of mail: transactional or marketing. Each has its own queue and its own auto-pause. |
