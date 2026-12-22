@@ -23,7 +23,7 @@ Alt Send Cloud is one hosted email platform for transactional and marketing mail
 9. Transactional mail is never held by billing limits, the marketing ceiling or marketing safeguards.
 10. Marketing needs a recorded opt-in and one-click unsubscribe. Suppressed addresses are never re-added.
 11. Secrets are encrypted at rest and never logged or shown to a model. No real addresses in fixtures.
-12. Never remove or rename anything in `/v1`, `/compat` or `/mcp`. Add only.
+12. Never remove or rename anything in `/v1`, `/switch` or `/mcp`. Add only.
 13. Use `pnpm`. Use `generateId(prefix)` for IDs. Ask before adding a dependency.
 14. When documents conflict or a decision is open, stop and ask Mridu. Do not pick silently.
 15. Plain, short US English in docs, comments and UI text.
