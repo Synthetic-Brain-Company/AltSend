@@ -4,6 +4,30 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 12: Auto-pause rules (branch `feat/safeguards-auto-pause`)
+
+**Date:** 2026-12-22
+**Scope:** PR 8 of the 10 PRs Mridu allowed while away. PR 13 is merged.
+**Done:**
+- `evaluateAutoPause` and `DEFAULT_AUTO_PAUSE_RATES` in `packages/safeguards`: 4% hard bounces per send and 0.08% complaints over 30 days, with a minimum sample from settings. Pure code.
+- Only new files and exports. No existing safeguard test or number was changed.
+- No migration, no API or MCP change, no new package.
+
+**Decisions:** D-013 in `docs/DECISIONS.md`, with four open questions. I set no default for `minSample`.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
+- `pnpm test`: 84 of 84 pass. `pnpm test:safeguards`: 44 of 44 pass, 20 of them new.
+- Test strength: my first round of deliberate breaks proved little. Two breaks did not fail any test. I found the cause: a float guard I had added was not needed, because division and the literal round the same way. My comment about it was wrong. I removed the guard and the comment. Four new breaks (`>` for `>=` on both rates, and no minimum sample on each) each failed 1 or 2 tests. I restored the code and all 44 passed.
+- Not run: `test:db` (no database change), `test:workers`, `test:access`, `test:approval`, `size`. The last four do not exist yet.
+
+**Not done:**
+- Counting the mail from Postgres. Saving the pause and lifting it. Telling the account. Settings for `minSample`.
+- The remote branches `feat/core-send-transactional` and `feat/phase-2-schema` still exist. The GitHub proxy refused delete requests, so Mridu must delete them.
+
+**Status:** Complete
+
+---
+
 ## Session 11: Record email events (branch `feat/core-record-email-event`)
 
 **Date:** 2026-12-22
