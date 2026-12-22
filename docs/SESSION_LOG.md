@@ -4,6 +4,32 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 22: From name in the email builder (branch `feat/mime-display-name`)
+
+**Date:** 2026-12-22
+**Scope:** Mridu said "Write the display name in the email builder". This finishes the sender identity work (D-020, D-021).
+**Done:**
+- `buildRawMime` takes an optional `fromName`. It writes plain words as they are, quotes a name with special characters, and uses encoded words for accents, other scripts, a long name and an encoded-word look-alike.
+- A new error code, `invalid_from_name`, for a control character.
+- D-022. The existing subject code now shares one helper (`encodeWords`) with the name. The subject output did not change, and its tests did not change.
+
+**Decisions:** D-022, with two open questions. The rule is Proposed.
+**Checked:**
+- `pnpm typecheck` and `pnpm lint`: no errors.
+- `pnpm test`: 123 of 123 pass, 13 of them new. `pnpm test:safeguards`: 50 of 50 pass.
+- `pnpm test:db`: 173 of 173 pass on a throwaway Postgres 16 that was removed afterwards. `pnpm db:check`: no drift. (No schema change this session.)
+- Test strength: nine deliberate breaks, each failed at least 1 test: a quote and backslash not escaped, the control check removed, an encoded-word look-alike written plain, a long name never encoded, special characters never quoted, no trim, the address on the same line as encoded words, a control check for line breaks only, and a non-English name written raw. I restored all nine.
+- One of my new tests first broke lint (a control character in a regex). I rewrote the check without a lint ignore, then proved it still fails when the builder is broken.
+- Independent check: eight real emails read with Python's mail parser gave back the exact name, one address and no extra headers.
+- No old test changed.
+- Not run: `test:workers`, `test:access`, `test:approval`, `size`. They do not exist yet.
+
+**Not done:** Calling the builder from a queue job. Reading a name in a plain `from`. Refusing right-to-left override characters (D-022 question 1). The six old remote branches still need deleting by hand.
+
+**Status:** Complete
+
+---
+
 ## Session 21: Send with a sender identity (branch `feat/send-with-sender-identity`)
 
 **Date:** 2026-12-22

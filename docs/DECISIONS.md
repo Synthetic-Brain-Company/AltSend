@@ -2,6 +2,31 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-022: Writing the from name in the email builder
+
+**Date:** 2026-12-22
+**Status:** Proposed. Mridu asked for this ("Write the display name in the email builder"), and D-018 asked for a quoting rule for names with commas, quotes and accents. The exact rule below is the agent's choice. Please review once.
+
+`buildRawMime` in `packages/email` now takes an optional `fromName` next to `from`. So the name saved with a sender identity (D-020) can now reach an inbox. Nothing calls the builder with it yet, because the queue does not exist.
+
+- **`from` stays a plain address.** A name inside `from` ("Example Shop <hello@example.com>") is still refused. The name goes in `fromName`, so the builder never has to guess where a name ends.
+- **Four ways to write the name, by what is in it:**
+  1. Plain words and single spaces go in as they are: `Example Shop <hello@example.com>`.
+  2. A comma, a dot, `@`, `<`, `>` or a double space goes in quotes. A `"` and a `\` inside get a `\` in front. So `Shop @ Home <Sales>` stays one name, and the real address is always the last one.
+  3. Accents, other scripts and emoji go in encoded words (the same method as the subject). The builder never cuts a character in two. The address then goes on its own line, so no line passes 78 characters.
+  4. A name that is too long for one line, or that looks like an encoded word (it has `=?`), also goes in encoded words. The second case stops a mail client from reading a plain name as a code and showing different text.
+- **The builder checks the name itself.** A control character (a line break, a tab, a null, or one of the Unicode control characters from `U+007F` to `U+009F`) is refused with `invalid_from_name`, field `fromName`. It does not trust `createSenderIdentity`, because the builder is a separate boundary and a name could come from somewhere else later.
+- **Spaces at the start and the end are trimmed.** A name with only spaces counts as no name.
+- **The Message-ID still uses the address's domain.** The name never touches it.
+
+**How it was checked.** The tests read each header back the way a mail client does. I also built eight real emails (plain, quoted, a quote and a backslash, `@ < >`, accents and emoji, a long name, an encoded-word look-alike, and 30 emoji) and read them with Python's standard mail parser. All eight gave back the exact name, one address and no extra headers.
+
+**What this does not do yet.** Nothing in `sendTransactional` builds the email. The queue job will pass `messages.from_name` as `fromName`. The unsubscribe link and the marketing headers are a separate piece.
+
+Open questions for Mridu:
+1. **Should a name be allowed to use right-to-left override characters** (such as `U+202E`)? They can make a name read backwards and hide the end of it. Neither `createSenderIdentity` nor the builder refuses them now. I think both should refuse them, as a small change in the next piece.
+2. **Is a limit of about 78 characters per line for the From header the right choice?** It matches the subject. It means a long name always uses encoded words. I think that is safest and costs nothing.
+
 ## D-021: Sending with a sender identity
 
 **Date:** 2026-12-22

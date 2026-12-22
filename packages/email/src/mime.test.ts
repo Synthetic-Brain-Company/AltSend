@@ -138,6 +138,109 @@ describe("buildRawMime", () => {
     });
   });
 
+  describe("from name", () => {
+    const address = "hello@verified.example.com";
+    const fromHeader = (overrides: Partial<MimeInput>) =>
+      headerMap(split(build(overrides)).headers).get("from") ?? "";
+
+    // Reads a From header the way a mail client does: gives back the name and the address.
+    function readFrom(value: string): { name: string; address: string } {
+      const match = /^(.*) <([^<>]+)>$/.exec(value);
+      if (!match?.[1] || !match[2]) throw new Error(`Not a name and address: ${value}`);
+      const name = match[1];
+      if (name.startsWith('"')) {
+        return { name: name.slice(1, -1).replace(/\\(.)/g, "$1"), address: match[2] };
+      }
+      return { name: decodeWords(name), address: match[2] };
+    }
+
+    it("writes plain words as they are", () => {
+      expect(fromHeader({ fromName: "Example Shop" })).toBe(`Example Shop <${address}>`);
+    });
+
+    it("writes no name when it is empty or only spaces", () => {
+      for (const fromName of [undefined, "", "   "]) {
+        expect(fromHeader({ fromName })).toBe(address);
+      }
+    });
+
+    it("trims spaces around the name", () => {
+      expect(fromHeader({ fromName: "  Example Shop  " })).toBe(`Example Shop <${address}>`);
+    });
+
+    it("puts a name with a comma, a dot or other special character in quotes", () => {
+      expect(fromHeader({ fromName: "Shop, Inc." })).toBe(`"Shop, Inc." <${address}>`);
+      expect(fromHeader({ fromName: "Two  spaces" })).toBe(`"Two  spaces" <${address}>`);
+    });
+
+    it("escapes a quote and a backslash, and the name reads back the same", () => {
+      const fromName = 'Say "hi" \\ there';
+      const value = fromHeader({ fromName });
+      expect(value).toBe(`"Say \\"hi\\" \\\\ there" <${address}>`);
+      expect(readFrom(value)).toEqual({ name: fromName, address });
+    });
+
+    it("keeps @, < and > inside the name, so the real address stays the last one", () => {
+      const fromName = "Shop @ Home <Sales>";
+      const value = fromHeader({ fromName });
+      expect(value).toBe(`"Shop @ Home <Sales>" <${address}>`);
+      expect(readFrom(value)).toEqual({ name: fromName, address });
+    });
+
+    it("encodes a non-English name so it reads back, with the address on its own line", () => {
+      const fromName = "Café Zürich — 注文 🎉";
+      const { headers } = split(build({ fromName }));
+      expect(headers).toMatch(/^[\x20-\x7e\r\n]*$/);
+      for (const line of headers.split("\r\n")) expect(line.length).toBeLessThanOrEqual(78);
+      expect(headers).toContain(`\r\n <${address}>\r\nTo: `);
+      expect(readFrom(headerMap(headers).get("from") ?? "")).toEqual({ name: fromName, address });
+    });
+
+    it("never cuts a character in two in a long name", () => {
+      const fromName = "🎉".repeat(30);
+      expect(readFrom(fromHeader({ fromName }))).toEqual({ name: fromName, address });
+    });
+
+    it("encodes a long plain name, so no line passes 78 characters", () => {
+      const fromName = "Example Shop Customer Support Team ".repeat(3).trim();
+      const { headers } = split(build({ fromName }));
+      for (const line of headers.split("\r\n")) expect(line.length).toBeLessThanOrEqual(78);
+      expect(readFrom(headerMap(headers).get("from") ?? "")).toEqual({ name: fromName, address });
+    });
+
+    it("encodes a name that looks like an encoded word, so it is not read as one", () => {
+      const fromName = "=?UTF-8?B?QQ==?=";
+      const value = fromHeader({ fromName });
+      expect(value).not.toBe(`${fromName} <${address}>`);
+      expect(readFrom(value)).toEqual({ name: fromName, address });
+    });
+
+    it("keeps the Message-ID on the address's domain", () => {
+      const map = headerMap(split(build({ fromName: "Example Shop" })).headers);
+      expect(map.get("message-id")).toBe("<msg_example123@verified.example.com>");
+    });
+
+    it("refuses a control character, so a name cannot add its own headers", () => {
+      for (const fromName of [
+        "Shop\r\nBcc: someone@example.net",
+        "Shop\nBcc: someone@example.net",
+        "Shop\0",
+        "Shop\tShop",
+        "Shop\u007f",
+        "Shop\u0085",
+      ]) {
+        expect(failure({ fromName })).toMatchObject({
+          code: "invalid_from_name",
+          field: "fromName",
+        });
+      }
+    });
+
+    it("still refuses a name inside the from address", () => {
+      expect(failure({ from: `Example Shop <${address}>` }).code).toBe("invalid_email");
+    });
+  });
+
   describe("addresses and IDs", () => {
     it("refuses a sender or recipient with a line break", () => {
       expect(failure({ to: "reader@example.org\r\nBcc: x@example.net" })).toMatchObject({
