@@ -7,6 +7,7 @@ import {
   consents,
   contacts,
   domains,
+  emailEvents,
   messages,
   suppressions,
 } from "./schema.js";
@@ -49,6 +50,7 @@ describe("schema rules", () => {
   afterAll(async () => {
     // Remove only the rows these tests made, children first.
     for (const id of accountIds) {
+      await db.delete(emailEvents).where(eq(emailEvents.accountId, id));
       await db.delete(consents).where(eq(consents.accountId, id));
       await db.delete(messages).where(eq(messages.accountId, id));
       await db.delete(activityLogEntries).where(eq(activityLogEntries.accountId, id));
@@ -264,6 +266,79 @@ describe("schema rules", () => {
           source: "carrier-pigeon" as unknown as "api",
         }),
       ).rejects.toThrow();
+    });
+  });
+
+  describe("email events", () => {
+    async function makeMessage(accountId: string, tag: string) {
+      const [domain] = await db
+        .insert(domains)
+        .values({ accountId, name: `${tag}.example.org`, status: "verified" })
+        .returning();
+      const [contact] = await db
+        .insert(contacts)
+        .values({ accountId, email: `${tag}@example.org` })
+        .returning();
+      if (!domain || !contact) throw new Error("Setup failed.");
+      const [message] = await db
+        .insert(messages)
+        .values({
+          accountId,
+          domainId: domain.id,
+          contactId: contact.id,
+          stream: "transactional",
+          fromAddress: "hello@example.org",
+          subject: "Example subject",
+        })
+        .returning();
+      if (!message) throw new Error("Setup failed.");
+      return message.id;
+    }
+    const when = new Date("2026-12-22T06:00:00Z");
+
+    it("makes an evt_ ID and keeps the type and time", async () => {
+      const messageId = await makeMessage(a, "event-basic");
+      const [row] = await db
+        .insert(emailEvents)
+        .values({
+          accountId: a,
+          messageId,
+          type: "hard_bounce",
+          sourceEventId: "event-basic-1",
+          occurredAt: when,
+        })
+        .returning();
+      expect(row?.id).toMatch(/^evt_[0-9A-Za-z]{24}$/);
+      expect(row?.type).toBe("hard_bounce");
+      expect(row?.occurredAt.toISOString()).toBe(when.toISOString());
+    });
+
+    it("refuses a message that belongs to another account", async () => {
+      const theirs = await makeMessage(b, "event-theirs");
+      await expectPgError(
+        db.insert(emailEvents).values({
+          accountId: a,
+          messageId: theirs,
+          type: "delivered",
+          sourceEventId: "event-cross-1",
+          occurredAt: when,
+        }),
+        "23503",
+        "email_events_message_fk",
+      );
+    });
+
+    it("refuses the same source key twice in one account, but allows it in another", async () => {
+      const mine = await makeMessage(a, "event-key-a");
+      const theirs = await makeMessage(b, "event-key-b");
+      const base = { type: "delivered" as const, sourceEventId: "event-key-1", occurredAt: when };
+      await db.insert(emailEvents).values({ accountId: a, messageId: mine, ...base });
+      await expectPgError(
+        db.insert(emailEvents).values({ accountId: a, messageId: mine, ...base }),
+        "23505",
+        "email_events_account_id_source_event_id_key",
+      );
+      await db.insert(emailEvents).values({ accountId: b, messageId: theirs, ...base });
     });
   });
 

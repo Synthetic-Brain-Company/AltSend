@@ -1,5 +1,11 @@
 export { domainOf, normalizeEmail } from "./email.js";
 export {
+  type EmailEventType,
+  type RecordEmailEventInput,
+  type RecordEmailEventResult,
+  recordEmailEvent,
+} from "./record-email-event.js";
+export {
   type ConsentSource,
   MAX_CONSENT_NOTE_LENGTH,
   type RecordOptInInput,

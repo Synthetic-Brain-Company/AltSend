@@ -2,6 +2,28 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-012: Recording delivery, bounce and complaint events
+
+**Date:** 2026-12-22
+**Status:** Proposed. Mridu said to go with the agent's defaults. Please review once.
+
+`recordEmailEvent` in `packages/core` saves what happened to one email after we sent it. It is the base for the SES events path. The edge Worker will verify an SES event and call this. Verifying is not done here.
+
+- **A new table, `email_events`** (`evt_` IDs). One row per event: the message, the type, a key from the source, the time the source gave, and the time we saved it. The same key twice in one account is one event, enforced by the database. The message must be in the same account, also enforced by the database. The migration is additive. It adds one type, one table and one unique key on `messages (account_id, id)`, which cannot fail because `id` is already unique. Drizzle wrote the new foreign key before the unique key it needs, so I moved that one line by hand. The migration test caught it.
+- **Types:** `delivered`, `hard_bounce`, `soft_bounce`, `complaint`.
+- **Hard bounces and complaints suppress the address at once**, with the reason `bounce` or `complaint`. The address comes from our own contact row, never from the event. The first suppression reason stays.
+- **A soft bounce does not suppress.** It is saved and the status stays. A full mailbox is not a reason to block an address forever. This is my answer to D-007 question 2. Please confirm.
+- **The status only moves up:** queued, sent, delivered, bounced, complained. SES events can arrive late or out of order, so a late "delivered" cannot undo a bounce. A complaint is the last word. The rule is in one SQL statement, so two events at once cannot undo each other.
+- **Safe to repeat.** The suppression runs first, and runs again on a repeat. If a first try died half way, a second try finishes the job. Five copies at once make one event and one suppression.
+- The activity log gets `email.<type>`, naming the message by ID. It holds no address.
+- Another account's message is `message_not_found`, never "forbidden".
+
+Open questions for Mridu:
+1. Should a hard bounce on a transactional message also suppress marketing to that address? Today a suppression covers all mail to that address in that account (D-007).
+2. Should a "transient" SES bounce that keeps repeating become a suppression after some number of tries? That belongs to auto-pause and `docs/DELIVERABILITY.md`.
+3. Opens and clicks are not here. Apple Mail Privacy Protection fakes opens, so they need their own rule (`CLAUDE.md` gotchas).
+4. The bounce and complaint rates for auto-pause can be counted from this table. That is the next step for the safeguards.
+
 ## D-011: The send limiter rules, in `packages/safeguards`
 
 **Date:** 2026-12-22
