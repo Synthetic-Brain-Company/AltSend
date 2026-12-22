@@ -34,6 +34,12 @@ export const messageStatus = pgEnum("message_status", [
   "complained",
   "failed",
 ]);
+export const emailEventType = pgEnum("email_event_type", [
+  "delivered",
+  "hard_bounce",
+  "soft_bounce",
+  "complaint",
+]);
 export const actorType = pgEnum("actor_type", ["person", "agent", "key", "system"]);
 export const consentSource = pgEnum("consent_source", ["api", "form", "import", "dashboard"]);
 
@@ -173,6 +179,39 @@ export const messages = pgTable(
       foreignColumns: [contacts.accountId, contacts.id],
     }),
     unique("messages_account_id_idempotency_key_key").on(t.accountId, t.idempotencyKey),
+    // Lets other tables link to (account, message) together.
+    unique("messages_account_id_id_key").on(t.accountId, t.id),
+  ],
+);
+
+// What happened to one email after we sent it. SES events can repeat, arrive late or arrive
+// out of order, so each one has a key from its source and is saved once. See D-012.
+export const emailEvents = pgTable(
+  "email_events",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId("evt")),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    messageId: text("message_id").notNull(),
+    type: emailEventType("type").notNull(),
+    // The key the source gave this event. The same key twice in one account is one event.
+    sourceEventId: text("source_event_id").notNull(),
+    // When it happened, as the source says. Not when we saved it.
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // The message must belong to the same account as the event.
+    foreignKey({
+      name: "email_events_message_fk",
+      columns: [t.accountId, t.messageId],
+      foreignColumns: [messages.accountId, messages.id],
+    }),
+    unique("email_events_account_id_source_event_id_key").on(t.accountId, t.sourceEventId),
+    index("email_events_account_id_message_id_idx").on(t.accountId, t.messageId),
   ],
 );
 

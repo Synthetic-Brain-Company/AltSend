@@ -4,6 +4,34 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 11: Record email events (branch `feat/core-record-email-event`)
+
+**Date:** 2026-12-22
+**Scope:** PR 7 of the 10 PRs Mridu allowed while away. PR 12 is merged.
+**Done:**
+- An `email_events` table and migration `0003` (additive: one type, one table, one index, one unique key on `messages`).
+- `recordEmailEvent` in `packages/core`. Hard bounces and complaints suppress at once. Soft bounces do not. The status only moves up. Safe to repeat and safe under a race.
+- New error codes `invalid_event` and `message_not_found` in core's `ServiceError`.
+- `packages/db` exports `emailEvents` and `inArray`.
+- No API or MCP change, no new package.
+
+**Decisions:** D-012 in `docs/DECISIONS.md`, with four open questions.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
+- `pnpm test`: 84 of 84 pass. `pnpm test:safeguards`: 24 of 24 pass.
+- `pnpm test:db`: 82 of 82 pass, 21 of them new, against a throwaway Postgres 16 that was removed afterwards. `pnpm db:check`: no drift.
+- The migration failed on a fresh database at first: Drizzle wrote a foreign key before the unique key it needs. I moved that one line and it applied. Two new tests also failed first because I counted the log wrong (the send already writes `message.queued`). I fixed the tests.
+- Test strength: I broke the code three times on purpose. With the status able to move down, 2 tests failed. With soft bounces suppressing, 1 test failed. With the message lookup not scoped by account, 1 test failed. I restored all three and all passed.
+- Not run: `test:workers`, `test:access`, `test:approval`, `size`. They do not exist yet.
+
+**Not done:**
+- Verifying that an event is really from SES (edge Worker, needs Hono). Opens and clicks. Counting rates for auto-pause.
+- The remote branches `feat/core-send-transactional` and `feat/phase-2-schema` still exist. The GitHub proxy refused delete requests, so Mridu must delete them.
+
+**Status:** Complete
+
+---
+
 ## Session 10: Send limiter rules (branch `feat/safeguards-send-limiter`)
 
 **Date:** 2026-12-22
