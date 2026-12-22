@@ -16,5 +16,6 @@
 | Message | One email to one address. ID prefix `msg_`. |
 | Stream pause | A stored stop on one stream of one account, made by auto-pause. Each stream pauses on its own. Only a person can lift it, through the approval gate (not built yet). ID prefix `pau_`. |
 | Stream | A separate path for one kind of mail: transactional or marketing. Each has its own queue and its own auto-pause. |
-| Suppression | A block on one address after an unsubscribe, bounce or complaint. Nothing re-adds a suppressed address. ID prefix `sup_`. |
+| Suppression | A block on one address after an unsubscribe, bounce or complaint. Nothing re-adds a suppressed address. ID prefix `sup_`. Its scope says what it blocks (see Suppression scope). |
+| Suppression scope | What a suppression blocks. `marketing` (from an unsubscribe) blocks marketing mail only. `all` (from a bounce, a complaint or a manual entry) blocks all mail. |
 | Transactional | Mail a person triggers by an action, such as a password reset. Never held by billing limits or marketing safeguards. |

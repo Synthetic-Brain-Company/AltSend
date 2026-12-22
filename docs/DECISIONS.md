@@ -2,6 +2,25 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-017: Suppression scope
+
+**Date:** 2026-12-22
+**Status:** Proposed. It builds item 7 of D-016, which Mridu confirmed. The details below are the agent's choices. Please review once.
+
+An unsubscribe now blocks marketing only. A bounce or a complaint blocks all mail. Before this, every suppression blocked all mail, so an unsubscribe from a newsletter would also have stopped a password reset. That broke the promise that transactional mail is never held.
+
+- **A new column, `suppressions.scope`,** with the values `all` and `marketing`. The default is `all`, the safe side. The migration is additive: one type and one column. Rows saved before this keep `all`. No production data exists yet, so I did not change old rows.
+- **The reason picks the scope.** `unsubscribe` is `marketing`. `bounce`, `complaint` and `manual` are `all`. A caller cannot pick a scope that does not fit the reason.
+- **There is still one row per address per account.** A worse reason widens the row. A bounce, a complaint or a manual entry on an unsubscribed address changes the scope to `all` and the reason to the new one. The activity log says `address.suppression_widened`, and it still holds the first entry, so no history is lost. An unsubscribe on an address that is already blocked changes nothing.
+- **`sendTransactional` stops only on scope `all`.** An unsubscribed address still gets a password reset. A bounced or complained address does not.
+- **`recordOptIn` still refuses any suppressed address,** both scopes. Nothing re-adds a suppressed address, so an unsubscribed person cannot be added back to marketing.
+- **The marketing send path does not exist yet.** When it does, it must refuse both scopes.
+- Tests prove the scope for each reason, the widening, five calls at once, a repeat unsubscribe, and that a transactional send works after an unsubscribe. I broke the code five ways on purpose and each break failed a test.
+
+Open questions for Mridu:
+1. **Should the reason change when a row widens?** I think so, because `bounce` is the reason that now blocks all mail. The first entry stays in the log. The other choice keeps `unsubscribe` as the reason and adds a column for the widening.
+2. **Should an unsubscribed person be able to opt in again later, with proof?** The rule says nothing re-adds a suppressed address, so today they cannot. Many senders allow it when the person asks. That needs a decision and an approval step. I built nothing for it.
+
 ## D-016: Mridu's answers to the open questions
 
 **Date:** 2026-12-22
@@ -18,7 +37,7 @@ Mridu answered 16 questions. Fifteen took the agent's recommendation. One was le
 6. **The bounce rate for the transactional stream uses the last 500 emails of that stream.** A marketing broadcast is judged per send, as before. (Not built: `checkAutoPause` judges only complaints today.)
 
 **Suppression and storage (D-005, D-006, D-007)**
-7. **An unsubscribe blocks marketing only.** A bounce or a complaint blocks all mail. This needs a small, additive change: a scope on each suppression, and `sendTransactional` must block only the scope "all". Today every suppression blocks all mail, so an unsubscribe would wrongly stop a password reset. (Not built. It is the next change to make.)
+7. **An unsubscribe blocks marketing only.** A bounce or a complaint blocks all mail. This needs a small, additive change: a scope on each suppression, and `sendTransactional` must block only the scope "all". Today every suppression blocks all mail, so an unsubscribe would wrongly stop a password reset. (Built: D-017.)
 8. **Suppressions are per account.** No list is shared between customers. This is how the code works today.
 9. **Email bodies go to R2,** and Postgres keeps only the key. (Not built. It needs Wrangler and an R2 bucket.)
 

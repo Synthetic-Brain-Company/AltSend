@@ -4,6 +4,31 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 17: Suppression scope (branch `feat/suppression-scope`)
+
+**Date:** 2026-12-22
+**Scope:** Item 7 of D-016. An unsubscribe must block marketing only, and a bounce or complaint must block all mail.
+**Done:**
+- `suppressions.scope` (`all` or `marketing`) with migration `0005`. It is additive. I read the SQL.
+- `suppressAddress` sets the scope from the reason and widens an unsubscribe when a bounce, complaint or manual entry follows. It logs `address.suppression_widened`.
+- `sendTransactional` stops only on scope `all`.
+- Glossary, D-017, and D-016 item 7 are updated.
+
+**Decisions:** D-017, with two open questions.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
+- `pnpm test`: 104 of 104 pass. `pnpm test:safeguards`: 44 of 44 pass.
+- `pnpm test:db`: 121 of 121 pass, 12 of them new, on a throwaway Postgres 16 that was removed afterwards. `pnpm db:check`: no drift.
+- Test strength: five deliberate breaks, each failed at least 1 test: the send path ignoring scope, an unsubscribe stored as `all`, never widening, widening on any repeat, and a widening log without the scope check. I restored all five.
+- No old test changed. None of them said that an unsubscribe blocks transactional mail.
+- Not run: `test:workers`, `test:access`, `test:approval`, `size`. They do not exist yet.
+
+**Not done:** The marketing send path (it must refuse both scopes). A way for an unsubscribed person to opt in again. Rows saved before this migration keep `all`. The four old remote branches still need deleting by hand.
+
+**Status:** Complete
+
+---
+
 ## Session 15: Record Mridu's answers (branch `docs/record-decisions`)
 
 **Date:** 2026-12-22
