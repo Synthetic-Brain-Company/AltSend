@@ -50,6 +50,13 @@
       "when": 1797924414193,
       "tag": "0006_pale_skreet",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797925884433,
+      "tag": "0007_bumpy_carlie_cooper",
+      "breakpoints": true
     }
   ]
 }

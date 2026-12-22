@@ -7,6 +7,8 @@ import {
   domains,
   eq,
   messages,
+  senderIdentities,
+  streamPauses,
   suppressions,
 } from "@altsend/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -70,6 +72,8 @@ describe("sendTransactional", () => {
     // Remove only the rows these tests made, children first.
     for (const id of accountIds) {
       await db.delete(messages).where(eq(messages.accountId, id));
+      await db.delete(streamPauses).where(eq(streamPauses.accountId, id));
+      await db.delete(senderIdentities).where(eq(senderIdentities.accountId, id));
       await db.delete(activityLogEntries).where(eq(activityLogEntries.accountId, id));
       await db.delete(suppressions).where(eq(suppressions.accountId, id));
       await db.delete(contacts).where(eq(contacts.accountId, id));
@@ -282,6 +286,187 @@ describe("sendTransactional", () => {
       if (!first.ok || !second.ok) throw new Error("Both sends should work.");
       expect(second.duplicate).toBe(false);
       expect(second.messageId).not.toBe(first.messageId);
+    });
+  });
+
+  describe("with a sender identity (D-021)", () => {
+    let c = "";
+    let verifiedSender = "";
+    let pendingSender = "";
+    let freeSender = "";
+    let theirSender = "";
+    let pausedSender = "";
+
+    const identity = async (accountId: string, domainName: string, local: string, name: string) => {
+      const [domain] = await db
+        .select({ id: domains.id })
+        .from(domains)
+        .where(and(eq(domains.accountId, accountId), eq(domains.name, domainName)));
+      if (!domain) throw new Error("Setup failed: no domain.");
+      const [row] = await db
+        .insert(senderIdentities)
+        .values({
+          accountId,
+          domainId: domain.id,
+          fromEmail: `${local}@${domainName}`,
+          fromName: name,
+        })
+        .returning({ id: senderIdentities.id });
+      if (!row) throw new Error("Setup failed: no identity.");
+      return row.id;
+    };
+    const withSender = (
+      senderId: string,
+      overrides: Partial<SendTransactionalInput> = {},
+    ): SendTransactionalInput => input({ from: undefined, senderId, ...overrides });
+
+    beforeAll(async () => {
+      verifiedSender = await identity(a, "verified.example.com", "team", "Example Team");
+      pendingSender = await identity(a, "pending.example.com", "team", "Pending Team");
+      freeSender = await identity(a, "freemail.example.net", "team", "Free Team");
+      theirSender = await identity(b, "other.example.com", "team", "Their Team");
+      // A separate account, so pausing its stream does not touch the other tests.
+      const [account] = await db.insert(accounts).values({ name: "Example Sender C" }).returning();
+      if (!account) throw new Error("Setup failed: no account.");
+      c = account.id;
+      accountIds.push(c);
+      await db
+        .insert(domains)
+        .values({ accountId: c, name: "paused.example.com", status: "verified" });
+      pausedSender = await identity(c, "paused.example.com", "team", "Paused Team");
+    });
+
+    it("sends with the identity's address and saves its name on the message", async () => {
+      const result = await sendTransactional(db, config, withSender(verifiedSender));
+      if (!result.ok) throw new Error("This should work.");
+      const [message] = await db.select().from(messages).where(eq(messages.id, result.messageId));
+      expect(message).toMatchObject({
+        stream: "transactional",
+        status: "queued",
+        fromAddress: "team@verified.example.com",
+        fromName: "Example Team",
+      });
+    });
+
+    it("keeps the name on the message when the identity changes later", async () => {
+      const result = await sendTransactional(db, config, withSender(verifiedSender));
+      if (!result.ok) throw new Error("This should work.");
+      await db
+        .update(senderIdentities)
+        .set({ fromName: "Renamed Team" })
+        .where(eq(senderIdentities.id, verifiedSender));
+      const [message] = await db.select().from(messages).where(eq(messages.id, result.messageId));
+      expect(message?.fromName).toBe("Example Team");
+      await db
+        .update(senderIdentities)
+        .set({ fromName: "Example Team" })
+        .where(eq(senderIdentities.id, verifiedSender));
+    });
+
+    it("leaves the name empty when a plain address is used", async () => {
+      const result = await sendTransactional(db, config, input());
+      if (!result.ok) throw new Error("This should work.");
+      const [message] = await db.select().from(messages).where(eq(messages.id, result.messageId));
+      expect(message?.fromName).toBeNull();
+    });
+
+    it("needs exactly one of a from address and a sender, and saves nothing", async () => {
+      const before = await countMessages(a);
+      const both = await sendTransactional(db, config, input({ senderId: verifiedSender }));
+      const neither = await sendTransactional(db, config, input({ from: undefined }));
+      for (const result of [both, neither]) {
+        expect(result).toMatchObject({
+          ok: false,
+          error: { code: "invalid_sender", field: "senderId" },
+        });
+      }
+      expect(await countMessages(a)).toBe(before);
+    });
+
+    it("refuses a sender that does not exist, or belongs to another account", async () => {
+      const before = await countMessages(a);
+      for (const senderId of ["snd_000000000000000000000000", theirSender]) {
+        const result = await sendTransactional(db, config, withSender(senderId));
+        expect(result).toMatchObject({
+          ok: false,
+          error: { code: "sender_not_found", field: "senderId" },
+        });
+      }
+      expect(await countMessages(a)).toBe(before);
+    });
+
+    it("refuses a sender whose domain is not verified", async () => {
+      const result = await sendTransactional(db, config, withSender(pendingSender));
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: "sender_domain_not_verified", field: "senderId" },
+      });
+    });
+
+    it("refuses a sender on a domain that is now a free mailbox", async () => {
+      const result = await sendTransactional(db, config, withSender(freeSender));
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: "sender_domain_not_allowed", field: "senderId" },
+      });
+    });
+
+    it("still refuses a recipient blocked from all mail", async () => {
+      const to = recipient();
+      await db.insert(suppressions).values({ accountId: a, email: to, reason: "bounce" });
+      const result = await sendTransactional(db, config, withSender(verifiedSender, { to }));
+      expect(result).toMatchObject({ ok: false, error: { code: "recipient_suppressed" } });
+    });
+
+    it("still sends to a recipient who only unsubscribed from marketing", async () => {
+      const to = recipient();
+      await db
+        .insert(suppressions)
+        .values({ accountId: a, email: to, reason: "unsubscribe", scope: "marketing" });
+      const result = await sendTransactional(db, config, withSender(verifiedSender, { to }));
+      expect(result.ok).toBe(true);
+    });
+
+    it("still refuses when the transactional stream is paused", async () => {
+      await db
+        .insert(streamPauses)
+        .values({ accountId: c, stream: "transactional", reason: "bounce_rate" });
+      const result = await sendTransactional(
+        db,
+        config,
+        withSender(pausedSender, { accountId: c }),
+      );
+      expect(result).toMatchObject({ ok: false, error: { code: "stream_paused" } });
+    });
+
+    it("returns the first answer for the same idempotency key", async () => {
+      const to = recipient();
+      const idempotencyKey = "sender-identity-key";
+      const first = await sendTransactional(
+        db,
+        config,
+        withSender(verifiedSender, { to, idempotencyKey }),
+      );
+      const second = await sendTransactional(
+        db,
+        config,
+        withSender(verifiedSender, { to, idempotencyKey }),
+      );
+      if (!first.ok || !second.ok) throw new Error("Both sends should work.");
+      expect(second).toMatchObject({ duplicate: true, messageId: first.messageId });
+    });
+
+    it("does not put the address or the name in the activity log", async () => {
+      const result = await sendTransactional(db, config, withSender(verifiedSender));
+      if (!result.ok) throw new Error("This should work.");
+      const entries = await db
+        .select()
+        .from(activityLogEntries)
+        .where(eq(activityLogEntries.targetId, result.messageId));
+      expect(entries).toHaveLength(1);
+      const text = JSON.stringify(entries);
+      expect(text).not.toContain("team@");
+      expect(text).not.toContain("Example Team");
     });
   });
 });
