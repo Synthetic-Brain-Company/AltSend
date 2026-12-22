@@ -34,7 +34,7 @@ Read only what the task needs:
 |---|---|
 | Scope, plans, what ships and what waits | `docs/PRD.md` |
 | Workers, queues, Workflows, data, send flow | `docs/ARCHITECTURE.md` |
-| Any change to `/v1`, `/compat` or an MCP tool | `docs/API.md` (a contract) |
+| Any change to `/v1`, `/switch` or an MCP tool | `docs/API.md` (a contract) |
 | Built-in agents, agent keys, approvals, MCP | `docs/AI_AGENTS.md` |
 | Plans, active contacts, limits, margin | `docs/BILLING.md` |
 | SES, warm-up, bounces, complaints, auto-pause | `docs/DELIVERABILITY.md` |
@@ -61,7 +61,7 @@ All **(proposed)** until built. Versions are pinned in `package.json`. Do not up
 
 - **Language and repo:** TypeScript (strict). pnpm workspaces + Turborepo. **pnpm only**, never npm, yarn or bun
 - **Runtime:** Cloudflare Workers (`api`, `pipeline`, `edge`), KV, R2, Queues (separate transactional and marketing queues), Workflows, Durable Objects (SES rate limiter, agent kill switch), Cron
-- **API:** Hono + Zod. Public paths `/v1` and `/compat` (a compatibility API for customers who switch from another sender)
+- **API:** Hono + Zod. Public paths `/v1` and `/switch` (a compatibility API for customers who switch from another sender)
 - **Data:** Postgres through Hyperdrive (Neon for the beta), Drizzle ORM
 - **Sending:** SES v2 `SendEmail` with raw MIME via aws4fetch. Events: SES → EventBridge → `edge` Worker → queue
 - **Auth and billing:** Better Auth, Polar
@@ -141,7 +141,7 @@ IMPORTANT: `.claude/hooks/guard.mjs` blocks or asks about many of these, and CI 
 5. **Secrets.** AWS, Polar and model keys are encrypted at rest (`docs/SECURITY.md`). Agent keys are shown once and stored only as a hash, and the dashboard shows only the last 4 characters. A key never reaches a model: a tool uses it inside the Worker and returns only the result.
 6. **Personal data.** Never log email addresses, message bodies, tokens or keys. Fixtures and seeds use made-up people at `example.com` and `example.org`.
 7. **Test integrity.** Never skip, delete or weaken a test. Never lower a size or coverage limit, update snapshots, loosen access, approval or safeguard tests or lint rules, or add `continue-on-error`, unless the session prompt approves it in plain words. Add the `approved-test-change` PR label only for a change Mridu named in this session. Never add `destructive-migration`: only Mridu does.
-8. **The API is a contract.** Never remove or rename a field, route, error code or MCP tool in `/v1`, `/compat` or `/mcp`. Add new ones. A breaking change needs `/v2` and an approved decision. `/compat` keeps the request and response shapes that customers already use, so they switch with a URL and a key. The name of the other sender never appears in a public path, public doc or code name (D-016).
+8. **The API is a contract.** Never remove or rename a field, route, error code or MCP tool in `/v1`, `/switch` or `/mcp`. Add new ones. A breaking change needs `/v2` and an approved decision. `/switch` keeps the request and response shapes that customers already use, so they switch with a URL and a key. The name of the other sender never appears in a public path, public doc or code name (D-016).
 9. **No hard-coded values.** Domains, prices, plan limits and safeguard numbers come from config or settings. The owner doc for each number says where.
 
 ---
@@ -180,7 +180,7 @@ IMPORTANT: `.claude/hooks/guard.mjs` blocks or asks about many of these, and CI 
 
 - **Names:** files `kebab-case`, types and components `PascalCase`, variables and functions `camelCase`, constants `SCREAMING_SNAKE_CASE`, JSON fields `camelCase`. Better Auth tables keep its singular names. Our tables are plural `snake_case`.
 - **Roles:** owner, admin, developer, marketer (D-016). Agent keys get scopes, never a role. Check role or scope on every route and tool.
-- **Validation and errors:** Zod on every body, query, tool input and webhook. One error shape, `{ "error": { "code", "message", "field" } }`, with stable `snake_case` codes. `/compat` returns the error shape that customers already use. Handle failures at every I/O boundary.
+- **Validation and errors:** Zod on every body, query, tool input and webhook. One error shape, `{ "error": { "code", "message", "field" } }`, with stable `snake_case` codes. `/switch` returns the error shape that customers already use. Handle failures at every I/O boundary.
 - **Safe retries:** every create route accepts an `Idempotency-Key`. Every SES send carries our message ID.
 - **Pagination:** cursor based, never offset. **TypeScript:** no `any`, use `unknown` and narrow.
 - **UI:** follow `DESIGN.md`.
