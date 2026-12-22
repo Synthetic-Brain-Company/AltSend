@@ -4,6 +4,33 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 14: Check auto-pause (branch `feat/core-check-auto-pause`)
+
+**Date:** 2026-12-22
+**Scope:** PR 10 of the 10 PRs Mridu allowed while away. This is the last one. PR 15 is merged.
+**Done:**
+- `checkAutoPause` in `packages/core`: counts one stream's mail and complaints over 30 days in Postgres, applies the D-013 rules and calls `pauseStream`. Judges the complaint rate only.
+- `packages/db` exports `count`, `countDistinct` and `gte`.
+- No migration, no API or MCP change, no new package. No protected file was changed.
+
+**Decisions:** D-015 in `docs/DECISIONS.md`, with three open questions.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
+- `pnpm test`: 104 of 104 pass. `pnpm test:safeguards`: 44 of 44 pass.
+- `pnpm test:db`: 109 of 109 pass, 14 of them new, against a throwaway Postgres 16 that was removed afterwards. `pnpm db:check`: no drift.
+- Test strength: I broke the code four times on purpose: counting queued mail, no 30 day limit on complaints, counting events instead of messages, and not scoping to the stream. Each failed 1 test. I restored all four and all passed.
+- I did not run a break for the account scoping. The "another account" test covers it, but I did not prove it fails.
+- Not run: `test:workers`, `test:access`, `test:approval`, `size`. They do not exist yet.
+
+**Not done:**
+- The job that calls this on a schedule. Telling the account. Lifting a pause. The bounce rate.
+- The remote branches `feat/core-send-transactional` and `feat/phase-2-schema` still exist. The GitHub proxy refused delete requests, so Mridu must delete them.
+- **The 10 PR allowance is used up.** No further PR is started until Mridu says so.
+
+**Status:** Complete
+
+---
+
 ## Session 13: Stream pauses (branch `feat/core-pause-stream`)
 
 **Date:** 2026-12-22
