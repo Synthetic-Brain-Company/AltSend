@@ -4,6 +4,7 @@ import {
   type AutoPauseInput,
   assertAutoPauseConfig,
   DEFAULT_AUTO_PAUSE_RATES,
+  DEFAULT_AUTO_PAUSE_SAMPLES,
   evaluateAutoPause,
 } from "./auto-pause.js";
 
@@ -153,6 +154,58 @@ describe("auto-pause", () => {
       const strict = { ...config, minSample: 1 };
       const result = evaluateAutoPause(strict, input({ send: { recipients: 1, hardBounces: 1 } }));
       expect(result.pause).toBe(true);
+    });
+  });
+
+  describe("a separate minimum for bounces (D-018)", () => {
+    const split: AutoPauseConfig = { ...config, minSample: 1000, minBounceSample: 200 };
+
+    it("has the numbers Mridu chose", () => {
+      expect(DEFAULT_AUTO_PAUSE_SAMPLES).toEqual({
+        minSample: 1000,
+        minBounceSample: 200,
+        bounceWindow: 500,
+      });
+      // The bounce check can only fire if its minimum fits in its window.
+      expect(DEFAULT_AUTO_PAUSE_SAMPLES.minBounceSample).toBeLessThanOrEqual(
+        DEFAULT_AUTO_PAUSE_SAMPLES.bounceWindow,
+      );
+    });
+
+    it("lets the bounce rate pause at its own minimum, below the complaint minimum", () => {
+      // 8 of 200 is exactly 4%.
+      const result = evaluateAutoPause(split, input({ send: { recipients: 200, hardBounces: 8 } }));
+      expect(result).toMatchObject({ pause: true, reasons: ["bounce_rate"] });
+    });
+
+    it("does not pause on a bounce sample under its own minimum", () => {
+      const result = evaluateAutoPause(
+        split,
+        input({ send: { recipients: 199, hardBounces: 199 } }),
+      );
+      expect(result.pause).toBe(false);
+    });
+
+    it("keeps the complaint minimum at minSample", () => {
+      const result = evaluateAutoPause(
+        { ...split, minBounceSample: 1 },
+        input({ last30Days: { sent: 999, complaints: 999 } }),
+      );
+      expect(result.pause).toBe(false);
+    });
+
+    it("uses minSample for bounces when minBounceSample is left out", () => {
+      const result = evaluateAutoPause(
+        { ...config, minSample: 1000 },
+        input({ send: { recipients: 500, hardBounces: 500 } }),
+      );
+      expect(result.pause).toBe(false);
+    });
+
+    it("refuses a bounce minimum that cannot work", () => {
+      for (const minBounceSample of [0, -1, 1.5, Number.NaN]) {
+        expect(() => assertAutoPauseConfig({ ...config, minBounceSample })).toThrow();
+      }
     });
   });
 

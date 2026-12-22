@@ -10,9 +10,9 @@ import {
   streamPauses,
   suppressions,
 } from "@altsend/db";
-import { type AutoPauseConfig, DEFAULT_AUTO_PAUSE_RATES } from "@altsend/safeguards";
+import { DEFAULT_AUTO_PAUSE_RATES } from "@altsend/safeguards";
 import { afterAll, describe, expect, it } from "vitest";
-import { checkAutoPause } from "./check-auto-pause.js";
+import { type CheckAutoPauseConfig, checkAutoPause } from "./check-auto-pause.js";
 import { recordEmailEvent } from "./record-email-event.js";
 
 // Needs a migrated Postgres. Run `pnpm db:migrate:local`, then `pnpm test:db`.
@@ -26,10 +26,12 @@ if (!connectionString) {
 const now = new Date("2026-12-22T12:00:00Z");
 const DAY_MS = 86_400_000;
 // A high complaint limit and a small sample keep the tests short.
-const small: AutoPauseConfig = {
+const small: CheckAutoPauseConfig = {
   maxBounceRatePerSend: 0.04,
   maxComplaintRate: 0.2,
   minSample: 5,
+  minBounceSample: 5,
+  bounceWindow: 20,
 };
 
 describe("checkAutoPause", () => {
@@ -186,7 +188,12 @@ describe("checkAutoPause", () => {
   });
 
   describe("the real rate of 0.08%", () => {
-    const real: AutoPauseConfig = { ...DEFAULT_AUTO_PAUSE_RATES, minSample: 100 };
+    const real: CheckAutoPauseConfig = {
+      ...DEFAULT_AUTO_PAUSE_RATES,
+      minSample: 100,
+      minBounceSample: 100,
+      bounceWindow: 500,
+    };
 
     it("pauses at exactly 1 complaint in 1,250 emails", async () => {
       const setup = await makeAccount();
@@ -282,6 +289,153 @@ describe("checkAutoPause", () => {
         window: { sent: 10, complaints: 0 },
       });
       expect(await pausesOf(mine.accountId)).toHaveLength(0);
+    });
+  });
+
+  describe("hard bounces in the latest emails of the transactional stream (D-018)", () => {
+    const days = (n: number) => new Date(now.getTime() - n * DAY_MS);
+    // 50 emails in the window, at least 10 to judge. 2 bounces in 50 is exactly 4%.
+    const wide: CheckAutoPauseConfig = { ...small, minBounceSample: 10, bounceWindow: 50 };
+    const hardBounce = (setup: Setup, messageId: string, sourceEventId?: string) =>
+      recordEmailEvent(db, {
+        accountId: setup.accountId,
+        messageId,
+        type: "hard_bounce",
+        sourceEventId: sourceEventId ?? `check-bounce-${++eventCounter}`,
+        occurredAt: days(1),
+      });
+
+    it("pauses at 4% and records the reason bounce_rate", async () => {
+      const setup = await makeAccount();
+      const ids = await addMessages(setup, 50, { stream: "transactional" });
+      await hardBounce(setup, ids[0] ?? "");
+      const justUnder = await check(setup, "transactional", wide);
+      expect(justUnder).toMatchObject({
+        decision: { pause: false, bounceRate: 0.02 },
+        bounceWindow: { emails: 50, hardBounces: 1 },
+      });
+      await hardBounce(setup, ids[1] ?? "");
+      const atLimit = await check(setup, "transactional", wide);
+      expect(atLimit.decision).toMatchObject({ pause: true, reasons: ["bounce_rate"] });
+      const rows = await pausesOf(setup.accountId);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ stream: "transactional", reason: "bounce_rate" });
+    });
+
+    it("looks only at the latest emails, not at older ones", async () => {
+      const setup = await makeAccount();
+      const older = await addMessages(setup, 10, { stream: "transactional", createdAt: days(5) });
+      await addMessages(setup, 20, { stream: "transactional", createdAt: days(1) });
+      for (const id of older.slice(0, 5)) await hardBounce(setup, id);
+      // The window is the newest 20 emails. All 5 bounces are on older mail outside it.
+      const result = await check(setup, "transactional");
+      expect(result).toMatchObject({
+        decision: { pause: false },
+        bounceWindow: { emails: 20, hardBounces: 0 },
+      });
+    });
+
+    it("looks only at mail that left the queue", async () => {
+      const setup = await makeAccount();
+      const sentOlder = await addMessages(setup, 10, {
+        stream: "transactional",
+        createdAt: days(10),
+      });
+      await addMessages(setup, 10, { stream: "transactional", createdAt: days(3) });
+      await addMessages(setup, 10, {
+        stream: "transactional",
+        status: "queued",
+        createdAt: days(1),
+      });
+      await hardBounce(setup, sentOlder[0] ?? "");
+      // Without the queued mail the window holds all 20 sent emails, and 1 of 20 is 5%.
+      const result = await check(setup, "transactional");
+      expect(result).toMatchObject({
+        decision: { pause: true, reasons: ["bounce_rate"] },
+        bounceWindow: { emails: 20, hardBounces: 1 },
+      });
+    });
+
+    it("does not count a soft bounce", async () => {
+      const setup = await makeAccount();
+      const ids = await addMessages(setup, 20, { stream: "transactional" });
+      for (const id of ids.slice(0, 5)) await complain(setup, id, { type: "soft_bounce" });
+      const result = await check(setup, "transactional");
+      expect(result).toMatchObject({
+        decision: { pause: false },
+        bounceWindow: { emails: 20, hardBounces: 0 },
+      });
+    });
+
+    it("counts one message once, even with two bounce events", async () => {
+      const setup = await makeAccount();
+      const ids = await addMessages(setup, 50, { stream: "transactional" });
+      await hardBounce(setup, ids[0] ?? "");
+      await hardBounce(setup, ids[0] ?? "");
+      const result = await check(setup, "transactional", wide);
+      expect(result).toMatchObject({
+        decision: { pause: false },
+        bounceWindow: { emails: 50, hardBounces: 1 },
+      });
+    });
+
+    it("never pauses on fewer emails than the bounce minimum", async () => {
+      const setup = await makeAccount();
+      const ids = await addMessages(setup, 4, { stream: "transactional" });
+      for (const id of ids) await hardBounce(setup, id);
+      const result = await check(setup, "transactional");
+      // 4 of 4 is 100%, but the minimum is 5.
+      expect(result).toMatchObject({
+        decision: { pause: false, bounceRate: 1 },
+        bounceWindow: { emails: 4, hardBounces: 4 },
+      });
+      expect(await pausesOf(setup.accountId)).toHaveLength(0);
+    });
+
+    it("does not judge the marketing stream's bounces", async () => {
+      const setup = await makeAccount();
+      const ids = await addMessages(setup, 20, { stream: "marketing" });
+      for (const id of ids) await hardBounce(setup, id);
+      const result = await check(setup, "marketing");
+      expect(result).toMatchObject({ decision: { pause: false }, bounceWindow: null });
+    });
+
+    it("does not count another account's bounces", async () => {
+      const mine = await makeAccount();
+      const theirs = await makeAccount();
+      await addMessages(mine, 20, { stream: "transactional" });
+      const theirIds = await addMessages(theirs, 20, { stream: "transactional" });
+      for (const id of theirIds) await hardBounce(theirs, id);
+      const result = await check(mine, "transactional");
+      expect(result).toMatchObject({
+        decision: { pause: false },
+        bounceWindow: { emails: 20, hardBounces: 0 },
+      });
+    });
+
+    it("records the bounce rate first when both rates are over the limit", async () => {
+      const setup = await makeAccount();
+      const ids = await addMessages(setup, 20, { stream: "transactional" });
+      for (const id of ids.slice(0, 2)) await hardBounce(setup, id);
+      for (const id of ids.slice(2, 7)) await complain(setup, id);
+      const result = await check(setup, "transactional");
+      expect(result.decision.reasons).toEqual(["bounce_rate", "complaint_rate"]);
+      const rows = await pausesOf(setup.accountId);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.reason).toBe("bounce_rate");
+    });
+
+    it("refuses a bounce minimum bigger than the window, and pauses nothing", async () => {
+      const setup = await makeAccount();
+      const ids = await addMessages(setup, 20, { stream: "transactional" });
+      for (const id of ids) await hardBounce(setup, id);
+      await expect(
+        check(setup, "transactional", { ...small, minBounceSample: 21, bounceWindow: 20 }),
+      ).rejects.toThrow(/bigger than/);
+      await expect(
+        check(setup, "transactional", { ...small, bounceWindow: 0, minBounceSample: 1 }),
+      ).rejects.toThrow();
+      expect(await pausesOf(setup.accountId)).toHaveLength(0);
     });
   });
 

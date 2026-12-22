@@ -15,6 +15,18 @@ export const DEFAULT_AUTO_PAUSE_RATES = {
   maxComplaintRate: 0.0008,
 } as const;
 
+// How much mail a rate needs behind it, and how much mail the transactional bounce check looks
+// at. They come from Mridu (D-016, D-018). Callers can pass others, for a test or a setting.
+export const DEFAULT_AUTO_PAUSE_SAMPLES = {
+  // Fewest emails the complaint rate needs.
+  minSample: 1000,
+  // Fewest emails the bounce rate needs. It is lower because the bounce check looks at
+  // fewer emails, and a window of 500 could never reach 1,000.
+  minBounceSample: 200,
+  // How many of the latest emails of the transactional stream the bounce check looks at.
+  bounceWindow: 500,
+} as const;
+
 export type AutoPauseConfig = {
   // Pause when the bounce rate of one send is at or above this. A share from 0 to 1.
   maxBounceRatePerSend: number;
@@ -23,6 +35,9 @@ export type AutoPauseConfig = {
   // Fewest emails a rate needs before it can pause a stream. It comes from settings, with
   // no default here, because one bounce out of one email must not pause an account.
   minSample: number;
+  // Fewest emails the bounce rate needs. When it is left out, `minSample` is used. Callers
+  // that count a short window of mail set it, so the bounce check can ever reach it.
+  minBounceSample?: number;
 };
 
 export type AutoPauseInput = {
@@ -62,6 +77,12 @@ export function assertAutoPauseConfig(config: AutoPauseConfig): void {
   if (!Number.isInteger(config.minSample) || config.minSample < 1) {
     throw new Error("minSample must be a whole number of at least 1.");
   }
+  if (
+    config.minBounceSample !== undefined &&
+    (!Number.isInteger(config.minBounceSample) || config.minBounceSample < 1)
+  ) {
+    throw new Error("minBounceSample must be a whole number of at least 1.");
+  }
 }
 
 // Says if a stream must pause. A rate with fewer emails behind it than `minSample` never pauses.
@@ -85,7 +106,7 @@ export function evaluateAutoPause(
   const reasons: AutoPauseReason[] = [];
   if (
     bounceRate !== null &&
-    recipients >= config.minSample &&
+    recipients >= (config.minBounceSample ?? config.minSample) &&
     bounceRate >= config.maxBounceRatePerSend
   ) {
     reasons.push("bounce_rate");

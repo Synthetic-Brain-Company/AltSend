@@ -2,6 +2,25 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-019: The auto-pause settings and the transactional bounce check
+
+**Date:** 2026-12-22
+**Status:** Proposed. It builds items 12 and 14 of D-018, which Mridu confirmed. The details below are the agent's choices. Please review once.
+
+`checkAutoPause` now judges the hard bounce rate of the transactional stream, as well as complaints. D-015 said it judged complaints only. This replaces that.
+
+- **The numbers,** in `DEFAULT_AUTO_PAUSE_SAMPLES` in `packages/safeguards`, next to the rates from `CLAUDE.md`: a minimum of 1,000 emails for complaints, a minimum of 200 emails for bounces, and a bounce window of the latest 500 emails. Callers can pass other numbers, so a test or a later settings page can change them. No settings page exists yet.
+- **A separate bounce minimum.** `AutoPauseConfig` has a new, optional `minBounceSample`. If it is left out, the bounce rate uses `minSample`, as before. The new bounce check requires it.
+- **The window.** The check looks at the latest 500 emails of the transactional stream that left the queue (`sent`, `delivered`, `bounced` or `complained`), newest first by their creation time. It counts the messages in that window that have a hard bounce event. One message counts once, even if SES sends the bounce twice. A soft bounce does not count.
+- **At 4%, 8 hard bounces in 200 emails pause the stream.** The reason saved is `bounce_rate`. If both rates are over their limit, the saved reason is `bounce_rate`, and the result lists both.
+- **A mistake is refused.** If the bounce minimum is bigger than the window, `checkAutoPause` throws, because the bounce check could never fire. This is the problem that appeared when Mridu asked for 1,000 and 500 at once.
+- **Marketing bounces are not judged.** Marketing is judged per send, and that needs broadcasts. A marketing stream's result has `bounceWindow: null`.
+- No migration, no API change, no new package.
+
+Open questions for Mridu:
+1. **What does a lifted pause count from?** Lifting is not built. When it is, the same old bounces and complaints would pause the stream again at once. I think a lifted pause should count only mail sent after the lift. This needs a rule in `checkAutoPause`.
+2. **Should the 500 email window also have an age limit?** A stream that was quiet for months would be judged on old mail. The job only checks streams that sent mail since the last check, so it is not a problem today. An age limit would be extra code.
+
 ## D-018: Mridu's second round of answers
 
 **Date:** 2026-12-22
@@ -119,7 +138,7 @@ Mridu answered 16 questions. Fifteen took the agent's recommendation. One was le
 
 - **Mail counted:** this stream's messages in this account from the last 30 days that left the queue: `sent`, `delivered`, `bounced` or `complained`. A `queued` or `failed` email is not mail that SES took.
 - **Complaints counted:** this stream's messages with a complaint event in the last 30 days. One message counts once, even when SES sends the complaint twice. A soft bounce is not a complaint.
-- **Only the complaint rate is judged.** A bounce rate needs "one send", and that is not defined yet for transactional mail (D-013 question 2). The function leaves the bounce rate out. It is a gap, and the code says so.
+- **Only the complaint rate is judged.** A bounce rate needs "one send", and that is not defined yet for transactional mail (D-013 question 2). The function leaves the bounce rate out. It is a gap, and the code says so. **D-019 closes this gap for the transactional stream.**
 - **Only that stream pauses,** and only that account. A pause records the reason `complaint_rate`.
 - **It is safe to run again and again.** A second run finds the first pause (`alreadyPaused`).
 - **`now` is passed in,** so tests choose the time. `minSample` and the two rates come from the caller as settings (D-013). The real rate of 0.08% is tested at the edge: 1 complaint in 1,250 emails pauses, and 1 in 1,251 does not.

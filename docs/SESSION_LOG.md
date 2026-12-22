@@ -4,6 +4,31 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 19: Auto-pause settings and the bounce check (branch `feat/auto-pause-bounce-check`)
+
+**Date:** 2026-12-22
+**Scope:** The piece Mridu chose to build next (D-018 items 12 and 14).
+**Done:**
+- `DEFAULT_AUTO_PAUSE_SAMPLES` in `packages/safeguards`: a minimum of 1,000 for complaints, 200 for bounces, and a bounce window of 500.
+- `minBounceSample` is an optional field of the rules. When it is left out, `minSample` is used, as before.
+- `checkAutoPause` judges the hard bounce rate of the transactional stream over its latest 500 emails. It refuses a bounce minimum that is bigger than the window.
+- `packages/db` also exports `desc`.
+
+**Decisions:** D-019, with two open questions. It replaces the gap noted in D-015.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
+- `pnpm test`: 110 of 110 pass. `pnpm test:safeguards`: 50 of 50 pass, 6 of them new.
+- `pnpm test:db`: 131 of 131 pass, 10 of them new, on a throwaway Postgres 16 that was removed afterwards. `pnpm db:check`: no drift.
+- Test strength: eight deliberate breaks, each failed at least 1 test: no window limit, queued mail counted, events counted instead of messages, every event type counted, a bounce check for marketing, the reason always `complaint_rate`, no minimum-versus-window guard, and the bounce check using the complaint minimum. I restored all eight.
+- One old test file changed, in its configuration only: `check-auto-pause.db.test.ts` has two new config fields because `checkAutoPause` now needs them. No assertion changed.
+- Not run: `test:workers`, `test:access`, `test:approval`, `size`. They do not exist yet.
+
+**Not done:** The job that runs every 5 minutes. The pause alert (email and banner). Lifting a pause, and what it counts from. Marketing bounces per send. The four old remote branches still need deleting by hand.
+
+**Status:** Complete
+
+---
+
 ## Session 18: Record the second round of answers (branch `docs/record-answers`)
 
 **Date:** 2026-12-22
