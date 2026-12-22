@@ -4,6 +4,30 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 21: Send with a sender identity (branch `feat/send-with-sender-identity`)
+
+**Date:** 2026-12-22
+**Scope:** Mridu said "Use the sender identity in the send". This also answers question 2 of D-020.
+**Done:**
+- `sendTransactional` takes `senderId` as well as `from`. Exactly one is required (`invalid_sender`). An unknown or foreign identity gives `sender_not_found`.
+- `messages.from_name` (nullable) with migration `0007`. It is additive. I read the SQL.
+- D-021.
+
+**Decisions:** D-021, with two open questions.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
+- `pnpm test`: 110 of 110 pass. `pnpm test:safeguards`: 50 of 50 pass.
+- `pnpm test:db`: 173 of 173 pass, 12 of them new, on a throwaway Postgres 16 that was removed afterwards. `pnpm db:check`: no drift.
+- Test strength: six deliberate breaks, each failed at least 1 test: the identity skipping the verified check, the identity lookup not scoped to the account, the name not saved, no free mailbox recheck, a send with neither a from nor a sender allowed, and errors always naming `from`. I restored all six.
+- One old test file changed, in its cleanup and its imports only: `send-transactional.db.test.ts` deletes pauses and identities. No assertion changed.
+- Not run: `test:workers`, `test:access`, `test:approval`, `size`. They do not exist yet.
+
+**Not done:** Writing the display name in the email builder. Reading a name in a plain `from`. The queue and the SES call. The seven old remote branches still need deleting by hand.
+
+**Status:** Complete
+
+---
+
 ## Session 20: Sender identities (branch `feat/sender-identities`)
 
 **Date:** 2026-12-22

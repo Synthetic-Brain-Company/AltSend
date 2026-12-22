@@ -7,6 +7,7 @@ import {
   eq,
   isNull,
   messages,
+  senderIdentities,
   streamPauses,
   suppressions,
 } from "@altsend/db";
@@ -18,7 +19,10 @@ export type Actor = { type: "person" | "agent" | "key" | "system"; id?: string }
 export type SendTransactionalInput = {
   accountId: string;
   actor: Actor;
-  from: string;
+  // Who the email comes from. Give a plain address in `from`, or a sender identity in
+  // `senderId` (D-020, D-021). Give one of them, not both.
+  from?: string | undefined;
+  senderId?: string | undefined;
   to: string;
   subject: string;
   // The same key in the same account is the same send.
@@ -33,6 +37,8 @@ export type ServiceError = {
     | "invalid_note"
     | "invalid_event"
     | "invalid_from_name"
+    | "invalid_sender"
+    | "sender_not_found"
     | "sender_not_on_domain"
     | "sender_exists"
     | "message_not_found"
@@ -76,7 +82,8 @@ async function findByKey(db: Pick<Db, "select">, accountId: string, key: string)
 
 // Accepts one transactional email: checks it, saves it as queued, and logs it.
 // It does not call SES and does not wait on anything outside Postgres.
-// Only a bad address, a free-mailbox or unverified sender, or a suppressed recipient stops it.
+// Only a bad address, a free-mailbox or unverified sender, a suppressed recipient or this
+// stream's own pause stops it. A sender identity gives the same answers as a plain address.
 // Plans, contact limits and marketing rules never do.
 //
 // Not done here yet: who may call this (roles and key scopes arrive with auth), and the queue.
@@ -85,13 +92,25 @@ export async function sendTransactional(
   config: SenderDomainConfig,
   input: SendTransactionalInput,
 ): Promise<SendTransactionalResult> {
-  const from = normalizeEmail(input.from);
-  if (from === null) {
+  const { accountId, actor, idempotencyKey, senderId } = input;
+  if ((input.from === undefined) === (senderId === undefined)) {
     return fail(
-      "invalid_email",
-      "The from address is not a valid email address. Fix it and try again.",
-      "from",
+      "invalid_sender",
+      "Give either a from address or a sender, not both and not neither. Fix it and try again.",
+      "senderId",
     );
+  }
+
+  let from: string | null = null;
+  if (input.from !== undefined) {
+    from = normalizeEmail(input.from);
+    if (from === null) {
+      return fail(
+        "invalid_email",
+        "The from address is not a valid email address. Fix it and try again.",
+        "from",
+      );
+    }
   }
   const to = normalizeEmail(input.to);
   if (to === null) {
@@ -106,16 +125,15 @@ export async function sendTransactional(
     return fail("invalid_subject", "The subject is empty. Add a subject and try again.", "subject");
   }
 
-  const fromDomain = domainOf(from);
-  if (!checkSenderDomain(fromDomain, config).ok) {
+  if (from !== null && !checkSenderDomain(domainOf(from), config).ok) {
     return fail(
       "sender_domain_not_allowed",
       "Free mailbox addresses cannot send. Use an address on your own verified domain.",
       "from",
     );
   }
-
-  const { accountId, actor, idempotencyKey } = input;
+  // The field to name in an error about the sender.
+  const senderField = senderId === undefined ? "from" : "senderId";
 
   try {
     return await db.transaction(async (tx): Promise<SendTransactionalResult> => {
@@ -131,23 +149,61 @@ export async function sendTransactional(
         }
       }
 
-      // Another account's domain looks the same as a domain that does not exist.
-      const [domain] = await tx
-        .select({ id: domains.id, status: domains.status })
-        .from(domains)
-        .where(and(eq(domains.accountId, accountId), eq(domains.name, fromDomain)));
+      // Who it comes from: a sender identity gives the address, the name and the domain.
+      // Another account's identity or domain looks the same as one that does not exist.
+      let fromAddress: string;
+      let fromName: string | null = null;
+      let domain: { id: string; status: "pending" | "verified" | "failed" } | undefined;
+      if (senderId !== undefined) {
+        const [identity] = await tx
+          .select({
+            fromEmail: senderIdentities.fromEmail,
+            fromName: senderIdentities.fromName,
+            domainId: senderIdentities.domainId,
+          })
+          .from(senderIdentities)
+          .where(and(eq(senderIdentities.accountId, accountId), eq(senderIdentities.id, senderId)));
+        if (!identity) {
+          return fail(
+            "sender_not_found",
+            "This sender is not set up in this account. Add the sender first.",
+            "senderId",
+          );
+        }
+        // The free-mailbox list can change after an identity was saved, so check it again.
+        if (!checkSenderDomain(domainOf(identity.fromEmail), config).ok) {
+          return fail(
+            "sender_domain_not_allowed",
+            "Free mailbox addresses cannot send. Use a sender on your own verified domain.",
+            "senderId",
+          );
+        }
+        fromAddress = identity.fromEmail;
+        fromName = identity.fromName;
+        [domain] = await tx
+          .select({ id: domains.id, status: domains.status })
+          .from(domains)
+          .where(and(eq(domains.accountId, accountId), eq(domains.id, identity.domainId)));
+      } else {
+        if (from === null) throw new Error("The from address is missing.");
+        fromAddress = from;
+        [domain] = await tx
+          .select({ id: domains.id, status: domains.status })
+          .from(domains)
+          .where(and(eq(domains.accountId, accountId), eq(domains.name, domainOf(from))));
+      }
       if (!domain) {
         return fail(
           "sender_domain_not_found",
           "The sending domain is not set up in this account. Add and verify it first.",
-          "from",
+          senderField,
         );
       }
       if (domain.status !== "verified") {
         return fail(
           "sender_domain_not_verified",
           "The sending domain is not verified yet. Finish the domain setup and try again.",
-          "from",
+          senderField,
         );
       }
 
@@ -203,7 +259,8 @@ export async function sendTransactional(
           domainId: domain.id,
           contactId: contact.id,
           stream: "transactional",
-          fromAddress: from,
+          fromAddress,
+          fromName,
           subject,
           ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
         })

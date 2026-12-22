@@ -195,6 +195,9 @@ export const messages = pgTable(
     contactId: text("contact_id").notNull(),
     stream: stream("stream").notNull(),
     fromAddress: text("from_address").notNull(),
+    // The name people saw in their inbox, copied from the sender identity when the email was
+    // queued. Empty when the email was sent from a plain address. See D-021.
+    fromName: text("from_name"),
     subject: text("subject").notNull(),
     status: messageStatus("status").notNull().default("queued"),
     // Same key twice in one account is the same send. Many NULLs are allowed.

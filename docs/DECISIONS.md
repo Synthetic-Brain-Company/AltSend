@@ -2,6 +2,26 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-021: Sending with a sender identity
+
+**Date:** 2026-12-22
+**Status:** Proposed. Mridu asked for this ("Use the sender identity in the send"), which answers question 2 of D-020. The details below are the agent's choices. Please review once.
+
+`sendTransactional` now takes a sender identity (D-020), so a send has a from name as well as a from address.
+
+- **The input has two ways to say who it is from:** a plain address in `from`, or a sender identity in `senderId`. Give one of them, not both and not neither. Anything else is refused with `invalid_sender`. The plain address still works as before, so nothing that called it breaks.
+- **An identity gives the address, the name and the domain.** The send uses the identity's domain, so a customer cannot send as one identity from another domain. An identity of another account, or one that does not exist, is refused with `sender_not_found` and looks the same either way.
+- **Every other check is the same for both ways.** The domain must be verified. A free mailbox is refused, and for an identity this is checked again at send time, because the free-mailbox list can change after an identity was saved. A recipient blocked from all mail is refused. An unsubscribe does not block it (D-017). A paused transactional stream refuses it. Tests prove an identity skips none of them.
+- **The message keeps the name.** A new nullable column, `messages.from_name`, holds the name as it was when the email was queued. A later change to the identity does not change the message. The migration is additive: one column. A message sent from a plain address has no name.
+- **Errors name the field** `senderId` for an identity and `from` for a plain address.
+- The activity log still names the message by ID only. It holds no address and no name.
+
+**What this does not do yet.** The email builder cannot write a display name, so the name is saved but not yet shown in an inbox. The queue does not exist. The message does not point back to the identity, only to the domain, the address and the name.
+
+Open questions for Mridu:
+1. **Should the display name in a plain `from` be read too?** The compatibility API at `/switch` will get from values like `Example Shop <hello@example.com>`. Parsing that is a separate piece. I think it is needed before `/switch` works.
+2. **Should a message also point back to its identity** (a `sender_id` column)? It would help to find all mail from one identity. It is not needed now, and it would make removing an identity harder. I think not yet.
+
 ## D-020: Sender identities
 
 **Date:** 2026-12-22
