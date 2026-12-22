@@ -2,6 +2,54 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-025: Mridu's third round of answers
+
+**Date:** 2026-12-22
+**Status:** Confirmed by Mridu in the session, as listed. Mridu asked for every open question to be asked in plain words, with a recommendation, and all 17 answers took the recommendation.
+
+These answers close the open questions in D-019, D-020, D-021, D-022, D-023 and D-024. They also close the questions in D-002, D-005, D-006, D-008 and D-012 that D-016 and D-018 had not named. The older entries keep their text. This entry is the one place that holds the answers. "Built" means the code already works this way. "Not built" means a later change must do it.
+
+**The unsubscribe link (D-024)**
+1. **The link secret can be changed later without breaking old links.** The reader accepts a list of secrets, the newest first. The newest signs new links, and every secret in the list can read. **Not built.** It is a small, additive change to `readUnsubscribeToken` and `buildUnsubscribeLink`, and it must be done before launch. (D-024 question 1)
+2. **The word in the link stays `/unsubscribe/`.** It is permanent once mail goes out. Built. (D-024 question 2)
+3. **A link never expires.** People read old mail for months. Built. (D-024 question 3)
+
+**Sender names (D-020, D-022, D-023)**
+4. **The plain left and right marks stay allowed** in a sender name (U+200E, U+200F and the Arabic letter mark). Built. (D-023 question 1)
+5. **The subject is not checked for text-direction tricks.** A rule is added only if real abuse shows up. Built. (D-023 question 2)
+6. **A long name is written in encoded words** so no line passes 78 characters. Names stay 1 to 100 characters. Built. (D-022 question 2)
+7. **The name rule stays strict:** no `@`, `<` or `>` in a sender name. A name like "Shop @ Home" must be written another way. Built. (D-020 question 1)
+8. **One domain may have many sender identities** (`hello@`, `billing@`, `support@`). Built. (D-020 question 3)
+
+**Sending with a sender (D-021)**
+9. **The name is read out of a plain from text** such as `Example Shop <hello@example.com>`. This is needed for `/switch`, where customers keep the shape they already use. **Not built.** It belongs to the `/switch` work. The builder already writes names safely, so the reader must apply the same rules for control and text-direction characters. (D-021 question 1)
+10. **A message does not point back to its sender identity yet.** It keeps the address and the name. No `sender_id` column. Built. (D-021 question 2)
+
+**Pauses (D-019)**
+11. **After a person lifts a pause, only mail sent after the lift counts.** The same old bounces must not stop the stream again at once. **Not built.** Lifting is not built. When it is, `checkAutoPause` must count from the lift time. (D-019 question 1)
+12. **The last-500-emails window has no age limit.** The job checks only streams that sent mail since the last check, so old mail is rarely a problem. Built. (D-019 question 2)
+
+**Older questions (D-002, D-005, D-006, D-008, D-012)**
+13. **A note is enough proof of consent for the first release.** Each opt-in already saves a source and a note. A confirmation click comes later, with sign-up forms. Built. (D-008 question 2)
+14. **The free-mailbox list lives in a settings table** that can be edited without a new release. Today the caller passes the list as config. **Not built.** The agent proposes a starting list in the pull request that builds it. (D-006 question 1)
+15. **Opens and clicks from Apple Mail and link scanners are marked as likely machine activity.** They are shown, but never billed and never acted on. **Not built.** Open and click events are not recorded yet. (D-012 question 3)
+16. **The status words are right:** domain (pending, verified, failed), contact (never subscribed, subscribed, unsubscribed), block reason (unsubscribe, bounce, complaint, manual), actor (person, agent, key, system). A new word can be added later. Built. (D-005 question 4)
+17. **Biome skips Markdown files,** so it never rewrites the rule files by accident. D-002 is now Confirmed. Built.
+
+**Not asked, because they have no effect on what customers see:**
+- A suppression and an opt-in at the same moment could leave a subscribed contact who is also suppressed (D-008 question 3). Sending checks the suppression list anyway, so no mail goes out. A later change can lock the row to close the gap.
+- The SES region stays a setting, with US East only at launch (D-010 question 1). This is the default in `CLAUDE.md`.
+
+**Still open.**
+- Postgres host, SES tenant fee and margin keep their defaults in `CLAUDE.md`.
+- Please ask a lawyer about the compatibility API (D-016 item 15).
+- The old entries D-005 to D-015, D-017 and D-019 to D-024 still say "Proposed" for their design details. Their open questions are answered here.
+
+**Next changes these answers make:**
+(a) The link secret list, which is small and needs no new package.
+(b) The free-mailbox settings table, with its migration and a starting list.
+(c) The Cloudflare side, which needs Hono, Zod and Wrangler. Mridu approved them. The queue job, the unsubscribe route, the rate-limiter and the `/switch` name reader all wait for it.
+
 ## D-024: The unsubscribe link and the marketing guard
 
 **Date:** 2026-12-22
@@ -496,7 +544,7 @@ Approved for `packages/db`, exact versions: `drizzle-orm` 0.45.4 (Apache-2.0), `
 ## D-002: Biome checks code and config, not Markdown
 
 **Date:** 2026-12-19
-**Status:** Proposed. Not yet reviewed by Mridu.
+**Status:** Confirmed by Mridu in the session (D-025 item 17).
 
 Biome 2 also formats Markdown. It wanted to rewrite tables in `CLAUDE.md`, `AGENTS.md` and the skill files. Those files are the rules, so we do not reformat them as a side effect of a lint run. `biome.json` skips `*.md`. The guard hook folder `.claude/hooks` is skipped too.
 
