@@ -4,6 +4,32 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 23: Refuse text-direction characters in a from name (branch `fix/refuse-bidi-in-from-name`)
+
+**Date:** 2026-12-22
+**Scope:** Mridu said "Refuse right-to-left override characters in names". This answers question 1 of D-022.
+**Done:**
+- `createSenderIdentity` and `buildRawMime` both refuse the nine text-direction characters (U+202A to U+202E, U+2066 to U+2069) with `invalid_from_name`. I refused the whole group, not only U+202E (see D-023).
+- Arabic letters, Hebrew letters and the plain left and right marks stay allowed, and tests prove it.
+- The error text in both places names the new rule.
+- D-023.
+
+**Decisions:** D-023, with two open questions. The character list is Proposed.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
+- `pnpm test`: 125 of 125 pass, 2 of them new. `pnpm test:safeguards`: 50 of 50 pass.
+- `pnpm test:db`: 187 of 187 pass, 14 of them new, on a throwaway Postgres 16 that was removed afterwards. `pnpm db:check`: no drift. (No schema change this session.)
+- Test strength: nine deliberate breaks, each failed at least 1 test. In core: no direction characters refused, only U+202E refused, the isolates missed, the plain marks refused too, Arabic letters refused too. In the builder: no direction characters refused, only U+202E refused, the embeddings missed, the plain marks refused too. I restored all nine.
+- Independent check: emails with an Arabic name, a Hebrew name and a name with the plain marks, read with Python's mail parser, gave back the exact name and one address.
+- No old test changed. Two lists of accepted and refused names only gained entries.
+- Not run: `test:workers`, `test:access`, `test:approval`, `size`. They do not exist yet.
+
+**Not done:** The subject and other header text are not checked for these characters (D-023 question 2). Six old remote branches still need deleting by hand.
+
+**Status:** Complete
+
+---
+
 ## Session 22: From name in the email builder (branch `feat/mime-display-name`)
 
 **Date:** 2026-12-22

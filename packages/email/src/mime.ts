@@ -38,9 +38,11 @@ const CRLF = "\r\n";
 const ADDRESS = /^[^\s<>()[\],;:"\\@]+@[^\s<>()[\],;:"\\@]+\.[^\s<>()[\],;:"\\@]+$/;
 const MESSAGE_ID = /^[A-Za-z0-9_]{1,64}$/;
 const PRINTABLE_ASCII = /^[\x20-\x7e]*$/;
-// A control character in a header could add a header line or hide text.
+// A control character in a header could add a header line or hide text. A character that
+// changes the text direction (U+202A to U+202E and U+2066 to U+2069) can make a name read
+// backwards and hide its end. Arabic and Hebrew letters and the plain marks (U+200E, U+200F) are fine.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: matching control characters is the point.
-const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/;
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
 // Words made only of characters that need no quotes (RFC 5322 "atext"), joined by single spaces.
 const PLAIN_NAME = /^[A-Za-z0-9!#$%&'*+\-/=?^_`{|}~]+( [A-Za-z0-9!#$%&'*+\-/=?^_`{|}~]+)*$/;
 const MAX_HEADER_LINE = 78;
@@ -139,7 +141,7 @@ export function buildRawMime(input: MimeInput): MimeResult {
   if (fromName !== undefined && CONTROL_CHARACTER.test(fromName)) {
     return fail(
       "invalid_from_name",
-      "The from name cannot have a line break or other control character. Remove it.",
+      "The from name cannot have a line break, a control character or a character that changes the text direction. Remove it.",
       "fromName",
     );
   }

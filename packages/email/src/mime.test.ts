@@ -236,6 +236,23 @@ describe("buildRawMime", () => {
       }
     });
 
+    it("refuses a character that changes the text direction, so a name cannot read backwards", () => {
+      // U+202A to U+202E and U+2066 to U+2069. One at a time, so a gap in the list is caught.
+      for (const code of [0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2066, 0x2067, 0x2068, 0x2069]) {
+        expect(failure({ fromName: `Shop${String.fromCodePoint(code)}Shop` })).toMatchObject({
+          code: "invalid_from_name",
+          field: "fromName",
+        });
+      }
+      expect(failure({ fromName: "Shop\u202e moc.elpmaxe@pleh" }).code).toBe("invalid_from_name");
+    });
+
+    it("still writes Arabic and Hebrew names, and the plain left and right marks", () => {
+      for (const fromName of ["مكتبة النور", "חנות דוגמה", "Shop\u200e Shop\u200f"]) {
+        expect(readFrom(fromHeader({ fromName }))).toEqual({ name: fromName, address });
+      }
+    });
+
     it("still refuses a name inside the from address", () => {
       expect(failure({ from: `Example Shop <${address}>` }).code).toBe("invalid_email");
     });

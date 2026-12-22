@@ -2,6 +2,34 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-023: Refusing text-direction characters in a from name
+
+**Date:** 2026-12-22
+**Status:** Proposed. Mridu asked for this ("Refuse right-to-left override characters in names"), which answers question 1 of D-022. Which characters count is the agent's choice. Please review once.
+
+A from name can no longer have a character that changes the text direction. A name such as `Example` + U+202E + ` moc.elpmaxe@pleh` makes an inbox show the end of the name backwards. That can hide the end of a name, or make it read like an address. Both places that check a name now refuse it:
+
+- `createSenderIdentity` in `packages/core`, with the error `invalid_from_name` and field `fromName`.
+- `buildRawMime` in `packages/email`, with the same error and field. The builder is a separate boundary and does not trust the caller.
+
+**Which characters:** nine, in two blocks.
+- **U+202A to U+202E:** the embeddings and overrides (left-to-right embedding, right-to-left embedding, pop, left-to-right override, right-to-left override).
+- **U+2066 to U+2069:** the isolates (left-to-right, right-to-left, first-strong, pop).
+
+You asked for the right-to-left override (U+202E). I refused the whole group, because the other eight can reorder text in the same way and a gap would be an easy way around the rule. If you want only U+202E, it is a one-line change.
+
+**Which characters stay allowed:**
+- **Arabic and Hebrew letters.** A shop in Cairo or Tel Aviv can name itself in its own language. Tests save and send both.
+- **The plain left and right marks (U+200E and U+200F).** Real Arabic and Hebrew text uses them to place punctuation. They do not reorder a name.
+
+**How it was checked.** One test for each of the nine characters in each place, so a gap in the list is caught. Tests also prove that Arabic, Hebrew and the plain marks are accepted, and that the builder writes them so a mail client reads the same name back. I also built three such emails and read them with Python's standard mail parser.
+
+**What this does not do yet.** Names already saved are not re-checked. There are none yet, because nothing is live. The subject, and any other free text in a header, is not checked for these characters.
+
+Open questions for Mridu:
+1. **Should the plain marks (U+200E, U+200F, and U+061C, the Arabic letter mark) also be refused?** I think no: they do not reorder text, and refusing them could break real Arabic and Hebrew names.
+2. **Should the subject refuse these characters too?** A subject is free text that people write, and a mail client already shows it in a separate line. I think no for now, and I would add a rule only if a real abuse shows up.
+
 ## D-022: Writing the from name in the email builder
 
 **Date:** 2026-12-22
