@@ -2,6 +2,7 @@ import { createDb, eq, freeMailboxDomains } from "@altsend/db";
 import { checkSenderDomain } from "@altsend/safeguards";
 import { afterAll, describe, expect, it } from "vitest";
 import { loadSenderDomainConfig } from "./load-sender-domain-config.js";
+import { withEmptyFreeMailboxList } from "./test-support.js";
 
 // Needs a migrated Postgres. Run `pnpm db:migrate:local`, then `pnpm test:db`.
 const connectionString = process.env.DATABASE_URL;
@@ -104,22 +105,13 @@ describe("loadSenderDomainConfig", () => {
   });
 
   it("throws when the list is empty, so a missing list cannot let free mailboxes through", async () => {
-    // The transaction ALWAYS rolls back, even when the code under test is wrong, so this test can
-    // never empty the real list. It keeps what the loader did and checks it after the rollback.
-    const rollback = new Error("Roll back on purpose.");
-    let outcome: unknown = "did not throw";
-    await db
-      .transaction(async (tx) => {
-        await tx.delete(freeMailboxDomains);
-        outcome = await loadSenderDomainConfig(tx).then(
-          () => "did not throw",
-          (error: unknown) => error,
-        );
-        throw rollback;
-      })
-      .catch((error: unknown) => {
-        if (error !== rollback) throw error;
-      });
+    // The helper always rolls back, so this test can never empty the real list.
+    const outcome = await withEmptyFreeMailboxList(db, (empty) =>
+      loadSenderDomainConfig(empty).then(
+        () => "did not throw",
+        (error: unknown) => error,
+      ),
+    );
     expect(outcome).toBeInstanceOf(Error);
     expect((outcome as Error).message).toMatch(/free-mailbox list is empty/);
     // The real list is still there.

@@ -2,6 +2,23 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-028: The send functions read the free-mailbox list themselves
+
+**Date:** 2026-12-22
+**Status:** Proposed. Mridu answered "Yes, separate PR" to question 1 of D-027, so the change is wanted. The design below is the agent's. Please review once.
+
+`sendTransactional` and `createSenderIdentity` used to take the free-mailbox list as an argument. A caller could pass a wrong list, or an empty one, and a free mailbox would get through. Now each function reads the table itself, so no caller can pass a list.
+
+- **New calls:** `sendTransactional(db, input)` and `createSenderIdentity(db, input)`. The `config` argument is gone. These are inside our own code. No `/v1`, `/switch` or `/mcp` shape changes, and no route calls them yet.
+- **When it reads.** After the checks on the input pass, and before the list is first needed. A bad address, subject or from name still gets its own error with no read from the table. It is one small read from Postgres for each call, outside the send transaction.
+- **An empty table makes the call throw** (D-027). It does not give an error answer. It is a mistake in our own setup, and it must not let a free mailbox send. This does not break the promise that transactional mail is never held. The promise lists the business reasons that cannot stop it. A broken setup is the same as the database being down: nothing can send. The table cannot become empty by accident, because the migration fills it and removing rows is destructive SQL.
+- **Cost.** One extra read of about 34 short rows for each send. It is fine for now. A short copy could come later with the Cloudflare side, if the number of reads becomes a problem.
+- **Tests.** Six existing test files lost the `config` argument in their calls. No assertion changed. One type position changed in the identity test (`[2]` became `[1]`), because the argument moved. `send-transactional.db.test.ts` now puts `freemail.example.net` in the table for its own run and removes it at the end. Six new tests: for each function, a domain that joins the list is refused and is allowed again once it leaves (with no release), and an empty list throws. The send function has both of those for a plain address and for a sender identity.
+- **Test helper.** `withEmptyFreeMailboxList` in `packages/core/src/test-support.ts` makes the list look empty and then always rolls back. It also locks the table. I checked that the lock is needed. Without it, a test file that runs at the same time can add a row in the middle of the test, and the test then sees 1 row instead of 0. With the lock, the other insert waits, and the test sees 0. I checked that the rollback is needed too: when I removed it, the list ended at 0 rows and a test failed. The loader test from D-027 now uses this helper, with the same assertions.
+- **Small export.** `@altsend/db` now also exports `sql` (from `drizzle-orm`, which it already depends on). The helper needs it. No new package.
+
+**Still open.** Question 2 of D-027: is the starting list of 34 sites right? Nothing edits the list from a screen or the API yet.
+
 ## D-027: The free-mailbox list in a settings table
 
 **Date:** 2026-12-22
@@ -12,7 +29,7 @@ The list of free mailbox sites (such as gmail.com) that may never be a sender us
 - **A new table, `free_mailbox_domains`** (`fmd_` IDs, added to the table in `CLAUDE.md`). One row for each site. The site name must be in lower case and cannot appear twice. The migration is additive: one new table and its starting rows.
 - **One list for the whole platform.** The table has no account on its row. It is the first table like this. It is a rule of the platform and holds no customer data, so the rule "every query on customer data is scoped by account" does not apply to it.
 - **A starting list of 34 sites** is put in the table by the same migration (`0008`), so the table is never empty after a migration. It has the common free mail sites: Gmail, Outlook and Hotmail, Yahoo (including the UK and India sites), iCloud, AOL, Proton, Tuta, GMX, Zoho, Rediffmail, Yandex and a few more from the mail.ru, qq.com and 163.com groups. **It is not complete.** A site that is not on it is allowed. The regional sites of one brand are different names, so each must be listed (`yahoo.co.uk` is not covered by `yahoo.com`). A subdomain of a listed site is refused too, as before (`mail.gmail.com`).
-- **`loadSenderDomainConfig(db)`** in `packages/core` reads the table and gives back the list in the shape that `sendTransactional` and `createSenderIdentity` already take. Call it for each request and do not keep the answer, so a change to the list works at once. The source is Postgres. A copy in KV could be a minute old.
+- **`loadSenderDomainConfig(db)`** in `packages/core` reads the table and gives back the list. `sendTransactional` and `createSenderIdentity` call it themselves (D-028). Call it for each request and do not keep the answer, so a change to the list works at once. The source is Postgres. A copy in KV could be a minute old.
 - **An empty list throws.** An empty list would let every free mailbox send. A missing list is a mistake in our own setup, so it must stop loudly and not pass quietly.
 - **The starting rows get their IDs in SQL,** because SQL cannot call `generateId`. They have the same shape (`fmd_` and 24 characters). Rows added later get their IDs from `generateId`.
 
@@ -22,13 +39,13 @@ The list of free mailbox sites (such as gmail.com) that may never be a sender us
 - A later change should add an admin way to edit the list, with the activity log (the activity log needs an account today, so the list change needs a design first).
 
 **What this does not do yet.**
-- `sendTransactional` and `createSenderIdentity` still take the list as a parameter. A caller must call `loadSenderDomainConfig` first. A caller that passes an empty list by mistake would not be stopped.
+- (Done in D-028: `sendTransactional` and `createSenderIdentity` now read the table themselves, so no caller passes the list.)
 - There is no way to change the list from the dashboard or the API.
 
 **One flaw found while testing.** My first test for "an empty list throws" emptied the table inside a transaction. When I broke the loader on purpose, the transaction did not roll back, and the whole list was wiped. I rewrote the test so that it always rolls back, and then proved it: after a break, the table still had its 34 rows.
 
 Open questions for Mridu:
-1. **Should `sendTransactional` and `createSenderIdentity` read the table themselves,** so no caller can pass a wrong list? I think yes, as a separate change, because it changes how every caller and test calls them.
+1. **Should `sendTransactional` and `createSenderIdentity` read the table themselves,** so no caller can pass a wrong list? **Answered: yes** (Mridu, 2026-12-22, "Yes, separate PR"). Built in D-028.
 2. **Is the starting list right?** Please tell me about any site to add or remove. Sites popular in your markets matter most.
 
 ## D-026: Changing the unsubscribe secret without breaking old links

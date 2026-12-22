@@ -203,8 +203,7 @@ describe("suppressAddress", () => {
 
   it("makes sendTransactional refuse the address afterwards", async () => {
     const address = email();
-    const config = { freeMailboxDomains: [] };
-    const before = await sendTransactional(db, config, {
+    const before = await sendTransactional(db, {
       accountId: a,
       actor,
       from: "hello@verified.example.com",
@@ -214,7 +213,7 @@ describe("suppressAddress", () => {
     expect(before.ok).toBe(true);
 
     await suppressAddress(db, { accountId: a, actor, email: address, reason: "complaint" });
-    const after = await sendTransactional(db, config, {
+    const after = await sendTransactional(db, {
       accountId: a,
       actor,
       from: "hello@verified.example.com",
@@ -225,9 +224,8 @@ describe("suppressAddress", () => {
   });
 
   describe("scope (D-016, D-017)", () => {
-    const config = { freeMailboxDomains: [] };
     const sendTo = (to: string) =>
-      sendTransactional(db, config, {
+      sendTransactional(db, {
         accountId: a,
         actor,
         from: "hello@verified.example.com",

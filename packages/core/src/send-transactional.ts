@@ -11,8 +11,9 @@ import {
   streamPauses,
   suppressions,
 } from "@altsend/db";
-import { checkSenderDomain, type SenderDomainConfig } from "@altsend/safeguards";
+import { checkSenderDomain } from "@altsend/safeguards";
 import { domainOf, normalizeEmail } from "./email.js";
+import { loadSenderDomainConfig } from "./load-sender-domain-config.js";
 
 export type Actor = { type: "person" | "agent" | "key" | "system"; id?: string };
 
@@ -89,7 +90,6 @@ async function findByKey(db: Pick<Db, "select">, accountId: string, key: string)
 // Not done here yet: who may call this (roles and key scopes arrive with auth), and the queue.
 export async function sendTransactional(
   db: Db,
-  config: SenderDomainConfig,
   input: SendTransactionalInput,
 ): Promise<SendTransactionalResult> {
   const { accountId, actor, idempotencyKey, senderId } = input;
@@ -125,6 +125,9 @@ export async function sendTransactional(
     return fail("invalid_subject", "The subject is empty. Add a subject and try again.", "subject");
   }
 
+  // The free-mailbox list comes from the database on each send, so no caller can pass a wrong one
+  // (D-028). An empty list throws: that is a setup mistake and it must not let a free mailbox send.
+  const config = await loadSenderDomainConfig(db);
   if (from !== null && !checkSenderDomain(domainOf(from), config).ok) {
     return fail(
       "sender_domain_not_allowed",

@@ -4,6 +4,31 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 28: The send functions read the free-mailbox list themselves (branch `feat/send-reads-free-mailbox-list`)
+
+**Date:** 2026-12-22
+**Scope:** Mridu said "Yes, separate PR" to question 1 of D-027. PR 29 had to merge first, because this change builds on its loader. I waited for it, then started from an up-to-date `main`.
+**Done:**
+- `sendTransactional(db, input)` and `createSenderIdentity(db, input)` no longer take a list. Each calls `loadSenderDomainConfig(db)` after the input checks pass. An empty table throws.
+- Test helper `withEmptyFreeMailboxList` (`packages/core/src/test-support.ts`). `@altsend/db` also exports `sql` now (no new package).
+- D-028, the roadmap line, and D-027 now says the question is answered and built.
+
+**Decisions:** D-028 (Proposed). D-027 question 2 (the starting list of 34 sites) is still open.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
+- `pnpm test`: 161 of 161. `pnpm test:safeguards`: 50 of 50.
+- `pnpm test:db`: 201 of 201 (6 new) on a throwaway Postgres 16 with all nine migrations applied from nothing. The table still had 34 rows afterwards. `pnpm db:check`: no drift.
+- **Old tests:** six test files lost the `config` argument in their calls. No `expect` line was removed or changed. One type position changed (`[2]` to `[1]`). The loader test's empty-list block moved into the new helper, with the same assertions.
+- **Test strength:** six code breaks (each function: the table ignored, the loader error swallowed with an empty list used, the list kept from the first call). Each failed at least 1 test, and the list kept its 34 rows every time. A seventh break removed the helper's rollback: the list ended at 0 rows and a test failed. I restored every break and rebuilt the database.
+- **Race check:** with two database sessions, I showed that without the table lock a parallel insert shows up in the middle of the empty-list test (the test sees 1 row, not 0), and that with the lock it waits and the test sees 0.
+- Not run, because the scripts do not exist yet: `test:workers`, `test:access`, `test:approval`, `size`.
+
+**Not done:** nothing edits the free-mailbox list from a screen or the API. The comment above `createSenderIdentity` still says `sendTransactional` takes only a plain `from` address. That has been wrong since D-021, and I left it alone because it is not part of this change. Six old remote branches still need deleting by hand.
+
+**Status:** Complete
+
+---
+
 ## Session 27: The free-mailbox list in a settings table (branch `feat/free-mailbox-table`)
 
 **Date:** 2026-12-22

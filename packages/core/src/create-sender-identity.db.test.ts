@@ -5,10 +5,12 @@ import {
   createDb,
   domains,
   eq,
+  freeMailboxDomains,
   senderIdentities,
 } from "@altsend/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createSenderIdentity } from "./create-sender-identity.js";
+import { withEmptyFreeMailboxList } from "./test-support.js";
 
 // Needs a migrated Postgres. Run `pnpm db:migrate:local`, then `pnpm test:db`.
 const connectionString = process.env.DATABASE_URL;
@@ -19,7 +21,6 @@ if (!connectionString) {
 }
 
 const actor = { type: "system" as const };
-const config = { freeMailboxDomains: ["gmail.com"] };
 
 describe("createSenderIdentity", () => {
   const { db, close } = createDb(connectionString);
@@ -33,8 +34,8 @@ describe("createSenderIdentity", () => {
   let counter = 0;
 
   const local = () => `sender${++counter}`;
-  const make = (overrides: Partial<Parameters<typeof createSenderIdentity>[2]> = {}) =>
-    createSenderIdentity(db, config, {
+  const make = (overrides: Partial<Parameters<typeof createSenderIdentity>[1]> = {}) =>
+    createSenderIdentity(db, {
       accountId: a,
       actor,
       domainId: verified,
@@ -199,7 +200,7 @@ describe("createSenderIdentity", () => {
 
     it("allows the same from email in another account", async () => {
       const mine = await make({ fromEmail: "shared@verified.example.com" });
-      const theirsResult = await createSenderIdentity(db, config, {
+      const theirsResult = await createSenderIdentity(db, {
         accountId: b,
         actor,
         domainId: theirs,
@@ -268,5 +269,54 @@ describe("createSenderIdentity", () => {
     await make({ fromEmail: "hello@pending.example.com" });
     await make({ domainId: free, fromEmail: "x@gmail.com" });
     expect(await rowsFor(a)).toHaveLength(before);
+  });
+
+  describe("the free-mailbox list comes from the table (D-028)", () => {
+    const LATER_FREE = "later-free.example.net";
+    let laterDomain = "";
+    const removeFromList = () =>
+      db.delete(freeMailboxDomains).where(eq(freeMailboxDomains.domain, LATER_FREE));
+
+    beforeAll(async () => {
+      const [row] = await db
+        .insert(domains)
+        .values({ accountId: a, name: LATER_FREE, status: "verified" })
+        .returning({ id: domains.id });
+      laterDomain = row?.id ?? "";
+    });
+    afterAll(async () => {
+      await removeFromList();
+    });
+
+    it("refuses a domain once it joins the list, and allows it after it leaves", async () => {
+      const options = { domainId: laterDomain, fromEmail: `hello@${LATER_FREE}` };
+      await db.insert(freeMailboxDomains).values({ domain: LATER_FREE });
+      try {
+        expect(await make(options)).toMatchObject({
+          ok: false,
+          error: { code: "sender_domain_not_allowed", field: "domainId" },
+        });
+      } finally {
+        await removeFromList();
+      }
+      expect((await make(options)).ok).toBe(true);
+    });
+
+    it("throws when the list is empty, so a missing list cannot let a free mailbox pass", async () => {
+      const outcome = await withEmptyFreeMailboxList(db, (empty) =>
+        createSenderIdentity(empty, {
+          accountId: a,
+          actor,
+          domainId: verified,
+          fromEmail: "empty-list@verified.example.com",
+          fromName: "Example Team",
+        }).then(
+          () => "did not throw",
+          (error: unknown) => error,
+        ),
+      );
+      expect(outcome).toBeInstanceOf(Error);
+      expect((outcome as Error).message).toMatch(/free-mailbox list is empty/);
+    });
   });
 });

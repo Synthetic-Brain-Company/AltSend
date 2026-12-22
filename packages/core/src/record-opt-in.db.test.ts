@@ -102,17 +102,13 @@ describe("recordOptIn", () => {
   it("moves an existing never-subscribed contact to subscribed", async () => {
     const address = email();
     // A transactional send makes the contact as never subscribed.
-    const sent = await sendTransactional(
-      db,
-      { freeMailboxDomains: ["freemail.example.net"] },
-      {
-        accountId: a,
-        actor,
-        from: "hello@verified.example.com",
-        to: address,
-        subject: "Example subject",
-      },
-    );
+    const sent = await sendTransactional(db, {
+      accountId: a,
+      actor,
+      from: "hello@verified.example.com",
+      to: address,
+      subject: "Example subject",
+    });
     expect(sent.ok).toBe(true);
     if (!sent.ok) return;
     expect((await findContact(a, address))?.subscriptionStatus).toBe("never_subscribed");
