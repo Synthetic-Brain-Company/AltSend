@@ -4,6 +4,27 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 15: Record Mridu's answers (branch `docs/record-decisions`)
+
+**Date:** 2026-12-22
+**Scope:** Mridu answered 16 open questions in four rounds, each with a recommendation. This session writes them down. No code changed.
+**Done:**
+- D-016 in `docs/DECISIONS.md` holds the answers, what is built, and what is not.
+- `CLAUDE.md`: removed the settled open decisions and Known conflicts 1 to 3. Roles, the unsubscribe rule and the API name now point to D-016.
+- The compatibility path is now `/compat` in `CLAUDE.md`, `AGENTS.md`, `docs/ROADMAP.md` and the two skills. No code used the old path.
+
+**Decisions:** D-016. The name `/compat` is Proposed, because Mridu left the choice to the agent.
+**Checked:** `pnpm lint` passes. No code or test changed. I searched the repo for the old path name and the other sender's name. They appear only in D-016.
+**Not done:**
+- The suppression scope (an unsubscribe must block marketing only). Today an unsubscribe would also stop a transactional send, which breaks the product promise. This is the next change.
+- The minimum-sample setting, the 500-email bounce check, the per-contact ceiling, R2 body storage.
+- A lawyer has not checked the compatibility API. Mridu should ask one.
+- The four merged branches on GitHub still need deleting by hand.
+
+**Status:** Complete
+
+---
+
 ## Session 14: Check auto-pause (branch `feat/core-check-auto-pause`)
 
 **Date:** 2026-12-22
