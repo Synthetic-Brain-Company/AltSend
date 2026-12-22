@@ -13,12 +13,12 @@ import {
 } from "@altsend/db";
 import type { SendRawEmailResult } from "@altsend/email";
 import { afterAll, describe, expect, it } from "vitest";
+import type { MessageBody } from "./body-store.js";
 import {
   assertDeliverMessageConfig,
   type DeliverMessageConfig,
   type DeliverMessageDeps,
   deliverMessage,
-  type MessageBody,
   type SendSlotAnswer,
 } from "./deliver-message.js";
 import { recordEmailEvent } from "./record-email-event.js";

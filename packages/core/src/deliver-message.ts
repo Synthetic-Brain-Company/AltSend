@@ -12,6 +12,7 @@ import {
 } from "@altsend/db";
 import { buildRawMime, type MimeError, type SendRawEmailResult } from "@altsend/email";
 import { checkSenderDomain } from "@altsend/safeguards";
+import type { MessageBody } from "./body-store.js";
 import { domainOf } from "./email.js";
 import { loadSenderDomainConfig } from "./load-sender-domain-config.js";
 
@@ -44,11 +45,6 @@ import { loadSenderDomainConfig } from "./load-sender-domain-config.js";
 // stream pause.
 
 type Stream = "transactional" | "marketing";
-
-export type MessageBody = {
-  text?: string | undefined;
-  html?: string | undefined;
-};
 
 // The answer of the send limiter (D-029).
 export type SendSlotAnswer =

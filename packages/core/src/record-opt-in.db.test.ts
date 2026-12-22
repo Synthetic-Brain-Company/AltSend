@@ -14,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MAX_CONSENT_NOTE_LENGTH, recordOptIn } from "./record-opt-in.js";
 import { sendTransactional } from "./send-transactional.js";
 import { suppressAddress } from "./suppress-address.js";
+import { makeMemoryBodyStore } from "./test-support.js";
 
 // Needs a migrated Postgres. Run `pnpm db:migrate:local`, then `pnpm test:db`.
 const connectionString = process.env.DATABASE_URL;
@@ -102,13 +103,18 @@ describe("recordOptIn", () => {
   it("moves an existing never-subscribed contact to subscribed", async () => {
     const address = email();
     // A transactional send makes the contact as never subscribed.
-    const sent = await sendTransactional(db, {
-      accountId: a,
-      actor,
-      from: "hello@verified.example.com",
-      to: address,
-      subject: "Example subject",
-    });
+    const sent = await sendTransactional(
+      db,
+      {
+        accountId: a,
+        actor,
+        from: "hello@verified.example.com",
+        to: address,
+        subject: "Example subject",
+        text: "Example body.",
+      },
+      { bodies: makeMemoryBodyStore() },
+    );
     expect(sent.ok).toBe(true);
     if (!sent.ok) return;
     expect((await findContact(a, address))?.subscriptionStatus).toBe("never_subscribed");

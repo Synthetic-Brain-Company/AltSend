@@ -9,6 +9,8 @@ export default defineConfig({
     cloudflareTest({
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
+        // A test bucket for the body store. It lives in memory and is not in `wrangler.jsonc`.
+        r2Buckets: ["TEST_BODIES"],
         bindings: {
           SES_RATE_PER_SECOND: "0.001",
           SES_BURST: "3",

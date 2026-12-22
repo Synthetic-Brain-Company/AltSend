@@ -12,6 +12,7 @@ import {
   suppressions,
 } from "@altsend/db";
 import { checkSenderDomain } from "@altsend/safeguards";
+import { type BodyStore, isEmptyBody } from "./body-store.js";
 import { domainOf, normalizeEmail } from "./email.js";
 import { loadSenderDomainConfig } from "./load-sender-domain-config.js";
 
@@ -26,8 +27,16 @@ export type SendTransactionalInput = {
   senderId?: string | undefined;
   to: string;
   subject: string;
+  // The body. Give text, html or both. It is saved in the body store, not in Postgres (D-031).
+  text?: string | undefined;
+  html?: string | undefined;
   // The same key in the same account is the same send.
   idempotencyKey?: string;
+};
+
+export type SendTransactionalDeps = {
+  // Where the body is saved. Only `put` is used here.
+  bodies: Pick<BodyStore, "put">;
 };
 
 // One error shape for every door: { code, message, field }. Codes are stable.
@@ -35,6 +44,7 @@ export type ServiceError = {
   code:
     | "invalid_email"
     | "invalid_subject"
+    | "invalid_body"
     | "invalid_note"
     | "invalid_event"
     | "invalid_from_name"
@@ -87,10 +97,16 @@ async function findByKey(db: Pick<Db, "select">, accountId: string, key: string)
 // stream's own pause stops it. A sender identity gives the same answers as a plain address.
 // Plans, contact limits and marketing rules never do.
 //
+// The body is saved in the body store inside the same transaction, after the message row.
+// If the save fails, nothing is kept: no message, no contact, no log entry. If the database
+// then fails to commit, a body stays in the store with no message. It is never read.
+// A repeat of the same idempotency key returns the first message and writes no body.
+//
 // Not done here yet: who may call this (roles and key scopes arrive with auth), and the queue.
 export async function sendTransactional(
   db: Db,
   input: SendTransactionalInput,
+  deps: SendTransactionalDeps,
 ): Promise<SendTransactionalResult> {
   const { accountId, actor, idempotencyKey, senderId } = input;
   if ((input.from === undefined) === (senderId === undefined)) {
@@ -123,6 +139,13 @@ export async function sendTransactional(
   const subject = input.subject.trim();
   if (subject === "") {
     return fail("invalid_subject", "The subject is empty. Add a subject and try again.", "subject");
+  }
+  if (isEmptyBody({ text: input.text, html: input.html })) {
+    return fail(
+      "invalid_body",
+      "The email has no body. Add a text body or an HTML body and try again.",
+      "text",
+    );
   }
 
   // The free-mailbox list comes from the database on each send, so no caller can pass a wrong one
@@ -279,6 +302,12 @@ export async function sendTransactional(
         targetType: "message",
         targetId: message.id,
       });
+
+      // Last step before the commit. A failure here rolls back everything above.
+      await deps.bodies.put(
+        { accountId, messageId: message.id },
+        { text: input.text, html: input.html },
+      );
 
       return { ok: true, messageId: message.id, contactId: contact.id, duplicate: false };
     });

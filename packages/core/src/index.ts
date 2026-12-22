@@ -1,4 +1,15 @@
 export {
+  type BodyBucket,
+  type BodyRef,
+  type BodyStore,
+  bodyKey,
+  createR2BodyStore,
+  isEmptyBody,
+  type MessageBody,
+  parseBody,
+  serializeBody,
+} from "./body-store.js";
+export {
   type CheckAutoPauseConfig,
   type CheckAutoPauseInput,
   type CheckAutoPauseResult,
@@ -17,7 +28,6 @@ export {
   type DeliverMessageResult,
   type DeliveryFailureCode,
   deliverMessage,
-  type MessageBody,
   type RetryReason,
   type SendSlotAnswer,
   type SkipReason,
@@ -46,6 +56,7 @@ export {
 } from "./record-opt-in.js";
 export {
   type Actor,
+  type SendTransactionalDeps,
   type SendTransactionalInput,
   type SendTransactionalResult,
   type ServiceError,

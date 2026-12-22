@@ -2,6 +2,37 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-031: Email bodies are kept in R2, and `sendTransactional` writes them
+
+**Date:** 2026-12-22
+**Status:** Proposed. Mridu answered question 1 of D-030 with "Use R2 for bodies" and then said "Yes, build the R2 body write". The details below are the agent's. Please review once.
+
+Postgres holds no email body (D-005). This adds the place where the body lives, and the write.
+
+- **Key:** `accountId/messageId`, with the saved text as JSON (`{ "text": ..., "html": ... }`). One object for each message. The key is built in one function, `bodyKey`, which refuses any ID that is not plain letters, digits and an underscore (1 to 64 characters). A slash or dots could point at another account's folder.
+- **`BodyStore`** (`packages/core/src/body-store.ts`) has two functions: `put` and `get`. `createR2BodyStore(bucket)` makes one from an R2 bucket. The file has no imports, and it only needs `put` and `get` with `text()` from the bucket, so a real `R2Bucket` fits and the core package does not need Cloudflare types. `MessageBody` moved here from `deliver-message.ts` (same shape).
+- **`sendTransactional(db, input, deps)`** takes the body (`text`, `html` or both) and `deps.bodies`. The third argument is required, so no caller can forget the store. An email with no text and no html (nothing, or `""`) is refused with the new error code `invalid_body`, field `text`. The rule is the same as the email builder's: a body of only a space counts as a body.
+- **When the body is written.** Inside the same database transaction, as the last step before the commit, after the message row and the log entry. The message ID is only known after the insert, and a repeat of an idempotency key returns before this point, so a repeat never writes a body and never changes the first one.
+  - If the write fails, the error goes to the caller and the transaction rolls back: no message, no contact, no log entry. The same key works later.
+  - If the write works and the commit then fails, a body stays in R2 with no message. Nothing points to it and nothing reads it. It costs a few bytes. A cleanup is not built.
+  - The transaction stays open during the write to R2, which is one small request. I accepted this because the other order (write first, then the database) cannot know the message ID, and the order after the commit can leave a queued message with no body.
+- **A refused send writes no body.** Every refusal happens before the write.
+- **The body never reaches an error, a log or the database.** The error for a bad saved body is one fixed sentence. This was a real problem: the JSON parser's own message quotes part of the text (`"secret words" is not valid JSON`). The parse is now wrapped, and a test covers all three ways a saved body can be bad.
+
+**Old call sites.** `sendTransactional` has a new required argument and the input needs a body, so the five old test files that call it changed their inputs only: a body in the input and `deps` as the third argument. No assertion changed. `MessageBody` is now imported from `body-store.js` in the limiter-job test.
+
+**No bucket binding yet.** I did not add an R2 bucket to `wrangler.jsonc`. A bucket name is infrastructure, and a deploy would fail if the bucket does not exist. The Workers test uses an in-memory test bucket (`TEST_BODIES`), set only in `vitest.config.ts`. The test loads `body-store.ts` straight from `packages/core`, so the R2 adapter was checked against the real R2 code in the Cloudflare runtime.
+
+**Not done here.**
+- The R2 binding and the bucket name in `wrangler.jsonc`, and the Worker `queue()` handler that will pass `bodies.get` as `loadBody` (D-030).
+- A limit on the body size. The API door will set the request size. SES refuses a message that is too big, and the job then marks it failed.
+- Checking the whole email (for example a subject with a line break) when the message is accepted. The job still finds it and marks the message `failed` (`mime_invalid_subject`). I recommend checking at accept time, so the caller gets the error at once. It is a separate change.
+- Cleaning up bodies of old messages, and a stray body after a failed commit.
+
+Open questions for Mridu:
+1. **What should the bucket be called, and who creates it?** I recommend `altsend-bodies`, created by the OpenTofu or the CI setup, not by hand. Until it exists, nothing can run the job on Cloudflare.
+2. **How long do we keep a body?** I recommend a setting, not a fixed number. A body is private text, so keeping it forever is a risk. This needs a decision before launch, and a rule in R2 or a cleanup job.
+
 ## D-030: The queue job for one transactional email
 
 **Date:** 2026-12-22
@@ -41,7 +72,7 @@ A crash between the claim and the answer leaves the claim set and the status `qu
 - No deploy, and no call to SES.
 
 Open questions for Mridu:
-1. **Where is the body kept?** **Answered by Mridu: use R2 ("Use R2 for bodies").** The key is `accountId/messageId`. `sendTransactional` will write the body when it saves the message, and the queue job reads it by ID. Not built yet. It needs a new input on `sendTransactional` (the body) and a new dependency for it (the R2 write).
+1. **Where is the body kept?** **Answered by Mridu: use R2 ("Use R2 for bodies").** The key is `accountId/messageId`. `sendTransactional` will write the body when it saves the message, and the queue job reads it by ID. Built in D-031.
 2. **Is "failed, outcome unknown" the right choice when we cannot tell if SES took the email?** I recommend yes. The cost is that a rare email may be lost without a retry. The other way (send again) can send one email twice, which is worse for a password reset or a receipt.
 3. **How long should a paused stream wait before the job looks again, and how long after SES says slow down?** I used 60 seconds and 5 seconds in the tests only. There are no defaults in the code. I recommend 60 and 5 in `wrangler.jsonc` `vars`.
 4. **Should a message that stays claimed after a crash be found by a sweep?** I recommend yes, as a Cron job that marks it `failed` with `outcome_unknown` after 15 minutes, so a person can see it. It is not built.

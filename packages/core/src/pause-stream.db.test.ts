@@ -13,6 +13,7 @@ import {
 import { afterAll, describe, expect, it } from "vitest";
 import { pauseStream } from "./pause-stream.js";
 import { sendTransactional } from "./send-transactional.js";
+import { makeMemoryBodyStore } from "./test-support.js";
 
 // Needs a migrated Postgres. Run `pnpm db:migrate:local`, then `pnpm test:db`.
 const connectionString = process.env.DATABASE_URL;
@@ -60,14 +61,19 @@ describe("pauseStream", () => {
   const pausesOf = (accountId: string) =>
     db.select().from(streamPauses).where(eq(streamPauses.accountId, accountId));
   const send = (accountId: string, extra: { idempotencyKey?: string } = {}) =>
-    sendTransactional(db, {
-      accountId,
-      actor,
-      from: "hello@verified.example.com",
-      to: `recipient${++counter}@example.org`,
-      subject: "Example subject",
-      ...extra,
-    });
+    sendTransactional(
+      db,
+      {
+        accountId,
+        actor,
+        from: "hello@verified.example.com",
+        to: `recipient${++counter}@example.org`,
+        subject: "Example subject",
+        text: "Example body.",
+        ...extra,
+      },
+      { bodies: makeMemoryBodyStore() },
+    );
 
   it("saves a pause with its reason and logs it by ID", async () => {
     const a = await makeAccount();
@@ -187,14 +193,19 @@ describe("pauseStream", () => {
       const [message] = await db.select().from(messages).where(eq(messages.accountId, a));
       const [contact] = await db.select().from(contacts).where(eq(contacts.accountId, a));
       if (!message || !contact) throw new Error("Setup failed.");
-      const repeat = await sendTransactional(db, {
-        accountId: a,
-        actor,
-        from: "hello@verified.example.com",
-        to: contact.email,
-        subject: "Example subject",
-        idempotencyKey: "key-before-pause",
-      });
+      const repeat = await sendTransactional(
+        db,
+        {
+          accountId: a,
+          actor,
+          from: "hello@verified.example.com",
+          to: contact.email,
+          subject: "Example subject",
+          text: "Example body.",
+          idempotencyKey: "key-before-pause",
+        },
+        { bodies: makeMemoryBodyStore() },
+      );
       expect(repeat).toMatchObject({ ok: true, duplicate: true, messageId: message.id });
     });
 

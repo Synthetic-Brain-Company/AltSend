@@ -14,6 +14,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { recordEmailEvent } from "./record-email-event.js";
 import { sendTransactional } from "./send-transactional.js";
+import { makeMemoryBodyStore } from "./test-support.js";
 
 // Needs a migrated Postgres. Run `pnpm db:migrate:local`, then `pnpm test:db`.
 const connectionString = process.env.DATABASE_URL;
@@ -65,13 +66,18 @@ describe("recordEmailEvent", () => {
   // Makes one queued message to a new address, the way a real send does.
   async function makeMessage(accountId = a) {
     const address = `recipient${++counter}@example.org`;
-    const sent = await sendTransactional(db, {
-      accountId,
-      actor,
-      from: "hello@verified.example.com",
-      to: address,
-      subject: "Example subject",
-    });
+    const sent = await sendTransactional(
+      db,
+      {
+        accountId,
+        actor,
+        from: "hello@verified.example.com",
+        to: address,
+        subject: "Example subject",
+        text: "Example body.",
+      },
+      { bodies: makeMemoryBodyStore() },
+    );
     if (!sent.ok) throw new Error("Setup failed.");
     return { messageId: sent.messageId, address };
   }
@@ -142,13 +148,18 @@ describe("recordEmailEvent", () => {
     it("then refuses a new transactional send to that address", async () => {
       const { messageId, address } = await makeMessage();
       await record(messageId, "hard_bounce");
-      const again = await sendTransactional(db, {
-        accountId: a,
-        actor,
-        from: "hello@verified.example.com",
-        to: address,
-        subject: "Example subject",
-      });
+      const again = await sendTransactional(
+        db,
+        {
+          accountId: a,
+          actor,
+          from: "hello@verified.example.com",
+          to: address,
+          subject: "Example subject",
+          text: "Example body.",
+        },
+        { bodies: makeMemoryBodyStore() },
+      );
       expect(again).toMatchObject({ ok: false, error: { code: "recipient_suppressed" } });
     });
   });

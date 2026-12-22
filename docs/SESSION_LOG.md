@@ -4,6 +4,31 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 32: The R2 body write (branch `feat/r2-body-write`)
+
+**Date:** 2026-12-22
+**Scope:** Mridu answered "Use R2 for bodies" (D-030 question 1) and then "Yes, build the R2 body write". I waited for PR 33 to merge first, then built it from a clean `main`.
+**Done:**
+- `packages/core/src/body-store.ts`: the key rule, the saved format, and an adapter for an R2 bucket.
+- `sendTransactional(db, input, deps)` now takes a body and writes it to the store inside its transaction, as the last step before the commit. An empty body is refused (`invalid_body`).
+- A real-runtime test of the adapter against R2 in `apps/pipeline` (a test bucket set only in `vitest.config.ts`).
+- D-031, a glossary row, the roadmap line, and the D-030 answer now says "Built in D-031".
+
+**Packages:** none added.
+**Decisions:** D-031 (Proposed), with two open questions: the bucket name and who creates it, and how long a body is kept.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
+- `pnpm test`: 249 of 249 (41 new for the body store). `pnpm test:safeguards`: 50 of 50. `pnpm test:db`: 269 of 269 (19 new). `pnpm test:workers`: 17 of 17 (5 new, against R2 in the real runtime). `pnpm db:check`: no drift (no table change).
+- Old tests: five test files changed their inputs only (a body, and `deps` as the third argument). I checked the diff: no assertion changed.
+- **Test strength:** 19 deliberate breaks. 18 failed a test at once. One survived and showed a real problem: the JSON parser's own error quotes part of the saved text, so a body could reach an error. I fixed it (the parse is wrapped), added tests for all three ways a saved body can be bad, and both breaks now fail.
+- Not run, because the scripts do not exist yet: `test:access`, `test:approval`, `size`.
+
+**Not done:** the R2 binding in `wrangler.jsonc`, the Worker `queue()` handler, a body size limit, checking the whole email at accept time, cleaning up old bodies. Six old remote branches still need deleting by hand.
+
+**Status:** Complete for the body write
+
+---
+
 ## Session 31: The queue job for one transactional email (branch `feat/send-queue-job`)
 
 **Date:** 2026-12-22
