@@ -36,7 +36,7 @@ These answers close open questions in D-009, D-010, D-011, D-015 and D-017, and 
    - Both minimums are settings. The bounce window is a setting.
    - This covers the transactional stream. Marketing is judged per send, and that waits for broadcasts.
 13. **The auto-pause job runs every 5 minutes,** and only for streams that sent mail since the last check. The time is a setting. (Not built.) (D-015 question 2)
-14. **Next piece to build:** the auto-pause settings and the bounce check (items 12). That is the next PR.
+14. **Next piece to build:** the auto-pause settings and the bounce check (item 12). That is the next PR.
 
 **Still open**
 - D-005 to D-008: any question not named above, such as whether a note is proof enough of consent.
