@@ -4,6 +4,31 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 08: Raw email builder (branch `feat/email-raw-mime`)
+
+**Date:** 2026-12-22
+**Scope:** PR 4 of the 10 PRs Mridu allowed while away. PR 9 is merged. Mridu approved Hono, Zod, Wrangler and aws4fetch. None is needed by this PR, so none is added yet.
+**Done:**
+- `buildRawMime` in `packages/email`: headers, base64 bodies, multipart/alternative, encoded subjects, `List-Unsubscribe` and one-click post header, and refusal of line breaks in headers.
+- `packages/email` gets an `exports` entry and `types: ["node"]`.
+- No migration, no API or MCP change, no new package.
+
+**Decisions:** D-009 in `docs/DECISIONS.md`, with three open questions.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
+- `pnpm test`: 46 of 46 pass, 22 of them new.
+- A test found a real fault while I wrote it: the first folded subject line was 81 characters. I made the encoded chunks smaller and it passed.
+- Test strength: I broke the code twice on purpose. Without the line-break check, 1 test failed. With a wrong post header and bigger chunks, 2 tests failed. I restored both and all passed.
+- Not run: `test:db` (no database change), `test:workers`, `test:access`, `test:approval`, `size`. The last four do not exist yet.
+
+**Not done:**
+- Display names in addresses. The SES call. The queue. The tracking host.
+- The remote branches `feat/core-send-transactional` and `feat/phase-2-schema` still exist. The GitHub proxy refused delete requests, so Mridu must delete them.
+
+**Status:** Complete
+
+---
+
 ## Session 07: Store an opt-in (branch `feat/core-record-opt-in`)
 
 **Date:** 2026-12-22

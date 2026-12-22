@@ -2,6 +2,26 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-009: Four packages approved, and the raw email builder
+
+**Date:** 2026-12-22
+**Status:** Confirmed for the packages (Mridu said "Yes, add those four packages"). Proposed for the builder.
+
+**Packages.** Mridu approved Hono, Zod, Wrangler and aws4fetch. Each is added in the PR that first uses it, not before. This PR adds none of them.
+
+**Raw email builder.** `buildRawMime` in `packages/email` builds one raw email for SES. It has no I/O and no dependency. The same input gives the same email.
+
+- Headers: `Date`, `From`, `To`, `Subject`, `Message-ID` (made from our message ID and the sender domain) and `MIME-Version`. Lines end in CRLF.
+- Bodies are base64 with lines of at most 76 characters. Text only, HTML only, or both as `multipart/alternative` with the text first.
+- A subject with non-English text or over 70 characters is encoded (RFC 2047) and folded so no line passes 78 characters. A character is never cut in two.
+- Marketing mail passes an `unsubscribe` link. The builder then adds `List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click`. The link must be `https://`. Transactional mail passes none.
+- A line break in the subject, an address or the message ID is refused, so text cannot add its own headers. Errors use the same shape as core: `code`, `message`, `field`.
+
+Open questions for Mridu:
+1. Only plain addresses work for now (`reader@example.org`). Display names ("Example Shop <hello@example.com>") need a quoting rule. Is a display name needed for the first release?
+2. SES may replace the `Message-ID` header with its own. Our message ID must also travel another way, for example as an SES message tag. That belongs to the SES call.
+3. Who builds the unsubscribe link, and what is the tracking host? `CLAUDE.md` lists the tracking host as a known conflict. The builder takes the link as input, so it does not depend on the answer.
+
 ## D-008: Storing an opt-in
 
 **Date:** 2026-12-22
