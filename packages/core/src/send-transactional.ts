@@ -28,6 +28,7 @@ export type ServiceError = {
   code:
     | "invalid_email"
     | "invalid_subject"
+    | "invalid_note"
     | "sender_domain_not_allowed"
     | "sender_domain_not_found"
     | "sender_domain_not_verified"

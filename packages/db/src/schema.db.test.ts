@@ -4,6 +4,7 @@ import { createDb } from "./client.js";
 import {
   accounts,
   activityLogEntries,
+  consents,
   contacts,
   domains,
   messages,
@@ -48,6 +49,7 @@ describe("schema rules", () => {
   afterAll(async () => {
     // Remove only the rows these tests made, children first.
     for (const id of accountIds) {
+      await db.delete(consents).where(eq(consents.accountId, id));
       await db.delete(messages).where(eq(messages.accountId, id));
       await db.delete(activityLogEntries).where(eq(activityLogEntries.accountId, id));
       await db.delete(suppressions).where(eq(suppressions.accountId, id));
@@ -219,6 +221,49 @@ describe("schema rules", () => {
       const ids = await makeDomainAndContact(a, "nokey");
       await db.insert(messages).values({ accountId: a, ...ids, ...base });
       await db.insert(messages).values({ accountId: a, ...ids, ...base });
+    });
+  });
+
+  describe("consents", () => {
+    async function makeContact(accountId: string, tag: string) {
+      const [contact] = await db
+        .insert(contacts)
+        .values({ accountId, email: `${tag}@example.org` })
+        .returning();
+      if (!contact) throw new Error("Setup failed.");
+      return contact.id;
+    }
+
+    it("makes a cns_ ID and keeps the source", async () => {
+      const contactId = await makeContact(a, "consent");
+      const [row] = await db
+        .insert(consents)
+        .values({ accountId: a, contactId, source: "form" })
+        .returning();
+      expect(row?.id).toMatch(/^cns_[0-9A-Za-z]{24}$/);
+      expect(row?.source).toBe("form");
+      expect(row?.note).toBeNull();
+    });
+
+    it("refuses a contact that belongs to another account", async () => {
+      const theirs = await makeContact(b, "consent-theirs");
+      await expectPgError(
+        db.insert(consents).values({ accountId: a, contactId: theirs, source: "api" }),
+        "23503",
+        "consents_contact_fk",
+      );
+    });
+
+    it("refuses a source that is not on the list", async () => {
+      const contactId = await makeContact(a, "consent-source");
+      await expect(
+        db.insert(consents).values({
+          accountId: a,
+          contactId,
+          // Not a real source: the database must refuse it.
+          source: "carrier-pigeon" as unknown as "api",
+        }),
+      ).rejects.toThrow();
     });
   });
 

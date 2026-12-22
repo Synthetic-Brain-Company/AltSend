@@ -4,6 +4,33 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 07: Store an opt-in (branch `feat/core-record-opt-in`)
+
+**Date:** 2026-12-22
+**Scope:** PR 3 of the 10 PRs Mridu allowed while away. PR 7 and PR 8 are merged by Mridu. This branch starts from an up-to-date `main`.
+**Done:**
+- A `consents` table and migration `0002` (additive: one type, one table, one index).
+- `recordOptIn` in `packages/core`. Safe to repeat and safe under a race. A suppressed address is refused.
+- A new error code, `invalid_note`, in core's `ServiceError`.
+- `packages/db` exports `consents`.
+- No API or MCP change, no new package.
+
+**Decisions:** D-008 (proposed) in `docs/DECISIONS.md`, with four open questions.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
+- `pnpm test`: 24 of 24 pass. `pnpm test:safeguards`: 6 of 6 pass.
+- `pnpm test:db`: 61 of 61 pass, 14 of them new, against a throwaway Postgres 16 that was removed afterwards. `pnpm db:check`: no drift.
+- Test strength: I broke the code twice on purpose. Without the suppression check, 2 tests failed. Without the "only a real change saves a row" condition, 2 tests failed. I restored both and all passed.
+- Not run: `test:workers`, `test:access`, `test:approval`, `size`. They do not exist yet.
+
+**Not done:**
+- Lifting a suppression. Who may call this. Double opt-in proof. Marketing sends.
+- The remote branches `feat/core-send-transactional` and `feat/phase-2-schema` still exist. The GitHub proxy refused the agent's delete requests (403), so Mridu must delete them.
+
+**Status:** Complete
+
+---
+
 ## Session 06: Suppress an address (branch `feat/core-suppress-address`)
 
 **Date:** 2026-12-20
