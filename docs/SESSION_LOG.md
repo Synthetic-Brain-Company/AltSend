@@ -16,7 +16,7 @@ One entry per working session, newest at the top. At the start of a session, rea
 **Decisions:** D-013 in `docs/DECISIONS.md`, with four open questions. I set no default for `minSample`.
 **Checked:**
 - `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
-- `pnpm test`: 84 of 84 pass. `pnpm test:safeguards`: 44 of 44 pass, 20 of them new.
+- `pnpm test`: 104 of 104 pass. `pnpm test:safeguards`: 44 of 44 pass, 20 of them new (they also run in `pnpm test`).
 - Test strength: my first round of deliberate breaks proved little. Two breaks did not fail any test. I found the cause: a float guard I had added was not needed, because division and the literal round the same way. My comment about it was wrong. I removed the guard and the comment. Four new breaks (`>` for `>=` on both rates, and no minimum sample on each) each failed 1 or 2 tests. I restored the code and all 44 passed.
 - Not run: `test:db` (no database change), `test:workers`, `test:access`, `test:approval`, `size`. The last four do not exist yet.
 
