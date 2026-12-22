@@ -4,6 +4,32 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 24: The unsubscribe link and the marketing guard (branch `feat/unsubscribe-link`)
+
+**Date:** 2026-12-22
+**Scope:** Mridu said "Build the unsubscribe link and marketing headers". This builds item 10 of D-018. The two headers already existed, so the work was the link and the rule that a marketing email cannot go without one.
+**Done:**
+- `packages/email/src/unsubscribe.ts`: `buildUnsubscribeLink` and `readUnsubscribeToken`. The link is built from config and signed with HMAC-SHA256. No new package.
+- `buildRawMime` needs a `stream`. A marketing email with no link is refused (`missing_unsubscribe`).
+- D-024, a glossary row, the roadmap line.
+
+**Decisions:** D-024, with three open questions. The link format and the signing are Proposed.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
+- `pnpm test`: 152 of 152 pass, 27 of them new. `pnpm test:safeguards`: 50 of 50 pass.
+- `pnpm test:db`: 187 of 187 pass on a throwaway Postgres 16 that was removed afterwards. `pnpm db:check`: no drift. (No schema change this session.)
+- A new test found a real gap before I broke anything: two spellings of a signature decoded to the same bytes. I fixed the code, not the test.
+- Test strength: twelve deliberate breaks, each failed at least 1 test: a reader that accepts any signature, a signature that ignores the message ID, no `unsubscribe:` prefix (only the independent HMAC test caught this), more than one spelling accepted, http allowed, a secret limit of 16, a slash at the end kept, the wrong secret on reading, no message ID check on building, marketing needing no link, only the exact word `marketing` needing a link, and every email needing a link. I restored all twelve.
+- Independent check: a test calculates the signature with Node's own crypto library and compares it with ours.
+- **Two old test files changed, by one line each:** the base input in `mime.test.ts` and in `ses.test.ts` now says `stream: "transactional"`, because the field is now required. No assertion changed.
+- Not run: `test:workers`, `test:access`, `test:approval`, `size`. They do not exist yet.
+
+**Not done:** The route that receives the link (needs Hono). The queue job that builds a marketing email. Changing the secret without breaking old links (D-024 question 1). Six old remote branches still need deleting by hand.
+
+**Status:** Complete
+
+---
+
 ## Session 23: Refuse text-direction characters in a from name (branch `fix/refuse-bidi-in-from-name`)
 
 **Date:** 2026-12-22

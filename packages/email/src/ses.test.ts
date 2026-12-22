@@ -12,6 +12,7 @@ const config: SesConfig = {
 
 const built = buildRawMime({
   messageId: "msg_example123",
+  stream: "transactional",
   from: "hello@verified.example.com",
   to: "reader@example.org",
   subject: "Your receipt",

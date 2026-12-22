@@ -4,6 +4,9 @@
 export type MimeInput = {
   // Our message ID, for example msg_abc. Used in the Message-ID header.
   messageId: string;
+  // Which stream this email is on. A marketing email must have an unsubscribe link, so a
+  // marketing email without one is refused (D-024). Transactional mail passes none.
+  stream: "transactional" | "marketing";
   // The address only, with no name in it.
   from: string;
   // The name people see in their inbox (D-020, D-022). Optional. The builder writes it safely.
@@ -14,7 +17,8 @@ export type MimeInput = {
   text?: string | undefined;
   html?: string | undefined;
   date: Date;
-  // Marketing mail sets this. It adds List-Unsubscribe and List-Unsubscribe-Post.
+  // Required for marketing. It adds List-Unsubscribe and List-Unsubscribe-Post.
+  // Build the link with buildUnsubscribeLink.
   unsubscribe?: { url: string; mailto?: string };
 };
 
@@ -26,7 +30,8 @@ export type MimeError = {
     | "invalid_message_id"
     | "invalid_date"
     | "empty_body"
-    | "invalid_unsubscribe";
+    | "invalid_unsubscribe"
+    | "missing_unsubscribe";
   message: string;
   field: string;
 };
@@ -123,7 +128,7 @@ function part(contentType: string, body: string): string {
 }
 
 export function buildRawMime(input: MimeInput): MimeResult {
-  const { messageId, from, fromName, to, subject, text, html, date, unsubscribe } = input;
+  const { messageId, stream, from, fromName, to, subject, text, html, date, unsubscribe } = input;
 
   if (!MESSAGE_ID.test(messageId)) {
     return fail(
@@ -151,6 +156,14 @@ export function buildRawMime(input: MimeInput): MimeResult {
   }
   if (Number.isNaN(date.getTime())) {
     return fail("invalid_date", "The date is not valid.", "date");
+  }
+  // Anything that is not plainly transactional counts as marketing, so a wrong value cannot skip this.
+  if (stream !== "transactional" && unsubscribe === undefined) {
+    return fail(
+      "missing_unsubscribe",
+      "A marketing email must have an unsubscribe link. Add one and try again.",
+      "unsubscribe",
+    );
   }
   const textBody = text === undefined || text === "" ? null : text;
   const htmlBody = html === undefined || html === "" ? null : html;
