@@ -4,6 +4,11 @@ export {
   type CheckAutoPauseResult,
   checkAutoPause,
 } from "./check-auto-pause.js";
+export {
+  type CreateSenderIdentityInput,
+  type CreateSenderIdentityResult,
+  createSenderIdentity,
+} from "./create-sender-identity.js";
 export { domainOf, normalizeEmail } from "./email.js";
 export {
   type PauseReason,

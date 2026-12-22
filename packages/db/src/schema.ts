@@ -79,6 +79,34 @@ export const domains = pgTable(
   ],
 );
 
+// Who an email comes from: a from email on one of the account's domains, and a from name
+// that people see in their inbox. See D-018 and D-020.
+export const senderIdentities = pgTable(
+  "sender_identities",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId("snd")),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    domainId: text("domain_id").notNull(),
+    fromEmail: text("from_email").notNull(),
+    fromName: text("from_name").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("sender_identities_account_id_from_email_key").on(t.accountId, t.fromEmail),
+    // The domain must belong to the same account as the sender identity.
+    foreignKey({
+      name: "sender_identities_domain_fk",
+      columns: [t.accountId, t.domainId],
+      foreignColumns: [domains.accountId, domains.id],
+    }),
+    check("sender_identities_from_email_lowercase", sql`${t.fromEmail} = lower(${t.fromEmail})`),
+  ],
+);
+
 // A person we may email. A transactional send creates a contact as never_subscribed.
 export const contacts = pgTable(
   "contacts",

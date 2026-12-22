@@ -14,6 +14,7 @@
 | Hold | A send that waits for a person to release it. Never applies to transactional mail. |
 | Marketing ceiling | The cap of 30 marketing emails per contact. Never applies to transactional mail. |
 | Message | One email to one address. ID prefix `msg_`. |
+| Sender identity | Who an email comes from: a from email on one of the account's domains, and a from name that people see in their inbox. ID prefix `snd_`. |
 | Stream pause | A stored stop on one stream of one account, made by auto-pause. Each stream pauses on its own. Only a person can lift it, through the approval gate (not built yet). ID prefix `pau_`. |
 | Stream | A separate path for one kind of mail: transactional or marketing. Each has its own queue and its own auto-pause. |
 | Suppression | A block on one address after an unsubscribe, bounce or complaint. Nothing re-adds a suppressed address. ID prefix `sup_`. Its scope says what it blocks (see Suppression scope). |

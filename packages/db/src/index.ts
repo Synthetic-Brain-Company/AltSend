@@ -8,6 +8,7 @@ export {
   domains,
   emailEvents,
   messages,
+  senderIdentities,
   streamPauses,
   suppressions,
 } from "./schema.js";

@@ -2,6 +2,27 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-020: Sender identities
+
+**Date:** 2026-12-22
+**Status:** Proposed. It builds item 8 of D-018. Mridu said the from domain, from email and from name live "in settings or wherever you think", so the design is the agent's. Please review once.
+
+An account can now save who its email comes from: a from email on one of its own domains, and a from name. Nothing sends with one yet.
+
+- **A new table, `sender_identities`** (`snd_` IDs, added to the table in `CLAUDE.md`). One row has the account, the domain, the from email and the from name. The migration is additive: one new table. A foreign key on the account and the domain together means a domain from another account is refused by the database too.
+- **One identity for each from email in an account.** A second try with the same address is refused with `sender_exists`. Nothing is overwritten, and the first name stays. Two accounts may use the same address on their own domains.
+- **`createSenderIdentity` in `packages/core`** checks, in this order: the from email is a valid address; the from name is 1 to 100 characters after trimming; the domain belongs to the account (another account's domain looks the same as one that does not exist, `sender_domain_not_found`); the domain is not a free mailbox (`sender_domain_not_allowed`); and the from email is exactly on that domain, with no subdomain (`sender_not_on_domain`). It saves the row and logs `sender.created` by ID, with no address and no name in the log.
+- **The domain does not need to be verified yet,** so a customer can set up while DNS waits. Sending still needs a verified domain. That check is in `sendTransactional` and has not changed.
+- **A from name cannot have a control character, `@`, `<` or `>`.** A control character is the way to inject a header line. The other three let a name pose as an address in an inbox, such as "Support <help@bank.example>". A comma, a quote, an accent and other scripts are fine, and the email builder will need a quoting rule for them.
+- It is safe to call five times at once: one identity, one log entry.
+
+**What this does not do yet.** `sendTransactional` still takes a plain `from` address. It does not use an identity and it does not save the name. The email builder cannot write a display name. There is no way to change or remove an identity. Who may call this is not checked, because roles come with auth.
+
+Open questions for Mridu:
+1. **Is the rule for a from name too strict?** I refuse `@`, `<` and `>` to stop a name from posing as an address. A real name like "Shop @ Home" would be refused. I think the safety is worth it.
+2. **Should the next change make `sendTransactional` take an identity,** and save the from name on the message? That needs one new column on `messages` (additive). I think yes, because a real send needs the name.
+3. **May one domain have many identities?** It can today (`hello@`, `billing@`, `support@`). I think that is right.
+
 ## D-019: The auto-pause settings and the transactional bounce check
 
 **Date:** 2026-12-22

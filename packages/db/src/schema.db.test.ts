@@ -9,6 +9,7 @@ import {
   domains,
   emailEvents,
   messages,
+  senderIdentities,
   streamPauses,
   suppressions,
 } from "./schema.js";
@@ -58,6 +59,7 @@ describe("schema rules", () => {
       await db.delete(activityLogEntries).where(eq(activityLogEntries.accountId, id));
       await db.delete(suppressions).where(eq(suppressions.accountId, id));
       await db.delete(contacts).where(eq(contacts.accountId, id));
+      await db.delete(senderIdentities).where(eq(senderIdentities.accountId, id));
       await db.delete(domains).where(eq(domains.accountId, id));
       await db.delete(accounts).where(eq(accounts.id, id));
     }
@@ -127,6 +129,71 @@ describe("schema rules", () => {
         "contacts_account_id_email_key",
       );
       await db.insert(contacts).values({ accountId: b, email: "twice@example.com" });
+    });
+  });
+
+  describe("sender identities", () => {
+    const makeDomain = async (accountId: string, name: string) => {
+      const [row] = await db.insert(domains).values({ accountId, name }).returning();
+      if (!row) throw new Error("Setup failed.");
+      return row.id;
+    };
+
+    it("makes a snd_ ID and keeps one identity per from email in an account", async () => {
+      const domainId = await makeDomain(a, "sender-unique.example.com");
+      const values = {
+        accountId: a,
+        domainId,
+        fromEmail: "hello@sender-unique.example.com",
+        fromName: "Example Team",
+      };
+      const [row] = await db.insert(senderIdentities).values(values).returning();
+      expect(row?.id).toMatch(/^snd_[0-9A-Za-z]{24}$/);
+      await expectPgError(
+        db.insert(senderIdentities).values({ ...values, fromName: "Another name" }),
+        "23505",
+        "sender_identities_account_id_from_email_key",
+      );
+    });
+
+    it("allows the same from email in two accounts", async () => {
+      const mine = await makeDomain(a, "sender-shared.example.com");
+      const theirs = await makeDomain(b, "sender-shared.example.com");
+      const fromEmail = "hello@sender-shared.example.com";
+      await db
+        .insert(senderIdentities)
+        .values({ accountId: a, domainId: mine, fromEmail, fromName: "A" });
+      await db
+        .insert(senderIdentities)
+        .values({ accountId: b, domainId: theirs, fromEmail, fromName: "B" });
+    });
+
+    it("refuses a domain that belongs to another account", async () => {
+      const theirs = await makeDomain(b, "sender-theirs.example.com");
+      await expectPgError(
+        db.insert(senderIdentities).values({
+          accountId: a,
+          domainId: theirs,
+          fromEmail: "hello@sender-theirs.example.com",
+          fromName: "Example",
+        }),
+        "23503",
+        "sender_identities_domain_fk",
+      );
+    });
+
+    it("refuses a from email with capital letters", async () => {
+      const domainId = await makeDomain(a, "sender-case.example.com");
+      await expectPgError(
+        db.insert(senderIdentities).values({
+          accountId: a,
+          domainId,
+          fromEmail: "Hello@sender-case.example.com",
+          fromName: "Example",
+        }),
+        "23514",
+        "sender_identities_from_email_lowercase",
+      );
     });
   });
 
