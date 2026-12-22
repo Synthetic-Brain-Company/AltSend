@@ -4,6 +4,30 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 31: The queue job for one transactional email (branch `feat/send-queue-job`)
+
+**Date:** 2026-12-22
+**Scope:** Mridu said "Build the queue job and SES call". I built the job logic in `packages/core`. The Worker that runs it from the queue waits for four answers (D-030).
+**Done:**
+- `deliverMessage` in `packages/core`: reads a queued message, runs the checks, asks the send limiter, claims the message, calls SES, and records the answer.
+- Migration `0009`: four nullable columns on `messages` (`sending_started_at`, `sent_at`, `ses_message_id`, `failure_code`).
+- 49 database tests with fakes for SES, the limiter and the body store.
+- D-030, a glossary row, the roadmap line, and D-025 item (c).
+
+**Packages:** none added. `@altsend/core` now depends on `@altsend/email` (already in the repo).
+**Decisions:** D-030 (Proposed), with four open questions: where the body is kept, what to do when we cannot tell if SES took an email, the two wait times, and a sweep for stuck claims.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
+- `pnpm test`: 208 of 208. `pnpm test:safeguards`: 50 of 50. `pnpm test:workers`: 12 of 12. `pnpm test:db`: 250 of 250, 49 of them new. `pnpm db:check`: no drift.
+- **Test strength:** 27 deliberate breaks. 26 failed a test the first time. One survived: `failBeforeSend` ignoring another worker's claim. I added a test for it (a worker claims the message while another waits for the body), and the break then failed it. Final: every break fails at least 1 test.
+- Not run, because the scripts do not exist yet: `test:access`, `test:approval`, `size`.
+
+**Not done:** the Worker `queue()` handler and its bindings, the body store, putting a message on the queue, a sweep for stuck claims, and `ses_block` pauses. Six old remote branches still need deleting by hand.
+
+**Status:** Complete for the job logic
+
+---
+
 ## Session 30: The send limiter Durable Object (branch `feat/send-limiter-durable-object`)
 
 **Date:** 2026-12-22
