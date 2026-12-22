@@ -5,6 +5,7 @@ export {
   type AutoPauseReason,
   assertAutoPauseConfig,
   DEFAULT_AUTO_PAUSE_RATES,
+  DEFAULT_AUTO_PAUSE_SAMPLES,
   evaluateAutoPause,
 } from "./auto-pause.js";
 export {

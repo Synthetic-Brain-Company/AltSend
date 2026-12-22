@@ -1,4 +1,5 @@
 export {
+  type CheckAutoPauseConfig,
   type CheckAutoPauseInput,
   type CheckAutoPauseResult,
   checkAutoPause,

@@ -3,6 +3,7 @@ import {
   count,
   countDistinct,
   type Db,
+  desc,
   emailEvents,
   eq,
   gte,
@@ -21,6 +22,16 @@ const SENT_STATUSES = ["sent", "delivered", "bounced", "complained"] as const;
 const WINDOW_DAYS = 30;
 const DAY_MS = 86_400_000;
 
+// The rules from `packages/safeguards`, plus two things only this function needs. Both come from
+// settings (D-018). `minBounceSample` is required here, because a bounce check that cannot
+// reach its minimum never fires.
+export type CheckAutoPauseConfig = AutoPauseConfig & {
+  // Fewest emails the bounce rate needs.
+  minBounceSample: number;
+  // How many of the latest emails of the transactional stream the bounce check looks at.
+  bounceWindow: number;
+};
+
 export type CheckAutoPauseInput = {
   accountId: string;
   stream: StreamName;
@@ -34,23 +45,36 @@ export type CheckAutoPauseResult = {
   pause: PauseStreamResult | null;
   // The counts the decision used, for the dashboard and the log.
   window: { sent: number; complaints: number };
+  // The latest emails the bounce check looked at. `null` for marketing, which is judged per
+  // send, and that waits for broadcasts (D-018).
+  bounceWindow: { emails: number; hardBounces: number } | null;
 };
 
 // Counts one stream's mail and complaints over the last 30 days, applies the auto-pause
 // rules and pauses the stream when they say so. It judges one stream of one account, and only
 // that stream pauses. It is safe to run again and again: a second run finds the first pause.
 //
-// Only the complaint rate is judged here. A bounce rate needs "one send", and that is not
-// defined yet for transactional mail (D-013). A send with no recipients and no bounces tells
-// the rules to leave the bounce rate out.
+// Complaints are judged for both streams over 30 days. Bounces are judged only for the
+// transactional stream, over its latest `bounceWindow` emails (D-018). Marketing bounces are
+// judged per send, and that needs broadcasts, which do not exist yet. A marketing stream is
+// told it has no sends, so the rules leave its bounce rate out.
 //
-// Not done here yet: the job that calls this, who is told, and who may lift the pause.
+// Not done here yet: the job that calls this, who is told, who may lift the pause, and what
+// a lifted pause counts from. After a lift, the same old mail would pause the stream again.
 export async function checkAutoPause(
   db: Db,
-  config: AutoPauseConfig,
+  config: CheckAutoPauseConfig,
   input: CheckAutoPauseInput,
 ): Promise<CheckAutoPauseResult> {
   const { accountId, stream, now } = input;
+  const { bounceWindow, ...rules } = config;
+  if (!Number.isInteger(bounceWindow) || bounceWindow < 1) {
+    throw new Error("bounceWindow must be a whole number of at least 1.");
+  }
+  // A minimum that is bigger than the window can never be reached, so no bounce could pause.
+  if (config.minBounceSample > bounceWindow) {
+    throw new Error("minBounceSample must not be bigger than bounceWindow.");
+  }
   const since = new Date(now.getTime() - WINDOW_DAYS * DAY_MS);
 
   const inStream = and(eq(messages.accountId, accountId), eq(messages.stream, stream));
@@ -75,8 +99,35 @@ export async function checkAutoPause(
   const sent = sentRow?.value ?? 0;
   const complaints = complaintRow?.value ?? 0;
 
-  const decision = evaluateAutoPause(config, {
-    send: { recipients: 0, hardBounces: 0 },
+  let recent: CheckAutoPauseResult["bounceWindow"] = null;
+  if (stream === "transactional") {
+    const latest = await db
+      .select({ id: messages.id })
+      .from(messages)
+      .where(and(inStream, inArray(messages.status, [...SENT_STATUSES])))
+      .orderBy(desc(messages.createdAt))
+      .limit(bounceWindow);
+    const ids = latest.map((row) => row.id);
+    let hardBounces = 0;
+    if (ids.length > 0) {
+      // A message counts once, even when SES sends the bounce twice.
+      const [bounceRow] = await db
+        .select({ value: countDistinct(emailEvents.messageId) })
+        .from(emailEvents)
+        .where(
+          and(
+            eq(emailEvents.accountId, accountId),
+            eq(emailEvents.type, "hard_bounce"),
+            inArray(emailEvents.messageId, ids),
+          ),
+        );
+      hardBounces = bounceRow?.value ?? 0;
+    }
+    recent = { emails: ids.length, hardBounces };
+  }
+
+  const decision = evaluateAutoPause(rules, {
+    send: { recipients: recent?.emails ?? 0, hardBounces: recent?.hardBounces ?? 0 },
     last30Days: { sent, complaints },
   });
 
@@ -85,9 +136,10 @@ export async function checkAutoPause(
         accountId,
         actor: { type: "system" },
         stream,
-        reason: "complaint_rate",
+        // Both reasons can be true. The bounce rate comes first in the list.
+        reason: decision.reasons[0] ?? "complaint_rate",
       })
     : null;
 
-  return { decision, pause, window: { sent, complaints } };
+  return { decision, pause, window: { sent, complaints }, bounceWindow: recent };
 }
