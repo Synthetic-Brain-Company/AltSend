@@ -48,12 +48,12 @@ Open questions for Mridu:
 - **Test helper.** `withEmptyFreeMailboxList` in `packages/core/src/test-support.ts` makes the list look empty and then always rolls back. It also locks the table. I checked that the lock is needed. Without it, a test file that runs at the same time can add a row in the middle of the test, and the test then sees 1 row instead of 0. With the lock, the other insert waits, and the test sees 0. I checked that the rollback is needed too: when I removed it, the list ended at 0 rows and a test failed. The loader test from D-027 now uses this helper, with the same assertions.
 - **Small export.** `@altsend/db` now also exports `sql` (from `drizzle-orm`, which it already depends on). The helper needs it. No new package.
 
-**Still open.** Question 2 of D-027: is the starting list of 34 sites right? Nothing edits the list from a screen or the API yet.
+**Still open.** Nothing edits the list from a screen or the API yet. (Question 2 of D-027, the starting list, was answered: the list is fine.)
 
 ## D-027: The free-mailbox list in a settings table
 
 **Date:** 2026-12-22
-**Status:** Proposed. Mridu asked for this ("Move the free-mailbox list into a settings table"), which is item 14 of D-025. The table design and the starting list are the agent's, as D-025 said they would be. Please review once.
+**Status:** Confirmed. Mridu asked for this ("Move the free-mailbox list into a settings table"), which is item 14 of D-025. The table design and the starting list were the agent's, as D-025 said they would be. Mridu reviewed the starting list and answered "List is fine" (2026-12-22).
 
 The list of free mailbox sites (such as gmail.com) that may never be a sender used to be passed in by each caller. It now lives in the database, so it can change without a new release.
 
@@ -77,7 +77,7 @@ The list of free mailbox sites (such as gmail.com) that may never be a sender us
 
 Open questions for Mridu:
 1. **Should `sendTransactional` and `createSenderIdentity` read the table themselves,** so no caller can pass a wrong list? **Answered: yes** (Mridu, 2026-12-22, "Yes, separate PR"). Built in D-028.
-2. **Is the starting list right?** Please tell me about any site to add or remove. Sites popular in your markets matter most.
+2. **Is the starting list right?** **Answered: yes** (Mridu, 2026-12-22, "List is fine"). The 34 sites stay as they are. The list is not complete, and a site that is missing is allowed. To add a site, make a new migration with an `INSERT`. To remove one, use a destructive migration (it needs the `destructive-migration` label).
 
 ## D-026: Changing the unsubscribe secret without breaking old links
 
