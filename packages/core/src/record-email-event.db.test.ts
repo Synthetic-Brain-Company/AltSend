@@ -23,7 +23,6 @@ if (!connectionString) {
   );
 }
 
-const config = { freeMailboxDomains: ["freemail.example.net"] };
 const actor = { type: "system" as const };
 const when = new Date("2026-12-22T06:00:00Z");
 
@@ -66,7 +65,7 @@ describe("recordEmailEvent", () => {
   // Makes one queued message to a new address, the way a real send does.
   async function makeMessage(accountId = a) {
     const address = `recipient${++counter}@example.org`;
-    const sent = await sendTransactional(db, config, {
+    const sent = await sendTransactional(db, {
       accountId,
       actor,
       from: "hello@verified.example.com",
@@ -143,7 +142,7 @@ describe("recordEmailEvent", () => {
     it("then refuses a new transactional send to that address", async () => {
       const { messageId, address } = await makeMessage();
       await record(messageId, "hard_bounce");
-      const again = await sendTransactional(db, config, {
+      const again = await sendTransactional(db, {
         accountId: a,
         actor,
         from: "hello@verified.example.com",

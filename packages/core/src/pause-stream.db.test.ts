@@ -22,7 +22,6 @@ if (!connectionString) {
   );
 }
 
-const config = { freeMailboxDomains: ["freemail.example.net"] };
 const actor = { type: "system" as const };
 
 describe("pauseStream", () => {
@@ -61,7 +60,7 @@ describe("pauseStream", () => {
   const pausesOf = (accountId: string) =>
     db.select().from(streamPauses).where(eq(streamPauses.accountId, accountId));
   const send = (accountId: string, extra: { idempotencyKey?: string } = {}) =>
-    sendTransactional(db, config, {
+    sendTransactional(db, {
       accountId,
       actor,
       from: "hello@verified.example.com",
@@ -188,7 +187,7 @@ describe("pauseStream", () => {
       const [message] = await db.select().from(messages).where(eq(messages.accountId, a));
       const [contact] = await db.select().from(contacts).where(eq(contacts.accountId, a));
       if (!message || !contact) throw new Error("Setup failed.");
-      const repeat = await sendTransactional(db, config, {
+      const repeat = await sendTransactional(db, {
         accountId: a,
         actor,
         from: "hello@verified.example.com",

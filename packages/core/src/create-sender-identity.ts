@@ -1,6 +1,7 @@
 import { activityLogEntries, and, type Db, domains, eq, senderIdentities } from "@altsend/db";
-import { checkSenderDomain, type SenderDomainConfig } from "@altsend/safeguards";
+import { checkSenderDomain } from "@altsend/safeguards";
 import { domainOf, normalizeEmail } from "./email.js";
+import { loadSenderDomainConfig } from "./load-sender-domain-config.js";
 import type { Actor, ServiceError } from "./send-transactional.js";
 
 const MAX_FROM_NAME_LENGTH = 100;
@@ -41,7 +42,6 @@ function fail(
 // identity, and sending with one (`sendTransactional` still takes a plain `from` address).
 export async function createSenderIdentity(
   db: Db,
-  config: SenderDomainConfig,
   input: CreateSenderIdentityInput,
 ): Promise<CreateSenderIdentityResult> {
   const { accountId, actor, domainId } = input;
@@ -84,6 +84,9 @@ export async function createSenderIdentity(
     );
   }
 
+  // The free-mailbox list comes from the database each time, so no caller can pass a wrong one
+  // (D-028). An empty list throws: that is a setup mistake and it must not let a free mailbox pass.
+  const config = await loadSenderDomainConfig(db);
   const allowed = checkSenderDomain(domain.name, config);
   if (!allowed.ok) {
     return fail(
