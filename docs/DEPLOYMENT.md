@@ -1,8 +1,8 @@
 # Deployment
 
-**Status: Proposed.** Mridu has not confirmed this page. It covers three CI jobs: the one for `infra/` (D-039, AWS), the one that deploys the Workers (D-040, Cloudflare) and the one that updates the live database (D-042).
+**Status: Proposed.** Mridu has not confirmed this page. It covers four CI jobs: the one for `infra/` (D-039, AWS), the one that deploys the Workers (D-040, Cloudflare), the one that updates the live database (D-042) and the check for the migration label on pull requests (D-043).
 
-The infra job is first on this page. The Workers deploy job starts at "Deploying the Workers". The database job starts at "Updating the live database".
+The infra job is first on this page. The Workers deploy job starts at "Deploying the Workers". The database job starts at "Updating the live database". The label check starts at "The migration label check".
 
 Production changes happen in CI only (`CLAUDE.md`, hard rule 1). Nobody applies infra by hand.
 
@@ -270,7 +270,7 @@ It never runs on a pull request. The update holds the live database address, and
 3. Applies the pending migrations (`pnpm db:migrate:production`). They run in one transaction. If one fails, none of them is kept, and the database stays as it was.
 4. Lists again and fails if anything is still pending.
 
-**When a migration deletes or changes data.** The job stops at step 2, before it changes anything. Read the SQL. If it is right, open Actions, then Database, then Run workflow (on `main`), tick **allow_destructive**, and approve it again. Nobody else can allow it by accident, because only a manual start has the box. The `destructive-migration` pull request label rule in `CLAUDE.md` still applies. This job is a second stop, not a replacement.
+**When a migration deletes or changes data.** The job stops at step 2, before it changes anything. Read the SQL. If it is right, open Actions, then Database, then Run workflow (on `main`), tick **allow_destructive**, and approve it again. Nobody else can allow it by accident, because only a manual start has the box. The `destructive-migration` pull request label rule in `CLAUDE.md` applies first: see "The migration label check" below. This job is a second stop, not a replacement.
 
 **The order with the code that uses a migration.** Migrations only add things, so the old Workers keep working after one is applied. Merge the migration in its own pull request first. Approve it, and wait for the job to go green. Then merge the code that uses it. The Workers deploy job does not wait for the database job.
 
@@ -300,3 +300,25 @@ Nothing is half done (step 3 above). Read the log. A wrong migration that was al
 - The review job shows only the files that changed in this push. If an earlier update was never approved, its files are still pending. The list in the `migrate` job shows them all.
 - The script that lists pending migrations runs TypeScript with Node directly. It needs Node 22.18 or newer. The workflow uses the newest Node 22.
 - The Workers reach the database as the same user, through Hyperdrive. A separate user with fewer rights for the Workers would be safer (D-042, question 3).
+
+## The migration label check
+
+The workflow is `.github/workflows/migration-label.yml` (D-043). It makes sure that a migration that deletes or changes data cannot be merged without a person saying they read it.
+
+**What it does.** On every pull request, it looks at the migration files (`packages/db/migrations/*.sql`) that the pull request adds or changes. It uses the same word rule as the database job (`DROP`, `TRUNCATE`, `DELETE FROM`, `RENAME`, a change of a column type). If a file matches and the pull request does **not** have the label `destructive-migration`, the check fails. It prints the file name and the rule, never the SQL. It runs again when a label is added or removed, so the check turns green soon after you add the label. It does not check who added the label (Mridu's choice, D-043). The rule in `CLAUDE.md` stays: only you add the label, and I never do.
+
+**What it does not do.** It reads no database. It does not catch an `UPDATE` that overwrites data. It does not check a deleted migration file. It does not stop you from editing a migration that already ran. Read the SQL in the pull request yourself. The label is the sign that you did.
+
+**Why it can not be weakened by a pull request.** It runs on `pull_request_target`, so GitHub uses the workflow and the script from `main`, not the ones in the pull request. It reads the pull request's files with `git show` and runs none of them. It has no secret, no install step and read-only rights. A change to this workflow only takes effect after it is merged. For the same reason, the pull request that adds the workflow is not checked by it.
+
+**Setup (once, by you).** The check does nothing to stop a merge until it is **required**.
+1. Merge the pull request that adds the check. Open any pull request, and wait for the check named **Migration label check** to run once. GitHub only offers a check by name after it has run.
+2. Under Settings, Branches (or Rulesets), edit the rule for `main`. Turn on **Require status checks to pass**, and add **Migration label check**.
+3. Make sure the label `destructive-migration` exists. If it does not, make it under Issues, Labels.
+
+It has no path filter on purpose. A required check that is skipped on some pull requests stays "pending", and those pull requests could never be merged.
+
+**Risks to know (label check)**
+- Anyone who can edit a pull request's labels can add the label. The check only sees that it is there. You read and merge every pull request, so you see it before the merge.
+- The word check is a net, not a proof (see the database part above).
+- If GitHub does not send the event for a label change, run the check again from the pull request page.

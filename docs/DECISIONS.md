@@ -2,6 +2,41 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-043: The pull request check for the `destructive-migration` label
+
+**Date:** 2026-12-23
+**Status:** Proposed. Mridu asked for "the label check" and answered one question with my recommendation: **the check only looks that the label is there. It does not check who added it.** The rest is the agent's choice. **It has never run on real GitHub.** It does nothing to stop a merge until Mridu makes it a required check (see `docs/DEPLOYMENT.md`, "The migration label check"). This answers D-042, question 2.
+
+**What it is.** A new workflow, `.github/workflows/migration-label.yml`, with one job named **Migration label check**. It looks at the migration SQL files that a pull request adds or changes. If one matches the data-deleting rule of D-042 and the pull request has no `destructive-migration` label, it fails. The script is `packages/db/src/check-migration-label.ts`. It uses `findDestructive`, the same function as the database job, so the two cannot disagree.
+
+**Choices I made**
+- **It runs on `pull_request_target`, not `pull_request`.** So the workflow and the script come from `main`. A pull request cannot weaken the check that judges it. That mode has more rights than a normal pull request job, so the job is built so that it **never runs anything from the pull request**: it fetches the commits and reads the files with `git show`. It has no install step, no secret, read-only rights, and only the `checkout` action. A test makes sure of each of these. A cost: a change to this workflow only works after it is merged, so **this pull request is not checked by the new check.**
+- **Values from the pull request go through environment variables.** Only four values are used (the number, the two commit ids and the label list). No title, branch name or text that a person types. The script checks each one again before it uses it, and runs `git` with no shell.
+- **No path filter.** A required check that is skipped on some pull requests stays pending, and those pull requests can never be merged. With no filter, it passes in a few seconds when no migration changed.
+- **It compares with the merge base** (`base...head`), so a file that only `main` changed is not blamed on the pull request. A test covers it.
+- **Only added and changed files are read.** A deleted file has no SQL left to run.
+- **The label name is in one place** (`LABEL` in the workflow), and a test makes sure.
+- **No new package and no new action.** It needs no install: Node runs the TypeScript script directly (Node 22.18 or newer, as for the database job).
+
+**What was checked**
+- `actionlint`: no problems. Lint, typecheck and all the tests pass (see the session log for the numbers).
+- **17 tests for the script** (`packages/db/src/check-migration-label.test.ts`). They build small git repositories and **run the real script**: no migration changed, a safe migration, a data-deleting one with and without the label, a changed old file, several files, a deleted file, SQL outside the migrations folder, a file name with spaces, main moving on, a value that is not allowed, a commit that does not exist. They also check that the SQL is never printed.
+- **18 tests for the workflow** (`tests/deploy/migration-label-workflow.test.ts`): the trigger and the label events, no filter, read-only rights, no secret, main is checked out and never the pull request, no install, one command, the four values only, the label name in one place, the order of the steps.
+- **60 deliberate breaks** of the workflow and the script. At first 56 failed a test at once, and 4 survived or did not match. Those showed 3 real gaps (the compare with the merge base, other files in the migrations folder, and `.sql` files elsewhere in `packages/db`). I added a test for each, and I fixed the text of the 4th break. After that **all 60 failed a test**.
+- No old test was changed.
+- **Not checked:** a run on real GitHub (the `pull_request_target` event, the fetch of the pull request commits, the label list in the event, and the required check).
+
+**Not done here**
+- Making it a required check. That is a setting in GitHub that only Mridu can change.
+- A check of who added the label (Mridu chose not to).
+- A check for a migration file that was edited after it ran, or deleted.
+- The same kind of label check for `approved-test-change`.
+
+Open questions for Mridu:
+1. **Please make this a required check** after it has run once on a pull request (steps in `docs/DEPLOYMENT.md`).
+2. **Do you want a check that stops a change to a migration file that already ran?** drizzle does not notice such a change, so the live database and the file would no longer agree. I recommend yes, as a small later piece.
+3. **Do you want the same check for the `approved-test-change` label?** `CLAUDE.md` names it. I recommend yes, later, because it is a harder check (it must find changed tests).
+
 ## D-042: The CI job that updates the live database
 
 **Date:** 2026-12-23
@@ -16,7 +51,7 @@ It starts after a push to `main` that changes `packages/db/migrations`, or by ha
 **Choices I made**
 - **Two new scripts.** `pnpm db:pending` (in `packages/db/src/pending-migrations.ts`) lists the migrations the database has not run, the same way drizzle decides (the newest time in `drizzle.__drizzle_migrations`). It prints only file names, never the address, and exits 0 (fine), 1 (refused) or 2 (could not check). `pnpm db:migrate:production` is the same drizzle command as the local one, but it does **not** read `.dev.vars`, so a file on a laptop can never point it at another database. The logic is in a small module, `packages/db/src/migration-check.ts`.
 - **What counts as data-deleting.** `DROP`, `TRUNCATE`, `DELETE FROM`, `RENAME` and a change of a column type. Comments, quoted text and quoted names are removed before the check. `ON DELETE` in a foreign key does not match. The list is wide on purpose: a wrong match only stops the job. All 13 migrations that exist pass it (a test checks this, so the first run is not stopped).
-- **Why the stop is in the job and not a label check.** `CLAUDE.md` says destructive SQL needs the `destructive-migration` label. No pull request check for that label exists yet. So this job is a second stop. It reads the database to know what is pending, so it also catches a file from an earlier push that was never applied. A manual start has a box, `allow_destructive`, which is off by default. Only that box adds `--allow-destructive`.
+- **Why the stop is in the job and not a label check.** `CLAUDE.md` says destructive SQL needs the `destructive-migration` label. No pull request check for that label existed yet (it was built after this, in D-043). So this job is a second stop. It reads the database to know what is pending, so it also catches a file from an earlier push that was never applied. A manual start has a box, `allow_destructive`, which is off by default. Only that box adds `--allow-destructive`.
 - **All pending migrations run in one transaction.** I checked this: a wrong migration at the end of the list made `drizzle-kit` exit with code 1, and the whole list stayed pending (nothing was kept).
 - **The final check.** After the update, `pnpm db:pending --expect-none` fails if anything is still pending. It guards against a silent fault in the update step.
 - **The Workers deploy does not wait for this job.** See question 1.
@@ -31,13 +66,13 @@ It starts after a push to `main` that changes `packages/db/migrations`, or by ha
 - **Not checked:** a run on real GitHub (the environment, the approval, the summary), and a real Neon database (cold start, the direct address).
 
 **Not done here**
-- A check on pull requests for the `destructive-migration` label.
+- A check on pull requests for the `destructive-migration` label. (Built after this, in D-043.)
 - Anything that backs up the database before an update.
 - A separate database user for the Workers.
 
 Open questions for Mridu:
 1. **When one pull request has both a migration and the code that uses it, which goes first?** I recommend two pull requests: the migration first, and the code after the job is green. It is a rule in `docs/DEPLOYMENT.md` and nothing enforces it. The other way is to make the Workers deploy wait for this job, but then every deploy would wait for you too.
-2. **Do you want a pull request check for the `destructive-migration` label?** I recommend yes, as the next small piece. Today only this job stops it.
+2. **Do you want a pull request check for the `destructive-migration` label?** I recommend yes, as the next small piece. **Answered by Mridu: "Build the label check". Built in D-043.**
 3. **Should the Workers use a database user with fewer rights than the one that changes tables?** I recommend yes, before real customers. It needs a second Hyperdrive config.
 4. **Which database host?** The doc assumes Neon (an open decision in `CLAUDE.md`). The direct connection string is needed, not the pooled one.
 
