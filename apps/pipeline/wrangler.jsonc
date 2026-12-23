@@ -5,6 +5,15 @@
   "compatibility_date": "2026-12-01",
   // No usage data goes to anyone from our commands.
   "send_metrics": false,
+  // This Worker only reads queues and runs on a timer. Nobody calls it on the web, so it gets no
+  // public address. Without these two lines Cloudflare would give it one on `workers.dev` at the
+  // first deploy (D-040).
+  "workers_dev": false,
+  "preview_urls": false,
+  // The real numbers and keys of this Worker are typed in by hand in Cloudflare, not written here.
+  // Without this line, every deploy would remove the plain settings that are not in this file.
+  // Secrets are never removed by a deploy (D-040).
+  "keep_vars": true,
   // The send limiter. Every SES call asks it for a slot first (D-011, D-029).
   // The three settings it reads (SES_RATE_PER_SECOND, SES_BURST, MARKETING_DAILY_CAP) are not set
   // here. Real numbers are Mridu's call. Without them the limiter throws and nothing sends.

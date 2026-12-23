@@ -5,6 +5,16 @@
   "compatibility_date": "2026-12-01",
   // No usage data goes to anyone from our commands.
   "send_metrics": false,
+  // Closed on purpose (D-040). Without these two lines Cloudflare would give this Worker a public
+  // address on `workers.dev` at the first deploy, before anyone chose a real address (D-038,
+  // question 2). When Mridu picks the domain, add a `routes` entry here. A route then replaces
+  // the `workers_dev` default, and these two lines can stay.
+  "workers_dev": false,
+  "preview_urls": false,
+  // The real settings of this Worker are typed in by hand in Cloudflare, not written here.
+  // Without this line, every deploy would remove the plain settings that are not in this file.
+  // Secrets are never removed by a deploy (D-040).
+  "keep_vars": true,
   // The SES news queue (D-037). The edge Worker only puts jobs on it. The pipeline Worker reads
   // them. The names are my proposal and are not confirmed by Mridu.
   "queues": {
