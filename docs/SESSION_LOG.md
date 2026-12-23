@@ -7,7 +7,7 @@ One entry per working session, newest at the top. At the start of a session, rea
 ## Session 46: The migration edit check (branch `ci/migration-edit-check`)
 
 **Date:** 2026-12-23
-**Scope:** Mridu chose "the migration edit check" as the next piece, and answered one question with my recommendation: a label, `approved-migration-edit`, lets a pull request through. The pull request for the label check (Session 45) was not merged yet, so I built this on its own from `main`.
+**Scope:** Mridu chose "the migration edit check" as the next piece, and answered one question with my recommendation: a label, `approved-migration-edit`, lets a pull request through. I built it on its own from `main`. The label check pull request (Session 45) was merged while I worked.
 **Done:**
 - `.github/workflows/migration-edit.yml`: one job, "Migration edit check", on `pull_request_target`. Same safe shape as the label check.
 - `packages/db/src/check-migration-edits.ts`: the script. A changed, deleted, renamed or linked file in `packages/db/migrations` that is already in the base is a problem. The list file may only grow at the end.
@@ -17,15 +17,41 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 **Packages:** none. **Actions:** none new.
 **Guard notes:** the guard asks about the workflow path, as it should. I wrote the break script with the file tool. I made one wrong parameter name in two edit calls. I read the file each time to check the result, and it was right.
-**Found on the way:** the new document parts will conflict with the label check pull request (the same lines at the top of three docs and the end of one). I will merge `main` into my branch and keep both entries when it is merged first.
+**Found on the way:** the label check pull request (Session 45) was merged while I worked, and its docs conflicted with mine (the same lines at the top of three docs and the end of one). I merged `main` into my branch (no rebase, no force-push) and kept both entries, newest first.
 **Decisions:** D-044 (Proposed). Three open questions: make it a required check, the same check for `approved-test-change`, and safe printing of file names in the label check script.
 **Checked:**
-- `actionlint` clean. Lint clean (155 files). Typecheck 15 of 15. `pnpm test`: 740 passed in 28 files (683 on `main` before, plus 57 new). I did not run `test:db` or `test:workers` again, because nothing that they use changed.
+- `actionlint` clean. Lint clean (159 files). Typecheck 15 of 15. `pnpm test`: 775 passed in 30 files, after `main` was merged in (718 on `main`, plus 57 new). I did not run `test:db` or `test:workers` again, because nothing that they use changed.
 - **Test strength:** 85 deliberate breaks. 82 failed a test at once. 3 survived: a file replaced by a link (a real gap, new test), a line that could never run (removed), and git run through a shell (a source test). After that, all 84 remaining breaks failed a test.
 - No old test changed.
 - **Not checked:** a run on real GitHub, and `drizzle-kit generate` end to end.
 
 **Not done:** making it a required check (only Mridu can), the `approved-test-change` check, safe printing in the label check script.
+
+**Status:** Complete. It does not stop a merge until Mridu makes it a required check.
+
+---
+
+## Session 45: The migration label check (branch `ci/migration-label-check`)
+
+**Date:** 2026-12-23
+**Scope:** Mridu chose "the label check" as the next piece, and answered one question with my recommendation: only check that the label is there, not who added it.
+**Done:**
+- `.github/workflows/migration-label.yml`: one job, "Migration label check", on `pull_request_target`. It reads the pull request's migration files with `git show` and runs none of them. No secret, no install, read-only rights, no path filter.
+- `packages/db/src/check-migration-label.ts`: the script. It uses `findDestructive` from the database job, so the two use one rule. It compares with the merge base and prints only file names and rule names.
+- 35 new tests in two files. 17 run the real script in small git repositories. 18 guard the workflow file.
+- `docs/DEPLOYMENT.md`: a new part, "The migration label check", with the setup that only Mridu can do (make it a required check). D-043. D-042 question 2 marked as answered.
+
+**Packages:** none. **Actions:** none new.
+**Guard notes:** the guard asks about the workflow path, as it should. I wrote the break script with the file tool.
+**Found on the way:** with `pull_request_target`, the new workflow does not check its own pull request, because GitHub uses the workflow from `main`. A required check that has a path filter would stay pending on other pull requests, so there is none. My first tests did not notice a switch to a two-dot compare, which blames a pull request for a file that only `main` changed. I added a test for it.
+**Decisions:** D-043 (Proposed). Three open questions: make it a required check, a check for edits to a migration that already ran, and the same check for `approved-test-change`.
+**Checked:**
+- `actionlint` clean. Lint and typecheck clean. All test groups pass (numbers in the PR text).
+- **Test strength:** 60 deliberate breaks. 56 failed a test at once. 4 survived or did not match: 3 real gaps (the merge base compare, other files in the migrations folder, `.sql` files elsewhere in `packages/db`), and one break text that did not match the formatted code. I added tests and fixed the text. Then all 60 failed a test.
+- No old test changed.
+- **Not checked:** a run on real GitHub (the event, the fetch of the pull request commits, the required check).
+
+**Not done:** making it a required check (only Mridu can), a check of who added the label, a check for edits to a migration that already ran, the `approved-test-change` check.
 
 **Status:** Complete. It does not stop a merge until Mridu makes it a required check.
 
