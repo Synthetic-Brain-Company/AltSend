@@ -4,6 +4,34 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 38: The SES event path (branch `feat/ses-events-worker`)
+
+**Date:** 2026-12-23
+**Scope:** Mridu picked "SES news Worker (Recommended)" as the next piece, after PR 39 merged.
+**Done:**
+- `apps/edge`: the edge Worker. `POST /ses-events` checks the key (before it reads the body), reads the body with a size limit, reads the SES event with Zod, puts one small job on the queue, and answers at once. Settings: `SES_EVENTS_SECRET` and `SES_EVENTS_MAX_BYTES` (no defaults).
+- `packages/core`: `SesEventJob` and `parseSesEventJob` (the job both Workers share), and `recordEmailEventByMessageId` (finds the account from the message ID, then saves the event).
+- `apps/pipeline`: the same Worker now reads the SES event queue too, by the name in `SES_EVENTS_QUEUE_NAME`. It needs only the database. A job is acknowledged, dropped or retried as D-037 says.
+- `wrangler.jsonc` for both Workers (queue producer, queue consumer with a dead-letter queue, the queue name setting). Root `test:workers` now includes the edge.
+- D-037, a glossary row, the roadmap line, a note in D-012.
+
+**Packages:** none new. `apps/edge` uses Zod, Wrangler and the test plugin, at the versions you approved for `apps/api`.
+**Decisions:** D-037 (Proposed), with four open questions: an Undetermined bounce (soft), the queue names and numbers, a shared key as the check, and the `infra/` setup as the next piece.
+**Checked:**
+- `pnpm typecheck`: 15 of 15. `pnpm lint`: clean.
+- `pnpm test`: 557. `pnpm test:safeguards`: 50. `pnpm test:db`: 333. `pnpm db:check`: no drift (no migration in this piece).
+- `pnpm test:workers`: edge 9, api 17, pipeline 53, exit status 0.
+- `wrangler deploy --dry-run` bundles both Workers (edge 778 KiB, pipeline 507 KiB). Nothing was deployed.
+- **Test change:** no old test changed. The first version of the routing sent every transactional batch down the SES path when two empty values matched, and 9 old tests failed. I fixed the code, not the tests, and added a test for it.
+- **Test strength:** 49 deliberate breaks of the new code. All 49 failed a test at once. None survived.
+- Not run, because the scripts do not exist yet: `test:access`, `test:approval`, `size`.
+
+**Not done:** the `infra/` setup (EventBridge, the SES configuration set, the route), the 5-minute auto-pause job, `Reject` and `DeliveryDelay`, a dead-letter queue alert, the Hyperdrive binding. **A real SES event has not been seen.** The AWS pages do not show a full delivery, bounce or complaint event, and do not confirm that our message ID tag comes back. My test events are made up from the documented fields. See D-037, "What I could not confirm".
+
+**Status:** Complete.
+
+---
+
 ## Session 37: The sweep for saved emails that no job has reached (branch `feat/sweep-unqueued`)
 
 **Date:** 2026-12-23

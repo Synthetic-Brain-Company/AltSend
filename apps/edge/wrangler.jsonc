@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "altsend-edge",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // No usage data goes to anyone from our commands.
+  "send_metrics": false,
+  // The SES news queue (D-037). The edge Worker only puts jobs on it. The pipeline Worker reads
+  // them. The names are my proposal and are not confirmed by Mridu.
+  "queues": {
+    "producers": [{ "binding": "SES_EVENTS_QUEUE", "queue": "altsend-ses-events" }]
+  }
+  // Not here, on purpose: the route or domain that EventBridge calls, and the two settings
+  // SES_EVENTS_SECRET (a secret) and SES_EVENTS_MAX_BYTES. See `.dev.vars.example` and D-037.
+}

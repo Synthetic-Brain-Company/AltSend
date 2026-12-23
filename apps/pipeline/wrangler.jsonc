@@ -29,9 +29,21 @@
         "max_retries": 5,
         "retry_delay": 30,
         "dead_letter_queue": "altsend-transactional-dlq"
+      },
+      // The SES news queue (D-037). The edge Worker fills it. The same retry numbers are my
+      // proposal. Saving an event is safe to repeat, so a retry never doubles anything. The names
+      // are not confirmed by Mridu.
+      {
+        "queue": "altsend-ses-events",
+        "max_retries": 5,
+        "retry_delay": 30,
+        "dead_letter_queue": "altsend-ses-events-dlq"
       }
     ]
   },
+  // The Worker tells the two queues apart by name. This must be the same name as the second
+  // consumer above.
+  "vars": { "SES_EVENTS_QUEUE_NAME": "altsend-ses-events" },
   // The sweep (D-036). It runs every 5 minutes and puts a job back for a saved email that no job
   // has reached. The interval is my recommendation and is not confirmed by Mridu.
   "triggers": { "crons": ["*/5 * * * *"] }
