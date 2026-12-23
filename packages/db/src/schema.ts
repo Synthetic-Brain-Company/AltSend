@@ -266,6 +266,10 @@ export const messages = pgTable(
     index("messages_sweep_idx")
       .on(t.createdAt)
       .where(sql`${t.status} = 'queued' and ${t.sendingStartedAt} is null`),
+    // For the sweep that fails a claim nobody finished (D-036). Few rows match, so it stays small.
+    index("messages_stuck_claim_idx")
+      .on(t.sendingStartedAt)
+      .where(sql`${t.status} = 'queued' and ${t.sendingStartedAt} is not null`),
     // The domain and the contact must belong to the same account as the message.
     foreignKey({
       name: "messages_domain_fk",

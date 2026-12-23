@@ -1,6 +1,7 @@
 import {
   createR2BodyStore,
   deliverMessage,
+  failStuckClaims,
   findStaleQueuedMessages,
   markMessagesQueued,
 } from "@altsend/core";
@@ -67,8 +68,8 @@ export default {
     }
   },
 
-  // Runs on a schedule. Puts a job back for each saved transactional message that no job has
-  // reached for a while (D-036). A bad setting throws before the database is opened, so the run
+  // Runs on a schedule. Fails each claim that nobody finished, and puts a job back for each saved
+  // transactional message that no job has reached for a while (D-036). A bad setting throws before the database is opened, so the run
   // fails in plain sight and the next one tries again.
   async scheduled(_controller: ScheduledController, env: PipelineEnv): Promise<void> {
     const config = readSweepConfig(env);
@@ -83,6 +84,7 @@ export default {
       const summary = await runSweep(
         {
           now: () => new Date(),
+          failStuck: (input) => failStuckClaims(db, input),
           find: (input) => findStaleQueuedMessages(db, input),
           enqueue: async (jobs) => {
             await env.TRANSACTIONAL_QUEUE.sendBatch(jobs.map((job) => ({ body: job })));

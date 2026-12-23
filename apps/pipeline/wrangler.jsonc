@@ -39,6 +39,6 @@
   // Cloudflare gives when the config is made. These settings are not here either, because they
   // are secrets or Mridu's call: SES_REGION, SES_ACCESS_KEY_ID, SES_SECRET_ACCESS_KEY,
   // SES_SESSION_TOKEN (optional), SES_CONFIGURATION_SET, PAUSED_RETRY_AFTER_MS,
-  // SES_RETRY_AFTER_MS, SWEEP_MIN_AGE_MS and SWEEP_BATCH_SIZE. See `.dev.vars.example`, D-032
-  // and D-036.
+  // SES_RETRY_AFTER_MS, SWEEP_MIN_AGE_MS, SWEEP_BATCH_SIZE and STUCK_CLAIM_MIN_AGE_MS. See
+  // `.dev.vars.example`, D-032 and D-036.
 }

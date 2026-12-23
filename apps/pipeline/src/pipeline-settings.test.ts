@@ -161,13 +161,18 @@ describe("readSweepConfig", () => {
     ...good,
     SWEEP_MIN_AGE_MS: "900000",
     SWEEP_BATCH_SIZE: "500",
+    STUCK_CLAIM_MIN_AGE_MS: "1800000",
   };
 
-  it("reads the age and the batch size", () => {
-    expect(readSweepConfig(withSweep)).toEqual({ minAgeMs: 900000, batchSize: 500 });
+  it("reads the ages and the batch size", () => {
+    expect(readSweepConfig(withSweep)).toEqual({
+      minAgeMs: 900000,
+      batchSize: 500,
+      stuckClaimMinAgeMs: 1800000,
+    });
   });
 
-  it.each(["SWEEP_MIN_AGE_MS", "SWEEP_BATCH_SIZE"] as const)(
+  it.each(["SWEEP_MIN_AGE_MS", "SWEEP_BATCH_SIZE", "STUCK_CLAIM_MIN_AGE_MS"] as const)(
     "has no default for %s: a missing or empty setting is an error that names it",
     (name) => {
       for (const value of [undefined, ""]) {
@@ -178,7 +183,7 @@ describe("readSweepConfig", () => {
     },
   );
 
-  it.each(["SWEEP_MIN_AGE_MS", "SWEEP_BATCH_SIZE"] as const)(
+  it.each(["SWEEP_MIN_AGE_MS", "SWEEP_BATCH_SIZE", "STUCK_CLAIM_MIN_AGE_MS"] as const)(
     "refuses a bad %s, and does not show the value",
     (name) => {
       for (const value of ["0", "-5", "1.5", "1e6", "12abc", " 10", "9007199254740993"]) {

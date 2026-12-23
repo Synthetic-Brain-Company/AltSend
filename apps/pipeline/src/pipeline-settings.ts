@@ -22,6 +22,9 @@ export type PipelineSettings = {
   SWEEP_MIN_AGE_MS?: string;
   // The most messages one sweep run puts back on the queue.
   SWEEP_BATCH_SIZE?: string;
+  // How long a claimed message may stay `queued` before the sweep fails it with
+  // `outcome_unknown`, in milliseconds (D-036).
+  STUCK_CLAIM_MIN_AGE_MS?: string;
 };
 
 type SettingName = keyof PipelineSettings;
@@ -74,7 +77,7 @@ export function readDeliverConfig(settings: PipelineSettings): DeliverMessageCon
   };
 }
 
-export type SweepConfig = { minAgeMs: number; batchSize: number };
+export type SweepConfig = { minAgeMs: number; batchSize: number; stuckClaimMinAgeMs: number };
 
 // The sweep puts a job back for a message that no job has reached for `minAgeMs`. A held job
 // puts itself back every `PAUSED_RETRY_AFTER_MS` or `SES_RETRY_AFTER_MS`. If `minAgeMs` were not
@@ -89,5 +92,9 @@ export function readSweepConfig(settings: PipelineSettings): SweepConfig {
       "The setting SWEEP_MIN_AGE_MS must be larger than PAUSED_RETRY_AFTER_MS and SES_RETRY_AFTER_MS. Raise it.",
     );
   }
-  return { minAgeMs, batchSize: wholeNumber(settings, "SWEEP_BATCH_SIZE") };
+  return {
+    minAgeMs,
+    batchSize: wholeNumber(settings, "SWEEP_BATCH_SIZE"),
+    stuckClaimMinAgeMs: wholeNumber(settings, "STUCK_CLAIM_MIN_AGE_MS"),
+  };
 }

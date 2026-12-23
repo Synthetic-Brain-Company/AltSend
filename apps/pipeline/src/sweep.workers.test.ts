@@ -27,6 +27,7 @@ const settings = {
   SES_RETRY_AFTER_MS: "5000",
   SWEEP_MIN_AGE_MS: "900000",
   SWEEP_BATCH_SIZE: "500",
+  STUCK_CLAIM_MIN_AGE_MS: "900000",
 };
 
 const MINUTE = 60_000;
@@ -57,7 +58,7 @@ const sweep = (environment: ReturnType<typeof makeEnv>) =>
 
 describe("the sweep", () => {
   describe("with a bad setup", () => {
-    it.each(["SWEEP_MIN_AGE_MS", "SWEEP_BATCH_SIZE"])(
+    it.each(["SWEEP_MIN_AGE_MS", "SWEEP_BATCH_SIZE", "STUCK_CLAIM_MIN_AGE_MS"])(
       "throws when %s is missing, and queues nothing",
       async (name) => {
         const recorded = newRecorded();
@@ -164,6 +165,7 @@ describe("the sweep", () => {
       const line = String(log.mock.calls.at(-1)?.[0]);
       expect(JSON.parse(line)).toEqual({
         event: "sweep",
+        failedStuck: expect.any(Number),
         found: expect.any(Number),
         queued: expect.any(Number),
       });
@@ -183,12 +185,50 @@ describe("the sweep", () => {
 
     it("leaves a new email, a claimed email and a finished email alone", async () => {
       const fresh = await make({ createdAt: new Date() });
-      const claimed = await make({ sendingStartedAt: new Date(Date.now() - 40 * MINUTE) });
+      const claimed = await make({ sendingStartedAt: new Date(Date.now() - 5 * MINUTE) });
       const sent = await make({ status: "sent" });
       const recorded = newRecorded();
       await sweep(makeEnv(recorded));
       const ids = mine(recorded).map((job) => job.messageId);
       for (const id of [fresh, claimed, sent]) expect(ids).not.toContain(id);
+    });
+
+    it("fails a claim that nobody finished, and leaves a recent claim alone", async () => {
+      const stuck = await make({ sendingStartedAt: new Date(Date.now() - 60 * MINUTE) });
+      const working = await make({ sendingStartedAt: new Date(Date.now() - 5 * MINUTE) });
+      const recorded = newRecorded();
+      const log = vi.spyOn(console, "log").mockImplementation(() => {});
+
+      await sweep(makeEnv(recorded));
+
+      expect(await rowOf(stuck)).toMatchObject({
+        status: "failed",
+        failureCode: "outcome_unknown",
+      });
+      expect((await rowOf(working))?.status).toBe("queued");
+      // A failed claim is not queued again: nothing may send it a second time.
+      const ids = mine(recorded).map((job) => job.messageId);
+      expect(ids).not.toContain(stuck);
+      expect(ids).not.toContain(working);
+      const line = JSON.parse(String(log.mock.calls.at(-1)?.[0]));
+      expect(line.failedStuck).toBeGreaterThanOrEqual(1);
+      expect(JSON.stringify(line)).not.toContain(stuck);
+      log.mockRestore();
+    });
+
+    it("fails the stuck claims even when the queue is down", async () => {
+      const stuck = await make({ sendingStartedAt: new Date(Date.now() - 60 * MINUTE) });
+      const lost = await make();
+      const down = makeEnv(newRecorded(), {
+        TRANSACTIONAL_QUEUE: {
+          sendBatch: async () => {
+            throw new Error("The queue is down.");
+          },
+        },
+      });
+      await expect(sweep(down)).rejects.toThrow("The queue is down.");
+      expect((await rowOf(stuck))?.status).toBe("failed");
+      expect((await rowOf(lost))?.lastQueuedAt).toBeNull();
     });
 
     it("queues no more than the batch size in one run, and the rest on a later run", async () => {

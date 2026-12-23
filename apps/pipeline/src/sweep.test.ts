@@ -13,8 +13,13 @@ function makeDeps(found: QueuedMessage[], overrides: Partial<SweepDeps> = {}) {
   const finds: { olderThan: Date; limit: number }[] = [];
   const enqueued: QueuedMessage[][] = [];
   const marked: { jobs: QueuedMessage[]; at: Date }[] = [];
+  const failedStuckInputs: { olderThan: Date; limit: number }[] = [];
   const deps: SweepDeps = {
     now: () => NOW,
+    failStuck: async (input) => {
+      failedStuckInputs.push(input);
+      return [];
+    },
     find: async (input) => {
       finds.push(input);
       return found;
@@ -29,10 +34,10 @@ function makeDeps(found: QueuedMessage[], overrides: Partial<SweepDeps> = {}) {
     },
     ...overrides,
   };
-  return { deps, calls, finds, enqueued, marked };
+  return { deps, calls, finds, enqueued, marked, failedStuckInputs };
 }
 
-const config = { minAgeMs: 900_000, batchSize: 500 };
+const config = { minAgeMs: 900_000, batchSize: 500, stuckClaimMinAgeMs: 1_800_000 };
 
 describe("runSweep", () => {
   it("asks for messages older than now minus the age, up to the batch size", async () => {
@@ -43,14 +48,14 @@ describe("runSweep", () => {
 
   it("does nothing when nothing is stale", async () => {
     const fakes = makeDeps([]);
-    expect(await runSweep(fakes.deps, config)).toEqual({ found: 0, queued: 0 });
+    expect(await runSweep(fakes.deps, config)).toEqual({ failedStuck: 0, found: 0, queued: 0 });
     expect(fakes.calls).toEqual([]);
   });
 
   it("queues each message, then stamps it with the time the run started", async () => {
     const found = jobs(3);
     const fakes = makeDeps(found);
-    expect(await runSweep(fakes.deps, config)).toEqual({ found: 3, queued: 3 });
+    expect(await runSweep(fakes.deps, config)).toEqual({ failedStuck: 0, found: 3, queued: 3 });
     expect(fakes.enqueued).toEqual([found]);
     expect(fakes.marked).toEqual([{ jobs: found, at: NOW }]);
   });
@@ -73,7 +78,7 @@ describe("runSweep", () => {
     const found = jobs(101);
     const fakes = makeDeps(found);
     const summary = await runSweep(fakes.deps, config);
-    expect(summary).toEqual({ found: 101, queued: 101 });
+    expect(summary).toEqual({ failedStuck: 0, found: 101, queued: 101 });
     expect(fakes.enqueued.map((chunk) => chunk.length)).toEqual([100, 1]);
     expect(fakes.enqueued.flat()).toEqual(found);
     expect(fakes.marked.flatMap((entry) => entry.jobs)).toEqual(found);
@@ -131,5 +136,56 @@ describe("runSweep", () => {
     await runSweep(fakes.deps, config);
     expect(reads).toBe(1);
     expect(new Set(fakes.marked.map((entry) => entry.at.getTime())).size).toBe(1);
+  });
+
+  describe("the claims nobody finished", () => {
+    it("asks for claims older than now minus its own age, up to the batch size", async () => {
+      const fakes = makeDeps([]);
+      await runSweep(fakes.deps, config);
+      // 30 minutes, not the 15 minutes of the other search.
+      expect(fakes.failedStuckInputs).toEqual([
+        { olderThan: new Date("2026-12-23T11:30:00.000Z"), limit: 500 },
+      ]);
+    });
+
+    it("counts the messages it failed", async () => {
+      const fakes = makeDeps(jobs(2), { failStuck: async () => jobs(7) });
+      expect(await runSweep(fakes.deps, config)).toEqual({
+        failedStuck: 7,
+        found: 2,
+        queued: 2,
+      });
+    });
+
+    it("does this first, so a queue that is down cannot stop it", async () => {
+      const order: string[] = [];
+      const fakes = makeDeps(jobs(1), {
+        failStuck: async () => {
+          order.push("failStuck");
+          return [];
+        },
+        find: async () => {
+          order.push("find");
+          return jobs(1);
+        },
+        enqueue: async () => {
+          order.push("enqueue");
+          throw new Error("The queue is down.");
+        },
+      });
+      await expect(runSweep(fakes.deps, config)).rejects.toThrow("The queue is down.");
+      expect(order).toEqual(["failStuck", "find", "enqueue"]);
+    });
+
+    it("throws when it cannot fail the claims, and queues nothing", async () => {
+      const fakes = makeDeps(jobs(3), {
+        failStuck: async () => {
+          throw new Error("The database is down.");
+        },
+      });
+      await expect(runSweep(fakes.deps, config)).rejects.toThrow("The database is down.");
+      expect(fakes.finds).toEqual([]);
+      expect(fakes.calls).toEqual([]);
+    });
   });
 });

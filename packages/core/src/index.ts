@@ -84,6 +84,7 @@ export {
   suppressAddress,
 } from "./suppress-address.js";
 export {
+  failStuckClaims,
   findStaleQueuedMessages,
   markMessagesQueued,
   type QueuedMessage,

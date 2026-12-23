@@ -34,6 +34,7 @@ import { loadSenderDomainConfig } from "./load-sender-domain-config.js";
 // from SES is lost (a dropped connection, a server error, a crash), the job does not send
 // again, because SES might have taken the email. The message is marked failed with the code
 // `outcome_unknown`, and a later delivery event can still move it up to delivered.
+// A crash leaves the claim in place. The sweep (D-036) fails such a message after a wait.
 //
 // It never calls SES, the queue, R2 or the limiter itself. All four come in through `deps`,
 // so tests never call them. It never logs. No result or log row holds an address or a body.
@@ -41,8 +42,7 @@ import { loadSenderDomainConfig } from "./load-sender-domain-config.js";
 // Only transactional mail is handled here. A marketing message is skipped untouched.
 //
 // Not done here yet: the Worker that calls this from the queue, the body storage itself,
-// a sweep for messages that stay claimed after a crash, and mapping an SES block to a
-// stream pause.
+// and mapping an SES block to a stream pause.
 
 type Stream = "transactional" | "marketing";
 

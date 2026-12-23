@@ -1,4 +1,14 @@
-import { and, type Db, eq, inArray, isNull, lt, messages, or } from "@altsend/db";
+import {
+  activityLogEntries,
+  and,
+  type Db,
+  eq,
+  inArray,
+  isNull,
+  lt,
+  messages,
+  or,
+} from "@altsend/db";
 
 // The sweep finds transactional messages that are saved and still `queued`, that nobody has
 // claimed, and that no job has reached for a while. The queue cannot be asked what it holds, so
@@ -65,4 +75,61 @@ export async function markMessagesQueued(
         ),
       );
   }
+}
+
+// Fails the claims that nobody finished. The queue job claims a message before it calls SES. If
+// the worker dies after that, the claim stays and the message stays `queued` for good, and the
+// job never sends it again, because SES may have taken it (D-030). Such a message is marked
+// `failed` with `outcome_unknown`, the same as when the answer from SES is lost, so a person
+// can see it. A later delivery event can still move it up to delivered.
+//
+// Only a transactional message that is still `queued` and was claimed before `olderThan`
+// changes. The update checks all of that again, so a message that was sent a moment ago is not
+// touched, and two sweeps that run together fail each message once. Each one gets a
+// `message.failed` row in the activity log, with IDs only (no address).
+export async function failStuckClaims(
+  db: Db,
+  input: { olderThan: Date; limit: number },
+): Promise<QueuedMessage[]> {
+  checkWholeNumber(input.limit, "The limit");
+  return db.transaction(async (tx) => {
+    const stuck = and(
+      eq(messages.stream, "transactional"),
+      eq(messages.status, "queued"),
+      lt(messages.sendingStartedAt, input.olderThan),
+    );
+    const candidates = await tx
+      .select({ id: messages.id })
+      .from(messages)
+      .where(stuck)
+      .orderBy(messages.sendingStartedAt)
+      .limit(input.limit);
+    if (candidates.length === 0) return [];
+    const failed = await tx
+      .update(messages)
+      .set({ status: "failed", failureCode: "outcome_unknown" })
+      .where(
+        and(
+          stuck,
+          inArray(
+            messages.id,
+            candidates.map((row) => row.id),
+          ),
+        ),
+      )
+      .returning({ accountId: messages.accountId, messageId: messages.id });
+    if (failed.length > 0) {
+      await tx.insert(activityLogEntries).values(
+        failed.map((row) => ({
+          accountId: row.accountId,
+          actorType: "system" as const,
+          actorId: null,
+          action: "message.failed",
+          targetType: "message",
+          targetId: row.messageId,
+        })),
+      );
+    }
+    return failed;
+  });
 }
