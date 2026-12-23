@@ -4,6 +4,33 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 46: The migration edit check (branch `ci/migration-edit-check`)
+
+**Date:** 2026-12-23
+**Scope:** Mridu chose "the migration edit check" as the next piece, and answered one question with my recommendation: a label, `approved-migration-edit`, lets a pull request through. I built it on its own from `main`. The label check pull request (Session 45) was merged while I worked.
+**Done:**
+- `.github/workflows/migration-edit.yml`: one job, "Migration edit check", on `pull_request_target`. Same safe shape as the label check.
+- `packages/db/src/check-migration-edits.ts`: the script. A changed, deleted, renamed or linked file in `packages/db/migrations` that is already in the base is a problem. The list file may only grow at the end.
+- `journalProblems` in `packages/db/src/migration-check.ts`: the rule for the list file.
+- 57 new tests in three files. 26 run the real script in small git repositories.
+- `docs/DEPLOYMENT.md`: a new part, "The migration edit check". D-044.
+
+**Packages:** none. **Actions:** none new.
+**Guard notes:** the guard asks about the workflow path, as it should. I wrote the break script with the file tool. I made one wrong parameter name in two edit calls. I read the file each time to check the result, and it was right.
+**Found on the way:** the label check pull request (Session 45) was merged while I worked, and its docs conflicted with mine (the same lines at the top of three docs and the end of one). I merged `main` into my branch (no rebase, no force-push) and kept both entries, newest first.
+**Decisions:** D-044 (Proposed). Three open questions: make it a required check, the same check for `approved-test-change`, and safe printing of file names in the label check script.
+**Checked:**
+- `actionlint` clean. Lint clean (159 files). Typecheck 15 of 15. `pnpm test`: 775 passed in 30 files, after `main` was merged in (718 on `main`, plus 57 new). I did not run `test:db` or `test:workers` again, because nothing that they use changed.
+- **Test strength:** 85 deliberate breaks. 82 failed a test at once. 3 survived: a file replaced by a link (a real gap, new test), a line that could never run (removed), and git run through a shell (a source test). After that, all 84 remaining breaks failed a test.
+- No old test changed.
+- **Not checked:** a run on real GitHub, and `drizzle-kit generate` end to end.
+
+**Not done:** making it a required check (only Mridu can), the `approved-test-change` check, safe printing in the label check script.
+
+**Status:** Complete. It does not stop a merge until Mridu makes it a required check.
+
+---
+
 ## Session 45: The migration label check (branch `ci/migration-label-check`)
 
 **Date:** 2026-12-23

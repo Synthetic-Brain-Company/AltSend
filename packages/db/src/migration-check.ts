@@ -42,3 +42,57 @@ export function findDestructive(sql: string): string[] {
   const text = commandsOnly(sql);
   return DESTRUCTIVE_RULES.filter((rule) => rule.pattern.test(text)).map((rule) => rule.name);
 }
+
+// The same value, written the same way every time, so two values can be compared as text.
+function stable(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${stable(record[key])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "undefined";
+}
+
+// A name is only shown when it looks like a drizzle file name. Text from a pull request must not
+// be able to put new lines or commands into a log.
+function nameOf(entry: unknown): string {
+  const tag = (entry as { tag?: unknown } | null)?.tag;
+  return typeof tag === "string" && /^[A-Za-z0-9_.-]{1,100}$/.test(tag) ? tag : "name not shown";
+}
+
+// What changed in `meta/_journal.json`, the list of migrations, between the version that is in main
+// and the version in a pull request (D-044). The list may only grow at the end. An entry that was
+// there must still be there, in the same place, unchanged. Other settings in the file must not
+// change. An empty list means that the file only grew.
+export function journalProblems(inMain: unknown, inPullRequest: unknown): string[] {
+  const entriesOf = (journal: unknown): unknown[] | null => {
+    const list = (journal as { entries?: unknown } | null)?.entries;
+    return Array.isArray(list) ? list : null;
+  };
+  const before = entriesOf(inMain);
+  const after = entriesOf(inPullRequest);
+  if (before === null) throw new Error("The migration list in main has no entries.");
+  if (after === null) return ["The migration list has no entries now."];
+
+  const problems: string[] = [];
+  before.forEach((entry, place) => {
+    const now = after[place];
+    if (now === undefined) {
+      problems.push(`Entry ${place} (${nameOf(entry)}) was removed.`);
+    } else if (stable(now) !== stable(entry)) {
+      problems.push(`Entry ${place} (${nameOf(entry)}) was changed.`);
+    }
+  });
+
+  const rest = (journal: unknown): unknown => {
+    const { entries: _entries, ...others } = journal as Record<string, unknown>;
+    return others;
+  };
+  if (stable(rest(inMain)) !== stable(rest(inPullRequest))) {
+    problems.push("A setting at the top of the migration list was changed.");
+  }
+  return problems;
+}

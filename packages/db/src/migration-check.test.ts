@@ -1,6 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { findDestructive, type JournalEntry, pendingEntries } from "./migration-check.ts";
+import {
+  findDestructive,
+  type JournalEntry,
+  journalProblems,
+  pendingEntries,
+} from "./migration-check.ts";
 
 const entries: JournalEntry[] = [
   { idx: 0, when: 1000, tag: "0000_first" },
@@ -89,6 +94,110 @@ describe("findDestructive", () => {
     expect(findDestructive('--> statement-breakpoint\nDROP TABLE "t";')).toEqual(["DROP"]);
     expect(findDestructive("/* note */ DROP TABLE t;")).toEqual(["DROP"]);
     expect(findDestructive("INSERT INTO t (v) VALUES ('a'); DROP TABLE t;")).toEqual(["DROP"]);
+  });
+});
+
+describe("journalProblems", () => {
+  const entry = (idx: number, tag: string, when: number) => ({
+    idx,
+    version: "7",
+    when,
+    tag,
+    breakpoints: true,
+  });
+  const journal = (entries: unknown[], extra: Record<string, unknown> = {}) => ({
+    version: "7",
+    dialect: "postgresql",
+    ...extra,
+    entries,
+  });
+  const main = journal([entry(0, "0000_a", 1000), entry(1, "0001_b", 2000)]);
+
+  it("passes a list that is the same", () => {
+    expect(journalProblems(main, structuredClone(main))).toEqual([]);
+  });
+
+  it("passes a list that only grew at the end", () => {
+    const grown = journal([...main.entries, entry(2, "0002_c", 3000), entry(3, "0003_d", 4000)]);
+    expect(journalProblems(main, grown)).toEqual([]);
+  });
+
+  it("does not mind the order of the keys inside an entry", () => {
+    const shuffled = journal([
+      { breakpoints: true, tag: "0000_a", when: 1000, version: "7", idx: 0 },
+      entry(1, "0001_b", 2000),
+    ]);
+    expect(journalProblems(main, shuffled)).toEqual([]);
+  });
+
+  it("names an entry that was changed", () => {
+    expect(
+      journalProblems(main, journal([entry(0, "0000_a", 1000), entry(1, "0001_b", 2500)])),
+    ).toEqual(["Entry 1 (0001_b) was changed."]);
+    expect(
+      journalProblems(main, journal([entry(0, "0000_renamed", 1000), entry(1, "0001_b", 2000)])),
+    ).toEqual(["Entry 0 (0000_a) was changed."]);
+  });
+
+  it("names an entry that was removed", () => {
+    expect(journalProblems(main, journal([entry(0, "0000_a", 1000)]))).toEqual([
+      "Entry 1 (0001_b) was removed.",
+    ]);
+    expect(journalProblems(main, journal([]))).toEqual([
+      "Entry 0 (0000_a) was removed.",
+      "Entry 1 (0001_b) was removed.",
+    ]);
+  });
+
+  it("names an entry that moved to another place", () => {
+    const swapped = journal([entry(1, "0001_b", 2000), entry(0, "0000_a", 1000)]);
+    expect(journalProblems(main, swapped)).toEqual([
+      "Entry 0 (0000_a) was changed.",
+      "Entry 1 (0001_b) was changed.",
+    ]);
+  });
+
+  it("names an entry that was replaced by another one with the same number", () => {
+    const replaced = journal([entry(0, "0000_a", 1000), entry(1, "0001_other", 2000)]);
+    expect(journalProblems(main, replaced)).toEqual(["Entry 1 (0001_b) was changed."]);
+  });
+
+  it("catches a change to a setting at the top", () => {
+    expect(journalProblems(main, journal(main.entries, { dialect: "mysql" }))).toEqual([
+      "A setting at the top of the migration list was changed.",
+    ]);
+    expect(journalProblems(main, journal(main.entries, { extra: 1 }))).toEqual([
+      "A setting at the top of the migration list was changed.",
+    ]);
+  });
+
+  it("reports an entry change and a top setting change together", () => {
+    const both = journal([entry(0, "0000_a", 999), entry(1, "0001_b", 2000)], { dialect: "mysql" });
+    expect(journalProblems(main, both)).toEqual([
+      "Entry 0 (0000_a) was changed.",
+      "A setting at the top of the migration list was changed.",
+    ]);
+  });
+
+  it("says so when the new list has no entries list", () => {
+    expect(journalProblems(main, {})).toEqual(["The migration list has no entries now."]);
+    expect(journalProblems(main, null)).toEqual(["The migration list has no entries now."]);
+    expect(journalProblems(main, { entries: "x" })).toEqual([
+      "The migration list has no entries now.",
+    ]);
+  });
+
+  it("throws when the list in main cannot be read, so a person looks", () => {
+    expect(() => journalProblems({}, main)).toThrow();
+    expect(() => journalProblems(null, main)).toThrow();
+  });
+
+  it("never shows a name that could change a log", () => {
+    const odd = journal([{ ...entry(0, "x\n::error::bad", 1000) }]);
+    const result = journalProblems(odd, journal([entry(0, "0000_a", 1000)]));
+    expect(result).toEqual(["Entry 0 (name not shown) was changed."]);
+    const long = journal([entry(0, "a".repeat(101), 1000)]);
+    expect(journalProblems(long, journal([]))).toEqual(["Entry 0 (name not shown) was removed."]);
   });
 });
 
