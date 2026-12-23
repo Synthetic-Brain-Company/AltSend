@@ -32,6 +32,15 @@ importers:
 
   apps/pipeline:
     dependencies:
+      '@altsend/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@altsend/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@altsend/email':
+        specifier: workspace:*
+        version: link:../../packages/email
       '@altsend/safeguards':
         specifier: workspace:*
         version: link:../../packages/safeguards

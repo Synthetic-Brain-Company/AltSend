@@ -3,3 +3,12 @@
 SES_RATE_PER_SECOND=1
 SES_BURST=1
 MARKETING_DAILY_CAP=0
+
+# The queue Worker (D-032). All made-up values. Real ones are set in the Cloudflare settings.
+SES_REGION=us-east-1
+SES_ACCESS_KEY_ID=example-access-key-id
+SES_SECRET_ACCESS_KEY=example-secret-access-key
+SES_CONFIGURATION_SET=example-config-set
+# How long a held job waits before it is tried again, in milliseconds.
+PAUSED_RETRY_AFTER_MS=60000
+SES_RETRY_AFTER_MS=5000

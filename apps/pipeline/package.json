@@ -9,6 +9,9 @@
     "test:workers": "vitest run"
   },
   "dependencies": {
+    "@altsend/core": "workspace:*",
+    "@altsend/db": "workspace:*",
+    "@altsend/email": "workspace:*",
     "@altsend/safeguards": "workspace:*"
   },
   "devDependencies": {

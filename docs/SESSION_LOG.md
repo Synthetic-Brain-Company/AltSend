@@ -26,6 +26,32 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 **Status:** Complete. When PR 35 merges, `docs/DECISIONS.md` and this log will have a small merge conflict at the top (both PRs add an entry there). Keep both entries. D-032 question 2 is answered by D-033.
 
+## Session 33: The queue Worker (branch `feat/queue-worker`)
+
+**Date:** 2026-12-22
+**Scope:** Mridu said "Build the queue Worker". I built the `queue()` handler in `apps/pipeline`. It reads jobs from the transactional queue and runs `deliverMessage` with the real database, R2, the send limiter and SES.
+**Done:**
+- `queue-handler.ts` (the rules for a batch, no runtime imports), `pipeline-settings.ts` (the SES and wait settings, no defaults), and the wiring in `index.ts`.
+- `wrangler.jsonc`: the R2 bucket, the queue as producer and consumer, the dead-letter queue, and `nodejs_compat`. `.dev.vars.example` has made-up values for the new settings.
+- A held job becomes a new delayed job, so the queue's `max_retries` cannot throw a held message away.
+- The CI job "Cloudflare runtime tests" now has a Postgres service and runs the migrations first.
+- D-032, a glossary row, the roadmap line, and D-025 item (c).
+
+**Packages:** none added. `apps/pipeline` now links the workspace packages `@altsend/core`, `@altsend/db` and `@altsend/email`. The lockfile change is only those three links.
+**Decisions:** D-032 (Proposed), with five open questions: the Hyperdrive config and its ID, a wrong SES key failing every email for good (a risk I found; Mridu answered "Hold and retry", and D-033 built it before this PR merged), the retry numbers, the names, and the sweep.
+**Checked:**
+- `pnpm typecheck`: 15 of 15 tasks pass. `pnpm lint`: no errors.
+- `pnpm test`: 324 of 324 (75 new). `pnpm test:safeguards`: 50 of 50. `pnpm test:db`: 269 of 269. `pnpm db:check`: no drift.
+- `pnpm test:workers`: 27 of 27, exit status 0 (10 new, one added after PR 36 merged: SES refuses the key, the Worker holds the job with a 5 second delay, and the email is sent once the key works), against a real Postgres, R2 and the limiter object in the real runtime. Only SES is faked.
+- `wrangler deploy --dry-run` bundles the Worker (490 KiB, 110 KiB compressed). Nothing was deployed.
+- **Test strength:** 29 deliberate breaks. 27 failed a test at once. Two survived: a settings error that showed a bad value, and asking the limiter for the wrong stream (the limiter had exactly as many slots as the marketing cap, so the two looked the same). I fixed both tests, and then both breaks failed.
+- Not run, because the scripts do not exist yet: `test:access`, `test:approval`, `size`.
+
+**Not done:** the Hyperdrive binding (it needs an ID), nothing puts a job on the queue yet, the sweep, the marketing queue, and `ses_block` pauses. Six old remote branches still need deleting by hand.
+
+**Status:** Complete for the Worker code. It cannot run in production until the Hyperdrive binding is added.
+
+
 ---
 
 ## Session 32: The R2 body write (branch `feat/r2-body-write`)

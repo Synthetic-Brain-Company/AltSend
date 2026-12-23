@@ -30,6 +30,50 @@
 Open question for Mridu:
 1. **How long may a message be held before a person is told?** I recommend an alert when the same stream has held mail for 15 minutes because of `ses_auth`, and no automatic failure.
 
+## D-032: The queue Worker for the transactional queue
+
+**Date:** 2026-12-22
+**Status:** Proposed. Mridu said "Build the queue Worker". The design is the agent's. Please review once. Five questions were open at the end. Question 2 was a risk that I found while building this. Mridu answered it ("Hold and retry"), and D-033 records the change. Four are still open.
+
+`apps/pipeline` now has a `queue()` handler. It reads jobs from the queue `altsend-transactional` and runs `deliverMessage` (D-030) for each one, with the real database, R2, the send limiter and SES. Nothing puts a job on the queue yet, because the API door is not built.
+
+**A job is two IDs:** `{ accountId, messageId }`. It never holds an address, a subject or a body. A job with anything else (not two valid IDs) can never work, so it is acknowledged and dropped. Any other field on a job is ignored.
+
+**What happens to each job.** The jobs in a batch run one at a time. The limiter and SES set the pace.
+- **Sent, failed or skipped:** the job is done and is acknowledged.
+- **Held** (the limiter has no slot, the transactional stream is paused, or SES said to slow down): the Worker sends a **new** job to the same queue with a delay, then acknowledges the old one. I did this on purpose. A queue retry counts against `max_retries`, so a message held for a while would be thrown away after a few holds and would stay `queued` in Postgres with nothing to send it. A new job starts again at zero. The job is safe to repeat, because the claim in `deliverMessage` lets only one worker send. If the new job cannot be saved, the old job is kept and retried after the same wait. The delay is the wait the code gave, rounded up to whole seconds, never 0, and never above 24 hours (the queue limit).
+- **An unexpected error** (the database is down, the body store failed): the job is retried by the queue itself, up to `max_retries` (5), 30 seconds apart (`retry_delay`). After the last try it goes to the dead-letter queue `altsend-transactional-dlq`. The message stays `queued` in Postgres, so nothing is lost, but nothing sends it until the sweep (not built) or a person puts it back.
+
+**Settings, with no defaults.** `SES_REGION`, `SES_ACCESS_KEY_ID`, `SES_SECRET_ACCESS_KEY`, `SES_CONFIGURATION_SET`, `SES_SESSION_TOKEN` (optional), `PAUSED_RETRY_AFTER_MS` and `SES_RETRY_AFTER_MS` (whole milliseconds above 0, plain digits). A missing or bad setting makes the Worker throw before it opens the database or claims a message, so the queue retries the whole batch later and nothing is lost. The same reasoning as D-029: a broken setup holds both streams on purpose, because a wrong guess would send mail wrongly. The configuration set is required, because an email sent without it would leave no bounce or complaint on record. The region is checked here, because a bad region would make every email fail for good. An error names the setting and never shows a value. The three AWS values are secrets, so they are not in `wrangler.jsonc`.
+
+**Bindings added to `wrangler.jsonc`** (names are my recommendation): the R2 bucket `altsend-bodies` (`BODIES`), the queue `altsend-transactional` as both producer (`TRANSACTIONAL_QUEUE`, for the held jobs) and consumer, the dead-letter queue, and `nodejs_compat` (the database driver needs it).
+
+**Not added: the Hyperdrive binding.** It needs an ID that Cloudflare gives when the Hyperdrive config is made, and nobody has made it. A made-up ID would be a fake value in the config. The Worker checks for `env.HYPERDRIVE` and throws a clear error if it is missing, so it cannot run in production until the binding is added. For local tests, a binding is made in `vitest.config.ts` from `DATABASE_URL`.
+
+**The log line.** After each batch the Worker logs counts only: sent, failed, skipped, held, invalid and errors. It never logs an error's text, because a database error can hold part of a query.
+
+**Tests.**
+- 75 plain tests: the job rules, the waits, what happens to each kind of result, and the settings.
+- 9 tests in the real Cloudflare runtime. They run the whole chain: the Worker, a real Postgres through a Hyperdrive binding, R2, and the send limiter object. Only SES is faked, and the test checks what was sent: the signed request, the configuration set, the message ID tag, and an email built from the row and the body read back from R2. They also cover: a repeat job sends nothing, a paused stream holds a job with a 60 second delay, a suppressed address fails the message, the limiter holds the jobs that do not fit (exactly 3 go, which also proves transactional mail ignores the marketing cap), and a database that cannot be reached leaves the job for a retry.
+- **The CI job "Cloudflare runtime tests" now has a Postgres service and runs the migrations first,** as the database job does. `pnpm test:workers` needs `DATABASE_URL`, and the test that uses the database fails with a clear message without it. Nothing was skipped.
+- 29 deliberate breaks of the code. 27 failed a test the first time. Two survived, and I fixed the tests: an error that showed a bad setting value was not caught, and asking the limiter for the wrong stream was not caught, because the limiter had exactly as many slots left as the marketing cap. Now the test resets the limiter, and exactly 3 sends must go.
+
+**Not done here.**
+- Nothing puts a job on the queue. `sendTransactional` saves the message but does not send a job. The API door will do that, after the save.
+- The sweep (Cron) for messages that are `queued` but have no job, or that sit in the dead-letter queue, or that stay claimed after a crash.
+- The marketing queue and its Workflow.
+- The Hyperdrive binding, and the bucket and queue themselves (a deploy creates the queues; the bucket needs to exist).
+- Turning an SES account block into a `ses_block` pause.
+- No deploy. `wrangler deploy --dry-run` bundles the Worker (490 KiB, 110 KiB compressed).
+
+Open questions for Mridu:
+1. **Who makes the Hyperdrive config, and with what settings?** I recommend you make it with query caching **off** (CLAUDE.md, Gotchas) and give me the ID. The ID is not a secret, so it goes in `wrangler.jsonc`.
+2. **A wrong or expired SES key would fail every email for good.** **Answered by Mridu: "Hold and retry". Built in D-033.** A refused key now keeps the message `queued`, and the job is held and tried again, so the mail goes out once the key is fixed. The alert for a long hold is not built.
+3. **Are these numbers right?** `max_retries` 5 and `retry_delay` 30 seconds (in `wrangler.jsonc`). I recommend a pause wait of 5 minutes and an SES wait of 5 seconds (D-030 question 3, still open). A held job costs one queue operation each time it comes back, and a paused stream can hold jobs for days, so a wait of 60 seconds is about 1,440 operations a day for each held message.
+4. **Are the names right?** `altsend-transactional`, `altsend-transactional-dlq` and `altsend-bodies`. A deploy makes the queues. The bucket must be made by someone (D-031 question 1).
+5. **Should the dead-letter queue be read by the sweep?** I recommend yes: the sweep should look at the dead-letter queue and at `queued` messages older than 15 minutes, and put a job back for each (D-030 question 4).
+
+
 ## D-031: Email bodies are kept in R2, and `sendTransactional` writes them
 
 **Date:** 2026-12-22
@@ -256,7 +300,7 @@ These answers close the open questions in D-019, D-020, D-021, D-022, D-023 and 
 **Next changes these answers make:**
 (a) Done: the link secret list (D-026).
 (b) Done: the free-mailbox settings table (D-027).
-(c) The Cloudflare side, which needs Hono, Zod and Wrangler. Mridu approved them. Started: the send limiter Durable Object is done (D-029), and the queue job logic is done (D-030, without the Worker that runs it). The unsubscribe route and the `/switch` name reader are still to build.
+(c) The Cloudflare side, which needs Hono, Zod and Wrangler. Mridu approved them. Started: the send limiter Durable Object is done (D-029), the queue job logic is done (D-030), the body store is done (D-031), and the queue Worker is done (D-032, without the Hyperdrive binding). The unsubscribe route and the `/switch` name reader are still to build.
 
 ## D-024: The unsubscribe link and the marketing guard
 

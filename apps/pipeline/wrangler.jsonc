@@ -12,5 +12,29 @@
   "durable_objects": {
     "bindings": [{ "name": "SEND_LIMITER", "class_name": "SendLimiter" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SendLimiter"] }]
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SendLimiter"] }],
+  // The database driver needs Node compatibility.
+  "compatibility_flags": ["nodejs_compat"],
+  // Email bodies (D-031). The bucket is created outside this file.
+  "r2_buckets": [{ "binding": "BODIES", "bucket_name": "altsend-bodies" }],
+  // The transactional queue (D-032). The Worker reads it, and sends held jobs back to it with
+  // a delay, so a held message is not counted against `max_retries`. `max_retries` and
+  // `retry_delay` are for unexpected errors only. After the last try a job goes to the
+  // dead-letter queue, and the message stays `queued` in Postgres.
+  "queues": {
+    "producers": [{ "binding": "TRANSACTIONAL_QUEUE", "queue": "altsend-transactional" }],
+    "consumers": [
+      {
+        "queue": "altsend-transactional",
+        "max_retries": 5,
+        "retry_delay": 30,
+        "dead_letter_queue": "altsend-transactional-dlq"
+      }
+    ]
+  }
+  // Not here yet, on purpose: the `hyperdrive` binding named HYPERDRIVE. It needs an ID that
+  // Cloudflare gives when the config is made. These settings are not here either, because they
+  // are secrets or Mridu's call: SES_REGION, SES_ACCESS_KEY_ID, SES_SECRET_ACCESS_KEY,
+  // SES_SESSION_TOKEN (optional), SES_CONFIGURATION_SET, PAUSED_RETRY_AFTER_MS and
+  // SES_RETRY_AFTER_MS. See `.dev.vars.example` and D-032.
 }
