@@ -300,3 +300,31 @@ Nothing is half done (step 3 above). Read the log. A wrong migration that was al
 - The review job shows only the files that changed in this push. If an earlier update was never approved, its files are still pending. The list in the `migrate` job shows them all.
 - The script that lists pending migrations runs TypeScript with Node directly. It needs Node 22.18 or newer. The workflow uses the newest Node 22.
 - The Workers reach the database as the same user, through Hyperdrive. A separate user with fewer rights for the Workers would be safer (D-042, question 3).
+
+## The migration edit check
+
+The workflow is `.github/workflows/migration-edit.yml` (D-044). It makes sure that nobody changes a migration file that is already in `main`. The live database runs each migration once. If the file changes later, the file and the database no longer agree, and nothing tells us. A wrong migration is fixed with a new migration.
+
+**What it does.** On every pull request, it compares the migrations folder (`packages/db/migrations`) with the point where the pull request branch left `main`.
+- A file that was there and is now **changed, deleted, renamed or replaced by a link** is a problem. This covers the SQL files and the snapshots in `meta/`.
+- A **new** file is never a problem.
+- The list file `meta/_journal.json` may **grow at the end**. Its old entries must stay in the same place, unchanged, and the settings at the top must not change.
+- If there is a problem and the pull request has no **`approved-migration-edit`** label, the check fails. It prints the file names and a short reason, never what is in the file.
+
+**The label.** Only you add `approved-migration-edit`, and I never do. Use it when you really must change a file that is in `main`, for example a typo in a migration that has not run on any database. The check does not look at who added the label. It runs again when a label is added or removed. This is a different label from `destructive-migration`: that one says that you read SQL that deletes data (see "The migration label check", when it is merged). A pull request can need both.
+
+**What it does not do.** It does not know which migrations ran on a database. A file that is in `main` but not applied yet is locked too. It does not read the SQL. It does not stop a pull request that changes the schema file but forgets the migration (`pnpm db:check` does that in CI).
+
+**Why it can not be weakened by a pull request.** It runs on `pull_request_target`, so GitHub uses the workflow and the script from `main`. It reads the pull request's files with `git show` and runs none of them. It has no secret, no install step and read-only rights. A change to this workflow only takes effect after it is merged. For the same reason, the pull request that adds the workflow is not checked by it.
+
+**Setup (once, by you).** The check does nothing to stop a merge until it is **required**.
+1. Merge the pull request that adds the check. Open any pull request, and wait for the check named **Migration edit check** to run once.
+2. Under Settings, Branches (or Rulesets), edit the rule for `main`, and add **Migration edit check** to the required checks.
+3. Make sure the label `approved-migration-edit` exists. If it does not, make it under Issues, Labels.
+
+It has no path filter on purpose. A required check that is skipped on some pull requests stays "pending", and those pull requests could never be merged.
+
+**Risks to know (edit check)**
+- Anyone who can edit a pull request's labels can add the label. The check only sees that it is there. You read and merge every pull request, so you see it before the merge.
+- If you remove the check from the required list, nothing stops an edit to an old migration.
+- If GitHub does not send the event for a label change, run the check again from the pull request page.

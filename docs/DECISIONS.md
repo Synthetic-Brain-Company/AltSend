@@ -2,6 +2,45 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-044: The pull request check for edits to a migration that is already in main
+
+**Date:** 2026-12-23
+**Status:** Proposed. Mridu asked for "the migration edit check" and answered one question with my recommendation: **a label, `approved-migration-edit`, lets a pull request through.** The rest is the agent's choice. **It has never run on real GitHub.** It does nothing to stop a merge until Mridu makes it a required check (see `docs/DEPLOYMENT.md`, "The migration edit check"). It answers D-043, question 2 (that entry is in the pull request for the label check). It was built on its own from `main`, so it does not need that pull request.
+
+**Why.** The live database runs a migration once. drizzle does not look at a file again after that. If someone changes a migration file that is already in `main`, the file and the database no longer agree, and nothing tells us. The fix for a wrong migration is a new migration.
+
+**What it is.** A new workflow, `.github/workflows/migration-edit.yml`, with one job named **Migration edit check**. The script is `packages/db/src/check-migration-edits.ts`. It compares the pull request with the point where its branch left `main` (the merge base).
+- A file in `packages/db/migrations` that exists at that point and is **changed, deleted, renamed or replaced by a link** is a problem. That covers the SQL files and the snapshots in `meta/`.
+- A new file is never a problem.
+- The list file `meta/_journal.json` may **grow at the end** and that is all. Every old entry must still be there, in the same place, unchanged, and the settings at the top must not change. The rule is a pure function, `journalProblems`, in `packages/db/src/migration-check.ts`.
+- If there is a problem and the pull request has no `approved-migration-edit` label, the check fails. The message says to make a new migration instead, or to ask Mridu for the label.
+
+**Choices I made**
+- **"Already in main" means "in the base of the pull request".** It does not mean "has run on a database". A file that is in `main` but not applied yet is also locked. This is simpler, and a person with a real typo can use the label.
+- **The same safe shape as the label check.** It runs on `pull_request_target`, so the workflow and the script come from `main` and a pull request cannot weaken them. It never runs anything from the pull request: it fetches the commits and reads files with `git show`. No secret, no install, read-only rights, only the `checkout` action, no path filter, four values from the event. Tests guard each rule. A change to this workflow only works after it is merged, so **this pull request is not checked by it.**
+- **Two checks, two names, two labels.** The label check and this one are separate required checks. Each has its own label. Only Mridu adds either of them.
+- **A file name from a pull request is shown safely.** A name with special characters is shown in quotes. A name inside the list file is shown only if it looks like a drizzle file name. So text from a pull request cannot add lines to a log.
+- **Renames are not followed.** A rename shows as a deleted file and a new file. The deleted one is the problem.
+- **I removed one line of my own that could never run** (a second check of the merge base output). `git merge-base` always prints a commit id or fails.
+- **No new package and no new action.**
+
+**What was checked**
+- `actionlint`: no problems. Lint passes (155 files). Typecheck passes (15 of 15). `pnpm test` passes: 740 tests in 28 files (683 on `main` before this piece, plus the 57 new tests below; the label check pull request has its own 35 tests, which are not in `main` yet). I did not run `test:db` or `test:workers` again, because nothing that they use changed.
+- **57 new tests.** 26 for the script (`packages/db/src/check-migration-edits.test.ts`) build small git repositories and **run the real script**: a new migration with its snapshot and a longer list passes; a changed, deleted, renamed or linked file, a changed or removed entry, a changed top setting, broken JSON and a deleted list file each fail; the label lets them through; `main` moving on is not blamed on the pull request; a file that both sides changed is; an odd file name is shown in quotes; the file contents are never printed; bad values and bad commits fail with code 2. 12 for the list rule (`migration-check.test.ts`). 19 guard the workflow file (`tests/deploy/migration-edit-workflow.test.ts`).
+- **85 deliberate breaks** of the workflow, the script and the list rule. 82 failed a test at once and 3 survived. One was a real gap (a file replaced by a link), and I added a test. One was a line that could never run, and I removed it. One was a change that no run can see (running git through a shell, when no value that is passed can hold a shell character). I added a test that reads the script for the rule. After that, all the remaining 84 breaks failed a test.
+- No old test was changed.
+- **Not checked:** a run on real GitHub (the event, the fetch of the pull request commits, the label list, the required check), and a pull request that adds a migration with `drizzle-kit generate` end to end.
+
+**Not done here**
+- Making it a required check. That is a setting in GitHub that only Mridu can change.
+- The same safe printing of file names in the label check script. That script is in another pull request that is not merged yet.
+- A check of who added a label (Mridu chose not to, for the other label).
+
+Open questions for Mridu:
+1. **Please make this a required check** after it has run once on a pull request (steps in `docs/DEPLOYMENT.md`), and make sure the label `approved-migration-edit` exists.
+2. **Do you want the same check for the `approved-test-change` label?** `CLAUDE.md` names it. I recommend yes, later. It is harder, because it must find the changed tests.
+3. **Should the label check script show odd file names in quotes too?** I recommend yes, a small change after its pull request is merged.
+
 ## D-042: The CI job that updates the live database
 
 **Date:** 2026-12-23
