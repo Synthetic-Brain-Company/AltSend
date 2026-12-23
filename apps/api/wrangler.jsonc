@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "altsend-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // No usage data goes to anyone from our commands.
+  "send_metrics": false,
+  // The database driver needs Node compatibility.
+  "compatibility_flags": ["nodejs_compat"],
+  // The same bucket and queue as the pipeline Worker (D-031, D-032). This Worker writes the body
+  // and sends the job. The pipeline Worker reads the job and the body. The bucket is created
+  // outside this file.
+  "r2_buckets": [{ "binding": "BODIES", "bucket_name": "altsend-bodies" }],
+  "queues": {
+    "producers": [{ "binding": "TRANSACTIONAL_QUEUE", "queue": "altsend-transactional" }]
+  }
+  // Not here yet, on purpose: the `hyperdrive` binding named HYPERDRIVE. It needs an ID that
+  // Cloudflare gives when the config is made. The setting MAX_REQUEST_BYTES is not here either,
+  // because the number is Mridu's call. See `.dev.vars.example` and D-035.
+}
