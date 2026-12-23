@@ -40,6 +40,69 @@ Open questions for Mridu:
 2. **What public address should the edge Worker have?** For example an `edge.` name under our own domain. I need one real address for `ses_events_url`. I recommend a Cloudflare custom domain on the edge Worker, set in `wrangler.jsonc` by a later piece.
 3. **Should the next piece be the CI job** for the plan and the apply? I recommend yes. It needs the AWS login set up first (I recommend a login with no stored AWS key).
 
+## D-037: The SES event path: the edge Worker, a queue, and the pipeline Worker
+
+**Date:** 2026-12-23
+**Status:** Proposed. Mridu picked "SES news Worker (Recommended)" as the next piece. The design is the agent's. Please review once. Four questions are open at the end, and one fact needs a real SES test (see "What I could not confirm").
+
+**The path.** SES → EventBridge → the **edge Worker** (`POST /ses-events`) → the queue `altsend-ses-events` → the **pipeline Worker** → Postgres. The edge Worker checks the news, puts one small job on the queue, and answers at once. It never waits for the database (CLAUDE.md: "verified, queued and answered at once"). The pipeline Worker saves each job with `recordEmailEvent` (D-012). That saving already suppresses an address after a hard bounce or a complaint and moves the message status up.
+
+**The edge Worker (`apps/edge`).** In this order:
+1. The method must be `POST`, or it answers 405.
+2. The key must be right, or it answers 401. EventBridge sends the key in the `x-api-key` header. The Worker hashes both keys and compares them in a way that does not stop at the first different byte. It checks the key **before** it reads the body.
+3. It reads the body with a size limit (`SES_EVENTS_MAX_BYTES`), counted as the bytes arrive, so a body that lies about its size is stopped too. Too large is 413.
+4. It reads the news with Zod. News it cannot read is 400. A 400 shows up in the EventBridge delivery metrics, so a change in the SES format is seen and not lost without a sign.
+5. It puts one job on the queue. If the queue is down it answers 503, and EventBridge sends the news again.
+
+**What "verified" means here.** EventBridge cannot sign a request. So "verified" is a long random key in a header, over HTTPS, kept as a Worker secret. Anyone who has the key can send false news, for example a false bounce for a message ID that they know. Message IDs are 24 random characters, so they cannot be guessed, but the key must be kept secret and changed if it leaks. This is question 3.
+
+**What is queued.** Four fields: our message ID, the type, a key, and the time. Never an address, a subject, a body, or any text from SES. A test checks that an address in the event does not reach the queue. The job shape and its checker (`SesEventJob`, `parseSesEventJob`) are in `packages/core`, so the two Workers cannot disagree. The edge tests check that its jobs pass the checker.
+
+**What each SES event becomes.**
+- `Delivery` → `delivered`.
+- `Complaint` → `complaint`.
+- `Bounce` with `bounceType` `Permanent` → `hard_bounce` (suppresses the address).
+- `Bounce` with `Transient` → `soft_bounce` (does not suppress, D-012).
+- `Bounce` with `Undetermined` → `soft_bounce`. I chose this because a block on an address needs a clear reason. This is question 1.
+- Anything else (`Send`, `Open`, `Click`, `Reject`, `DeliveryDelay`, `Subscription`, `Rendering Failure`) is answered 200 and dropped. Opens and clicks need their own rule (D-012 question 3).
+- Mail that has no `message_id` tag, or an ID that is not valid, is answered 200 and dropped. It was not sent by us.
+
+**The key of an event.** `recordEmailEvent` saves the same key once. I use `ses:<type>:<our message ID>`, and not the EventBridge ID, because I could not confirm that EventBridge keeps the same ID when it sends the same news again. With this key, a repeat is one event whatever ID it carries. The cost: a second complaint for the same message is not saved. It would add nothing, because the address is already suppressed.
+
+**The time of an event.** The `time` of the EventBridge event, not the time inside the SES body.
+
+**The pipeline Worker (`apps/pipeline`).**
+- One Worker reads both queues. It tells them apart by the name in the setting `SES_EVENTS_QUEUE_NAME` (a `vars` entry in `wrangler.jsonc`). A batch is SES news only when the setting is a real name and the batch has exactly that name. An empty setting never matches. I found this one the hard way: with both empty, the first version sent every transactional batch down the SES path, and 9 old tests failed. Now a test covers it.
+- The SES path needs only the database. A missing SES setting cannot hold back a bounce or a complaint.
+- A job that is saved, or that was saved before, is acknowledged. A job that is not valid, or for a message we do not know, is acknowledged and dropped, and counted. An unexpected error (the database is down) is retried with the queue's own settings, then goes to the dead-letter queue. Saving is safe to repeat.
+- `recordEmailEventByMessageId` in `packages/core` finds the account from the message ID, then calls `recordEmailEvent`, which checks again that the message is in that account. SES gives us only our message ID, so this is the **one read of a message that is not scoped by account**. It is safe because the ID is unique across all accounts, the answer stays inside the function, and nothing in the event chooses the account. The other way (a second tag with the account ID on every email) would change the send path, and I did not want that in this piece.
+- The log lines hold counts only.
+
+**Packages.** None new. `apps/edge` now uses Zod 4.6.7, Wrangler 4.176.2 and `@cloudflare/vitest-plugin` 1.13.2. These are the same packages and versions you approved for `apps/api`. The lockfile changes only by the new `apps/edge` entry. The edge bundle is 778 KiB (122 KiB compressed). Most of it is Zod. The core and database code are not in it.
+
+**What I could not confirm.** I read the AWS pages for the SES events. They show the EventBridge envelope and the field names `eventType`, `bounceType` and `bounce.timestamp`. They do **not** show a full EventBridge example for a delivery, a bounce or a complaint, and they do **not** say whether a tag set with `EmailTags` comes back in `detail.mail.tags` under the same name. My test events are made up from the documented fields. If the tag does not come back, the Worker drops every event as "no message ID", and no bounce would be saved. That is the most important thing to check. Please send one real test email from the SES sandbox with the configuration set, let EventBridge deliver one event, and compare it with the test events. The Worker counts "ignored: no_message_id" in its log, so the problem would show.
+
+**Tests.**
+- Core: 37 plain tests for the job checker, 7 database tests for the lookup.
+- Edge: 82 plain tests (67 for the handler: every answer code, the key, the size limit and its exact boundary, every event type, every shape that is not valid, the queue down, and that no address is queued; and 15 for the settings) and 9 tests in the real Cloudflare runtime for the Worker itself (the path, the settings, the queue).
+- Pipeline: 19 plain tests for the consumer and 13 tests in the real runtime with a real Postgres: a delivery, a hard bounce, a complaint and a soft bounce saved through the queue, a repeat, a late delivery after a bounce, an unknown message, a body that is not a job, the activity row, and the routing of both queues.
+- 49 deliberate breaks of the new code. All 49 failed a test at once. None survived.
+- No old test changed.
+
+**Not done here.**
+- The EventBridge rule, its connection and API destination, the SES configuration set and its event destination, and the route or domain of the edge Worker. These belong in `infra/` (OpenTofu), which is not started. The two settings `SES_EVENTS_SECRET` and `SES_EVENTS_MAX_BYTES` are not in `wrangler.jsonc` on purpose.
+- The 5-minute check that pauses a stream after too many bounces or complaints (`checkAutoPause` exists, the job that calls it does not).
+- `Reject`, `Rendering Failure` and `DeliveryDelay`. A message that SES rejects stays `sent`. A person cannot see why.
+- An alert for the dead-letter queue.
+- A test that sends news through the real queue from the edge Worker to the pipeline Worker. Each side is tested against the same job checker.
+- No deploy.
+
+Open questions for Mridu:
+1. **A bounce that SES calls "Undetermined": block the address or not?** I recommend not (treat it as soft). A block is forever, and SES itself is not sure.
+2. **Are these names and numbers right?** Queue `altsend-ses-events` and its dead-letter queue `altsend-ses-events-dlq`, 5 tries 30 seconds apart, the path `/ses-events`, and a size limit of 262144 bytes (256 KiB, the largest event EventBridge sends). I recommend all of them.
+3. **Is a shared key in a header enough to check the news?** EventBridge cannot sign. I recommend yes, with a long random key stored as a secret, and a new key if it ever leaks.
+4. **Should the next piece be the `infra/` setup (EventBridge, the SES configuration set, the route)?** Without it, nothing reaches the Worker. It also lets us run the real test above. I recommend yes.
+
 ## D-036: The sweep for saved emails that no job has reached
 
 **Date:** 2026-12-23
@@ -805,7 +868,7 @@ Open questions for Mridu:
 **Date:** 2026-12-22
 **Status:** Proposed. Mridu said to go with the agent's defaults. Please review once.
 
-`recordEmailEvent` in `packages/core` saves what happened to one email after we sent it. It is the base for the SES events path. The edge Worker will verify an SES event and call this. Verifying is not done here.
+`recordEmailEvent` in `packages/core` saves what happened to one email after we sent it. It is the base for the SES events path. The edge Worker will verify an SES event and call this. Verifying is not done here. (Built in D-037.)
 
 - **A new table, `email_events`** (`evt_` IDs). One row per event: the message, the type, a key from the source, the time the source gave, and the time we saved it. The same key twice in one account is one event, enforced by the database. The message must be in the same account, also enforced by the database. The migration is additive. It adds one type, one table and one unique key on `messages (account_id, id)`, which cannot fail because `id` is already unique. Drizzle wrote the new foreign key before the unique key it needs, so I moved that one line by hand. The migration test caught it.
 - **Types:** `delivered`, `hard_bounce`, `soft_bounce`, `complaint`.

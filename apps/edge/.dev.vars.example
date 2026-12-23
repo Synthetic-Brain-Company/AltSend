@@ -1,0 +1,5 @@
+ENV=development
+# Made-up values for local runs. The real ones are set in Cloudflare (D-037).
+# The key must be long and random. EventBridge sends it in the x-api-key header.
+SES_EVENTS_SECRET=example-long-random-key-for-local-runs-only
+SES_EVENTS_MAX_BYTES=262144

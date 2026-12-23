@@ -61,6 +61,7 @@ export {
   type RecordEmailEventResult,
   recordEmailEvent,
 } from "./record-email-event.js";
+export { recordEmailEventByMessageId } from "./record-email-event-by-message.js";
 export {
   type ConsentSource,
   MAX_CONSENT_NOTE_LENGTH,
@@ -77,6 +78,7 @@ export {
   sendTransactional,
 } from "./send-transactional.js";
 export { type SendAsInput, sendTransactionalAs } from "./send-transactional-as.js";
+export { parseSesEventJob, type SesEventJob } from "./ses-event-job.js";
 export {
   type SuppressAddressInput,
   type SuppressAddressResult,
