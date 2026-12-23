@@ -113,6 +113,8 @@ describe("the queue Worker", () => {
     let account = "";
     const realFetch = globalThis.fetch;
     const sesCalls: { url: string; method: string; payload: unknown; authorization: string }[] = [];
+    // What the fake SES answers. "refuse" is what SES says when it does not accept our key.
+    let sesAnswer: "accept" | "refuse" = "accept";
 
     beforeAll(async () => {
       const [row] = await db.insert(accounts).values({ name: "Example Queue Worker" }).returning();
@@ -131,6 +133,12 @@ describe("the queue Worker", () => {
           payload: JSON.parse(await request.text()),
           authorization: request.headers.get("authorization") ?? "",
         });
+        if (sesAnswer === "refuse") {
+          return new Response(
+            JSON.stringify({ message: "The security token included in the request is invalid." }),
+            { status: 403, headers: { "content-type": "application/json" } },
+          );
+        }
         return new Response(JSON.stringify({ MessageId: "ses-example-message" }), {
           status: 200,
           headers: { "content-type": "application/json" },
@@ -258,6 +266,46 @@ describe("the queue Worker", () => {
         expect(entry.options?.delaySeconds).toBeGreaterThan(1);
         const held = await rowOf(entry.job.messageId);
         expect(held).toMatchObject({ status: "queued", sendingStartedAt: null });
+      }
+    });
+
+    it("holds a job when SES refuses our key, and sends it after the key works (D-033)", async () => {
+      await runInDurableObject(
+        env.SEND_LIMITER.getByName(SEND_LIMITER_NAME),
+        async (_object, state) => {
+          await state.storage.deleteAll();
+        },
+      );
+      const { job } = await accept();
+      sesAnswer = "refuse";
+      try {
+        const requeued: Requeued[] = [];
+        const first = makeMessage(job);
+        const before = sesCalls.length;
+
+        await run([first.message], makeEnv(requeued));
+
+        // SES was asked once. The job lives on as a new delayed job. The message is not failed.
+        expect(sesCalls.length - before).toBe(1);
+        expect(first.calls).toEqual(["ack"]);
+        expect(requeued).toEqual([{ job, options: { delaySeconds: 5 } }]);
+        expect(await rowOf(job.messageId)).toMatchObject({
+          status: "queued",
+          sendingStartedAt: null,
+          failureCode: null,
+        });
+
+        // The key works again. The held job, run again, sends the email.
+        sesAnswer = "accept";
+        const second = makeMessage(job);
+        await run([second.message], makeEnv([]));
+        expect(second.calls).toEqual(["ack"]);
+        expect(await rowOf(job.messageId)).toMatchObject({
+          status: "sent",
+          sesMessageId: "ses-example-message",
+        });
+      } finally {
+        sesAnswer = "accept";
       }
     });
 
