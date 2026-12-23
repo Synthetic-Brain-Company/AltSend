@@ -43,6 +43,19 @@ export function findDestructive(sql: string): string[] {
   return DESTRUCTIVE_RULES.filter((rule) => rule.pattern.test(text)).map((rule) => rule.name);
 }
 
+// A file name from a pull request, ready to print. A plain name (only the printable characters of
+// ASCII) is shown as it is. Any other name is shown in quotes, and every character that is not a
+// printable ASCII character is written as a code (like \\u00e9). So a name with a new line, a
+// control character or a character that changes the reading order cannot add fake lines to a log
+// or hide text in it (D-045).
+export function shownName(name: string): string {
+  if (/^[\x20-\x7e]+$/.test(name)) return name;
+  return JSON.stringify(name).replace(
+    /[^\x20-\x7e]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
 // The same value, written the same way every time, so two values can be compared as text.
 function stable(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;

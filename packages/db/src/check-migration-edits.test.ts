@@ -303,7 +303,7 @@ describe("check-migration-edits", () => {
     const head = git(dir, "rev-parse", "HEAD");
     const result = run(dir, base, head, "false");
     expect(result.code).toBe(1);
-    expect(result.out).toContain(JSON.stringify(odd));
+    expect(result.out).toContain(`"${FOLDER}/0009 odd\\u00e9 name.sql"`);
   });
 
   it("never prints what is in a file", () => {

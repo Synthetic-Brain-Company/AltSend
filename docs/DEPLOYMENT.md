@@ -305,7 +305,7 @@ Nothing is half done (step 3 above). Read the log. A wrong migration that was al
 
 The workflow is `.github/workflows/migration-label.yml` (D-043). It makes sure that a migration that deletes or changes data cannot be merged without a person saying they read it.
 
-**What it does.** On every pull request, it looks at the migration files (`packages/db/migrations/*.sql`) that the pull request adds or changes. It uses the same word rule as the database job (`DROP`, `TRUNCATE`, `DELETE FROM`, `RENAME`, a change of a column type). If a file matches and the pull request does **not** have the label `destructive-migration`, the check fails. It prints the file name and the rule, never the SQL. It runs again when a label is added or removed, so the check turns green soon after you add the label. It does not check who added the label (Mridu's choice, D-043). The rule in `CLAUDE.md` stays: only you add the label, and I never do.
+**What it does.** On every pull request, it looks at the migration files (`packages/db/migrations/*.sql`) that the pull request adds or changes. It uses the same word rule as the database job (`DROP`, `TRUNCATE`, `DELETE FROM`, `RENAME`, a change of a column type). If a file matches and the pull request does **not** have the label `destructive-migration`, the check fails. It prints the file name and the rule, never the SQL. A file name with special characters (a new line, a control character, a letter outside plain ASCII) is shown in quotes, with each special character written as a code, so a name cannot add fake lines to the log (D-045). It runs again when a label is added or removed, so the check turns green soon after you add the label. It does not check who added the label (Mridu's choice, D-043). The rule in `CLAUDE.md` stays: only you add the label, and I never do.
 
 **What it does not do.** It reads no database. It does not catch an `UPDATE` that overwrites data. It does not check a deleted migration file. It does not stop you from editing a migration that already ran. Read the SQL in the pull request yourself. The label is the sign that you did.
 
@@ -331,7 +331,7 @@ The workflow is `.github/workflows/migration-edit.yml` (D-044). It makes sure th
 - A file that was there and is now **changed, deleted, renamed or replaced by a link** is a problem. This covers the SQL files and the snapshots in `meta/`.
 - A **new** file is never a problem.
 - The list file `meta/_journal.json` may **grow at the end**. Its old entries must stay in the same place, unchanged, and the settings at the top must not change.
-- If there is a problem and the pull request has no **`approved-migration-edit`** label, the check fails. It prints the file names and a short reason, never what is in the file.
+- If there is a problem and the pull request has no **`approved-migration-edit`** label, the check fails. It prints the file names and a short reason, never what is in the file. Names with special characters are shown in quotes as codes, the same as in the label check (D-045).
 
 **The label.** Only you add `approved-migration-edit`, and I never do. Use it when you really must change a file that is in `main`, for example a typo in a migration that has not run on any database. The check does not look at who added the label. It runs again when a label is added or removed. This is a different label from `destructive-migration`: that one says that you read SQL that deletes data (see "The migration label check" above). A pull request can need both.
 

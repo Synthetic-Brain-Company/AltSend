@@ -2,6 +2,29 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-045: Safe file names in the migration check logs
+
+**Date:** 2026-12-23
+**Status:** Proposed. Mridu asked for "the safe file names change", which answers D-044, question 3. The rest is the agent's choice. **It has never run on real GitHub.**
+
+**Why.** The two migration checks (the label check, D-043, and the edit check, D-044) print the names of the migration files in a pull request into the GitHub log. A person who writes a pull request chooses those names. A name can hold a new line or a control character. Then the name could add a fake line to the log, such as a line that starts with `::error::`, or it could hide text. The edit check already handled this. The label check printed names as they were.
+
+**What changed.**
+- One shared function, `shownName`, in `packages/db/src/migration-check.ts`. Both scripts use it, so the rule lives in one place. The edit check's own private copy is gone.
+- A name made only of printable ASCII characters is shown as it is. Any other name is shown in quotes, and **every character that is not printable ASCII is written as a code** like `\u00e9`. The output is always plain ASCII.
+- **This is stricter than before.** The edit check used `JSON.stringify`, which leaves the DEL character and characters like the right-to-left override (`U+202E`) as they are inside the quotes. A test I wrote for this piece found the DEL case. I changed the rule to write them as codes.
+- **One old test changed on purpose.** In `check-migration-edits.test.ts`, the test for a name with an accented letter expected the letter to be shown as it is. It now expects `\u00e9`. The new output is stricter, not weaker. No other old test changed.
+- No new package, no new action, no change to a workflow file.
+
+**What was checked**
+- 9 new tests: 7 for `shownName` (plain names, new line, other control characters, characters outside ASCII, characters outside the first plane, empty name, output is always printable ASCII), and 2 that run the real label check script on a name with a new line and a fake `::error::` line, and on a safe file with an accented name.
+- **21 deliberate breaks** of the helper and the two scripts. 19 failed a test at once. 2 survived, both in the edit check, and both are breaks that change nothing: in those two places the path is the fixed text `packages/db/migrations/meta/_journal.json`, which is always plain.
+- Lint passes (159 files). Typecheck passes (15 of 15). `pnpm test` passes: 784 tests in 30 files (775 on `main`, plus 9 new). I did not run `test:db` or `test:workers`, because nothing they use changed.
+- **Not checked:** a real run on GitHub, and how GitHub shows the escaped names in the log.
+
+Open question for Mridu:
+1. **Do you want the same care in other places that print text from a pull request?** I found none in the other workflows (they print no names from the pull request), so I recommend no change now.
+
 ## D-044: The pull request check for edits to a migration that is already in main
 
 **Date:** 2026-12-23
@@ -39,7 +62,7 @@
 Open questions for Mridu:
 1. **Please make this a required check** after it has run once on a pull request (steps in `docs/DEPLOYMENT.md`), and make sure the label `approved-migration-edit` exists.
 2. **Do you want the same check for the `approved-test-change` label?** `CLAUDE.md` names it. I recommend yes, later. It is harder, because it must find the changed tests.
-3. **Should the label check script show odd file names in quotes too?** I recommend yes, as a small separate piece.
+3. **(Answered: yes, built as D-045.)** Should the label check script show odd file names in quotes too?
 
 ## D-043: The pull request check for the `destructive-migration` label
 
