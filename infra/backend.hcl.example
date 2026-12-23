@@ -1,0 +1,7 @@
+# Made-up values. Copy this file to `backend.hcl` (git does not track it) and change the values.
+# The R2 keys do not go here. Pass them with the AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY
+# environment variables.
+
+bucket    = "example-opentofu-state"
+key       = "infra/terraform.tfstate"
+endpoints = { s3 = "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com" }

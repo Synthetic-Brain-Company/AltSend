@@ -5,7 +5,7 @@
 ## D-038: The AWS setup for SES events, in OpenTofu
 
 **Date:** 2026-12-23
-**Status:** Proposed. Mridu said "Yes, build the infra setup" after D-037. The design is the agent's. **Nothing was applied, and a real plan was never run against AWS** (see "What was checked"). Please review once.
+**Status:** Proposed. Mridu said "Yes, build the infra setup" after D-037. The design is the agent's. **Nothing was applied, and a real plan was never run against AWS** (see "What was checked"). Question 1 (the state) was settled by Mridu on 2026-12-23: a private R2 bucket. Please review the rest once.
 
 **What it builds** (`infra/`):
 1. An SES **configuration set**. Every email we send already names it (the pipeline Worker setting `SES_CONFIGURATION_SET` is required).
@@ -29,16 +29,25 @@
 - 33 deliberate breaks of the setup. All 33 failed a test. None survived.
 - **Not checked:** a real plan or apply. There is no AWS account here, and the guard blocks apply by design. The fake provider does not know AWS rules, so a wrong value that only AWS refuses would pass. Two facts I could not confirm from the AWS pages I could read: (1) the exact SES event type names `DELIVERY`, `BOUNCE`, `COMPLAINT` (they come from the provider, which checks them at plan time), and (2) that an API key set on a connection is sent as a header with the name we give. A real plan, and later one real test email, settle both. The pages did confirm that SES sends to the default bus, and the exact policy the dead-letter queue needs.
 
+**The state (added 2026-12-23, settled by Mridu).** OpenTofu keeps its state in a **private Cloudflare R2 bucket**, not in AWS. I first suggested an S3 bucket. Mridu asked why, because the app runs on Cloudflare and AWS holds only SES and EventBridge. Mridu chose R2. R2 speaks the S3 protocol, so `infra/versions.tf` uses OpenTofu's S3 backend with the R2 settings.
+- **Locking.** `use_lockfile = true` locks the state while a run is going. R2 supports the write that this needs ("create only if it does not exist yet") and says that two writes at once cannot both win (Cloudflare docs, R2 conditional operations and consistency). OpenTofu 1.10 is the first version with this setting, so `required_version` is now `>= 1.10.0`.
+- **What is in the repo.** Only the fixed R2 settings: region `auto`, path style, and six checks that OpenTofu must skip because they are AWS-only. The bucket name, the state key and the endpoint (it holds the Cloudflare account ID) come from `infra/backend.hcl`, which git does not track. `infra/backend.hcl.example` shows the shape with made-up values. The R2 keys come from the `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` environment variables.
+- **`encrypt` is not set.** R2 encrypts every object at rest. I did not check that R2 takes the `encrypt` header, so I left it out. A test checks that it stays out.
+- **The state holds our EventBridge key.** Make the bucket private, and make the R2 key bucket-scoped. Cloudflare suggests two keys: read and write for the apply job only, and read-only for plans on pull requests. The read-only key cannot lock, so those plans run with `-lock=false`. A plan changes nothing, so this is safe.
+- **Someone makes the bucket once, by hand,** in the Cloudflare dashboard. This piece did not create it.
+- **A typo can turn the lock off, and OpenTofu says nothing.** I checked this with a small fake S3 server on my machine. With `use_lockfile = true`, OpenTofu writes a lock file with `If-None-Match: *` and deletes it after. With the name misspelled, it takes no lock and gives no error. So `infra/backend.test.ts` checks every setting of the block by exact name and value. It runs with `pnpm test`. 12 deliberate breaks of the block, all caught.
+- **Not checked:** a real R2 bucket. I have no Cloudflare keys here. The fake server is not R2. The settings come from Cloudflare's own page on keeping Terraform state in R2.
+- **A small risk:** if Cloudflare is down, we cannot change the AWS setup until it is back. Sending email and the apps are not affected.
+
 **Not done here**
-- **Where OpenTofu keeps its state.** There is no backend yet. The state will hold the key in plain text, so it must live in a private, encrypted place. This is question 1.
 - **The CI job** that runs a plan on a pull request and an apply after a merge, and the AWS login it needs. `.github/workflows` was not touched. The new checks do not run in CI yet.
 - **The edge Worker's public address.** `ses_events_url` needs a domain or route on Cloudflare. This is question 2.
 - The SES account itself, the verified domains, the alarm for the dead-letter queue, and the bounce and complaint alarms in AWS.
 
 Open questions for Mridu:
-1. **Where should OpenTofu keep its state?** I recommend a private, encrypted S3 bucket with locking, in our AWS account. The other way is OpenTofu's own state encryption on any storage.
+1. **Settled: a private R2 bucket in Cloudflare** (see "The state").
 2. **What public address should the edge Worker have?** For example an `edge.` name under our own domain. I need one real address for `ses_events_url`. I recommend a Cloudflare custom domain on the edge Worker, set in `wrangler.jsonc` by a later piece.
-3. **Should the next piece be the CI job** for the plan and the apply? I recommend yes. It needs the AWS login set up first (I recommend a login with no stored AWS key).
+3. **Should the next piece be the CI job** for the plan and the apply? I recommend yes. It needs two sets of secrets: an AWS login (I recommend a login with no stored AWS key) and the two R2 keys.
 
 ## D-037: The SES event path: the edge Worker, a queue, and the pipeline Worker
 
