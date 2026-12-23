@@ -1,0 +1,188 @@
+import type {
+  AuthenticateResult,
+  KeyCaller,
+  SendAsInput,
+  SendTransactionalResult,
+} from "@altsend/core";
+import { Hono } from "hono";
+import { z } from "zod";
+import { type ApiError, errorBody, statusFor } from "./errors.js";
+
+// A queue job is two IDs and nothing else (D-032).
+export type Job = { accountId: string; messageId: string };
+
+// Everything the door needs from outside comes in here, so the tests never touch a database,
+// R2 or a queue. The Worker (index.ts) builds the real ones.
+export type AppDeps = {
+  maxRequestBytes: number;
+  authenticate: (secret: string) => Promise<AuthenticateResult>;
+  send: (caller: KeyCaller, input: SendAsInput) => Promise<SendTransactionalResult>;
+  enqueue: (job: Job) => Promise<void>;
+};
+
+// The body of POST /v1/emails. Unknown fields are refused, so a typo is not ignored in silence.
+// Core checks the rest: the addresses, the subject, the body, the sender.
+const sendEmailSchema = z.strictObject({
+  from: z.string().optional(),
+  senderId: z.string().optional(),
+  to: z.string(),
+  subject: z.string(),
+  text: z.string().optional(),
+  html: z.string().optional(),
+});
+
+// Visible ASCII, 1 to 255 characters.
+const IDEMPOTENCY_KEY = /^[\x21-\x7E]{1,255}$/;
+const BEARER = /^Bearer ([^\s]+)$/i;
+
+type ReadResult = { ok: true; text: string } | { ok: false };
+
+// Reads the body, and stops as soon as it passes the limit. A body that lies about its size is
+// stopped too, because the bytes are counted as they arrive.
+async function readLimitedText(request: Request, limit: number): Promise<ReadResult> {
+  const declared = request.headers.get("content-length");
+  if (declared !== null && /^\d+$/.test(declared) && Number(declared) > limit) return { ok: false };
+  if (request.body === null) return { ok: true, text: "" };
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > limit) {
+      await reader.cancel();
+      return { ok: false };
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, text: new TextDecoder().decode(bytes) };
+}
+
+const invalidRequest = (message: string, field?: string): ApiError => ({
+  code: "invalid_request",
+  message,
+  field,
+});
+
+export function createApp(deps: AppDeps) {
+  const app = new Hono();
+
+  const reply = (
+    c: { json: (body: unknown, status: number) => Response },
+    error: ApiError,
+  ): Response => c.json(errorBody(error), statusFor(error.code));
+
+  // Answers are private and never cached.
+  app.use("*", async (c, next) => {
+    await next();
+    c.header("Cache-Control", "no-store");
+  });
+
+  app.post("/v1/emails", async (c) => {
+    // 1. Who is calling. This comes first, so a caller we do not know costs us no body read.
+    const secret = BEARER.exec(c.req.header("authorization") ?? "")?.[1];
+    if (secret === undefined) {
+      return reply(c, {
+        code: "invalid_key",
+        message: "Send your API key in the Authorization header, as: Bearer <key>.",
+        field: "Authorization",
+      });
+    }
+    const auth = await deps.authenticate(secret);
+    if (!auth.ok) return reply(c, auth.error);
+
+    // 2. The body, with a size limit.
+    const read = await readLimitedText(c.req.raw, deps.maxRequestBytes);
+    if (!read.ok) {
+      return reply(c, {
+        code: "request_too_large",
+        message: "The request body is too big. Send a smaller email.",
+      });
+    }
+    let json: unknown;
+    try {
+      json = JSON.parse(read.text);
+    } catch {
+      return reply(c, invalidRequest("The request body is not valid JSON. Fix it and try again."));
+    }
+    const parsed = sendEmailSchema.safeParse(json);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      const field =
+        issue?.code === "unrecognized_keys"
+          ? String(issue.keys[0] ?? "")
+          : (issue?.path ?? []).join(".");
+      return reply(
+        c,
+        field === ""
+          ? invalidRequest("The request body must be a JSON object. Fix it and try again.")
+          : invalidRequest(
+              `The field ${field} is not valid: ${issue?.message ?? "wrong value"}. Fix it and try again.`,
+              field,
+            ),
+      );
+    }
+    const idempotencyKey = c.req.header("idempotency-key");
+    if (idempotencyKey !== undefined && !IDEMPOTENCY_KEY.test(idempotencyKey)) {
+      return reply(
+        c,
+        invalidRequest(
+          "The Idempotency-Key must be 1 to 255 visible characters, with no spaces.",
+          "Idempotency-Key",
+        ),
+      );
+    }
+
+    // 3. Save. Core checks the scope, the account, the addresses and the safeguards.
+    const saved = await deps.send(auth.caller, {
+      ...parsed.data,
+      ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
+    });
+    if (!saved.ok) return reply(c, saved.error);
+
+    // 4. Queue, then answer. Never wait on SES. A repeat of the same request queues again on
+    // purpose: the first try may have saved the email and then failed to queue it. The queue job
+    // is safe to run twice.
+    try {
+      await deps.enqueue({ accountId: auth.caller.accountId, messageId: saved.messageId });
+    } catch {
+      return reply(c, {
+        code: "queue_unavailable",
+        message:
+          "We saved your email but could not queue it. Send the same request again, with the same Idempotency-Key header.",
+      });
+    }
+    return c.json({ id: saved.messageId, status: "queued", duplicate: saved.duplicate }, 202);
+  });
+
+  app.all("/v1/emails", (c) => {
+    c.header("Allow", "POST");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use POST for this route.",
+    });
+  });
+
+  app.notFound((c) =>
+    reply(c, { code: "not_found", message: "No such route. Check the URL and try again." }),
+  );
+
+  // An error we did not plan for. The answer says nothing about the cause, and the log holds
+  // no text from it, because it could quote an address or a body.
+  app.onError((_error, c) => {
+    console.error(JSON.stringify({ event: "api_error" }));
+    return reply(c, {
+      code: "internal_error",
+      message: "Something went wrong on our side. Try again in a moment.",
+    });
+  });
+
+  return app;
+}

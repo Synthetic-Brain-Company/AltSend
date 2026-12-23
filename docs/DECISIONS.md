@@ -2,6 +2,54 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-035: The API door, with one route: `POST /v1/emails`
+
+**Date:** 2026-12-23
+**Status:** Proposed. Mridu said "Build the API door", and chose keys first (D-034) and one route, send an email. This is the door. The details below are the agent's choices. Please review once. The contract is in `docs/API.md`.
+
+`apps/api` is now a Cloudflare Worker with a Hono app. It has one route. The Worker does these steps in this order, and stops at the first one that fails:
+
+1. **Who is calling.** The `Authorization: Bearer` key is checked first (D-034). A caller we do not know costs no body read.
+2. **The body, with a size limit.** The bytes are counted as they arrive, so a body that lies about its size is stopped too. A body of exactly the limit is allowed.
+3. **JSON, then Zod.** The schema refuses fields it does not know. I chose this on purpose: a typo (`subjet`) is told at once and not ignored. Adding an optional field later is not a breaking change.
+4. **The `Idempotency-Key` header.**
+5. **Save.** `sendTransactionalAs` (D-034) checks the scope and the safeguards, and saves the message and the body.
+6. **Queue.** A job of two IDs goes to the transactional queue (D-032). The account in the job is the key's account.
+7. **Answer `202`.** The door never calls SES and never waits on it. The test proves the Worker makes no outside call.
+
+**A repeat is queued again on purpose.** If the first try saved the email and then failed to queue it, the repeat is the way to recover. The queue job is safe to run twice, so a second job for a sent email does nothing.
+
+**If the queue is down,** the email is saved, but there is no job. The door answers `503 queue_unavailable` and says to send the same request again with the same `Idempotency-Key`. A caller who did not send a key would then make a second email. This is a gap: see question 2.
+
+**Settings, with no defaults.** `MAX_REQUEST_BYTES` (a whole number above 0) is read on each request. A missing or bad one, or a missing `HYPERDRIVE` binding, gives `500 server_misconfigured`, with no detail for the caller. The log names the setting and never shows its value. The Worker does nothing else until it is fixed, the same as D-029 and D-032.
+
+**Config.** `wrangler.jsonc` has `nodejs_compat`, the R2 bucket `BODIES` and the queue producer `TRANSACTIONAL_QUEUE`. They are the same bucket and queue as the pipeline Worker (D-031, D-032). The `HYPERDRIVE` binding is not there, for the same reason as D-032: it needs an ID that Cloudflare gives.
+
+**Status codes.** One table in `errors.ts` gives the status for every code, and the type forces a choice for any new code. A resource in another account is `404`. See `docs/API.md` for the list.
+
+**Packages added** (all approved by Mridu earlier): `hono` 5.0.5 and `zod` 4.6.7 as dependencies of `apps/api`, and `wrangler` 4.176.2 and `@cloudflare/vitest-plugin` 1.13.2 as dev dependencies of `apps/api`. Same exact versions as `apps/pipeline`. The lockfile has no other new package. `pnpm test:workers` now runs both apps. The bundle is 1,291 KiB (235 KiB compressed): that is mostly Hono, Zod and the database driver.
+
+**Tests.**
+- 67 plain tests (no database): who is calling, the size limit, every bad body, the idempotency header, the good path, every core error and its status, a failing queue, an unplanned error, the other routes, the settings.
+- 17 tests in the real Cloudflare runtime, with a real Postgres, R2 and the real core code. They check: the rows saved, the body in R2, the job, the log entry (the key is the actor), 401 for a bad or revoked key, a repeat, another account's domain (404), an account ID in the body (refused), a suppressed address, a free mailbox, a missing body, a body over the limit, a failing queue and then a good retry, no outside call, and no key or address in any log.
+- 29 deliberate breaks of the code. 28 failed a test at once. One survived: a body of exactly the limit was refused when it declared its size, because my test sent no `Content-Length` header. I added a test, and then it failed too.
+- One test case was removed before it ever ran green: a header with a line break. The platform refuses to build one, so a real caller cannot send one.
+
+**Not done here.**
+- No other route. Reading an email, contacts, domain status, `/switch` and the MCP tools come later.
+- **No way for a customer to make a key** (D-034 question 1), so no customer can use the door yet.
+- **No rate limit for each key.** A key can send as fast as the account's SES slots allow. It needs a decision before launch.
+- **No CORS.** The door is for servers and agents. The dashboard (later) will need it.
+- No sweep for messages that are saved but never queued (D-030 question 4). The 503 case needs it.
+- No request ID in the answers, and no OpenAPI file.
+- No deploy, no route and no host name. The API's host comes from config when someone adds it in Cloudflare.
+
+Open questions for Mridu:
+1. **What is the request size limit?** I recommend 1,048,576 bytes (1 MiB) for now. It is plenty for text and HTML, and there are no attachments. It is a setting, so you can change it with no release.
+2. **Should the `Idempotency-Key` be required?** Without it, a retry after a `503` can send a second email. I recommend we keep it optional now, and build the sweep soon: the sweep finds saved emails with no job, and then a `503` would be safe without a retry. The other way is to require the key (a breaking change later, so better to decide now).
+3. **Are unknown fields refused?** I recommend yes (as built). The cost is that a caller who adds a field we do not know gets `400`.
+4. **Should each key have a rate limit before launch?** I recommend yes, as a setting for each key. It would go in with the key limits (D-034).
+
 ## D-034: API keys, and a send that checks who is calling
 
 **Date:** 2026-12-23

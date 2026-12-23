@@ -1,1 +1,3 @@
 ENV=development
+# Made-up value for local runs. The real number is set in Cloudflare (D-035).
+MAX_REQUEST_BYTES=1048576

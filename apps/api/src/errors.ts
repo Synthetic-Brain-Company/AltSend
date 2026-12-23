@@ -1,0 +1,61 @@
+import type { ServiceError } from "@altsend/core";
+
+// One error shape for every answer: { "error": { "code", "message", "field" } }. The codes are
+// stable (CLAUDE.md, rule 8). A code is added, never renamed or removed.
+export type ApiErrorCode =
+  | ServiceError["code"]
+  | "invalid_request"
+  | "request_too_large"
+  | "queue_unavailable"
+  | "internal_error"
+  | "server_misconfigured"
+  | "not_found"
+  | "method_not_allowed";
+
+export type ApiError = { code: ApiErrorCode; message: string; field?: string | undefined };
+
+// The HTTP status for each code. The type forces a decision for every new code.
+// Another account's resource is 404, never 403 (CLAUDE.md, tenant isolation).
+const STATUS: Record<ApiErrorCode, number> = {
+  invalid_key: 401,
+  missing_scope: 403,
+  invalid_request: 400,
+  request_too_large: 413,
+  invalid_email: 400,
+  invalid_subject: 400,
+  invalid_body: 400,
+  invalid_sender: 400,
+  invalid_note: 400,
+  invalid_event: 400,
+  invalid_from_name: 400,
+  invalid_key_name: 400,
+  invalid_scopes: 400,
+  sender_not_found: 404,
+  sender_domain_not_found: 404,
+  message_not_found: 404,
+  key_not_found: 404,
+  not_found: 404,
+  method_not_allowed: 405,
+  sender_domain_not_allowed: 403,
+  sender_domain_not_verified: 403,
+  sender_not_on_domain: 422,
+  sender_exists: 409,
+  recipient_suppressed: 422,
+  stream_paused: 409,
+  queue_unavailable: 503,
+  server_misconfigured: 500,
+  internal_error: 500,
+};
+
+export function statusFor(code: ApiErrorCode): number {
+  return STATUS[code];
+}
+
+export function errorBody(error: ApiError) {
+  return {
+    error:
+      error.field === undefined
+        ? { code: error.code, message: error.message }
+        : { code: error.code, message: error.message, field: error.field },
+  };
+}
