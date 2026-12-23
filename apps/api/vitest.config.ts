@@ -4,10 +4,20 @@ import { defineConfig } from "vitest/config";
 // Runs the Worker tests in the real Cloudflare runtime (`pnpm test:workers`). Only
 // `*.workers.test.ts` files run here. The plain tests run from the repo root.
 // The full-chain tests use a real Postgres, as the database tests do. The connection string comes
-// from DATABASE_URL, and the test reaches it through a Hyperdrive binding made here. Without it,
-// the test that needs the database fails and says so.
-const databaseUrl = (globalThis as { process?: { env: Record<string, string | undefined> } })
-  .process?.env.DATABASE_URL;
+// from DATABASE_URL, and the test reaches it through a Hyperdrive binding made here. That binding
+// replaces the one in `wrangler.jsonc`, which only has the local address from `compose.yaml` so the
+// runtime can start (D-041). Without DATABASE_URL the test that needs the database fails at the
+// connection, and the warning below says why.
+const runtime = globalThis as {
+  process?: { env: Record<string, string | undefined> };
+  console?: { warn: (message: string) => void };
+};
+const databaseUrl = runtime.process?.env.DATABASE_URL;
+if (databaseUrl === undefined) {
+  runtime.console?.warn(
+    "DATABASE_URL is not set. The tests with a real database will fail. Start Postgres with `docker compose up -d`, run `pnpm db:migrate:local`, and set it.",
+  );
+}
 
 export default defineConfig({
   plugins: [

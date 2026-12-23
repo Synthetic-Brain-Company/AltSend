@@ -4,6 +4,35 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 43: The Hyperdrive binding (branch `feat/hyperdrive-binding`)
+
+**Date:** 2026-12-23
+**Scope:** Mridu chose "Hyperdrive binding" as the next piece. I asked how to handle the ID from Cloudflare, and Mridu chose my recommendation: a placeholder now, the real ID later.
+**Done:**
+- `apps/api/wrangler.jsonc` and `apps/pipeline/wrangler.jsonc`: a `hyperdrive` binding named `HYPERDRIVE`, with an all-zero placeholder ID and the local address from `compose.yaml`. None in `edge`.
+- `.github/workflows/deploy.yml`: a first step in the deploy job that stops while a placeholder ID is in either config.
+- `apps/api/vitest.config.ts` and `apps/pipeline/vitest.config.ts`: a warning when `DATABASE_URL` is missing, and new comments.
+- Two comments in `apps/api/src/index.ts` and `apps/pipeline/src/index.ts` that had become wrong.
+- `tests/deploy/deploy-workflow.test.ts`: 15 new tests. One of them runs the step's script on sample files.
+- `docs/DEPLOYMENT.md` step 5 rewritten: make the Hyperdrive config with caching off, then put its ID in two files. D-041.
+
+**Packages:** none.
+**Guard notes:** the guard asked about the `.github/workflows` path and the `vitest.config.ts` files, as it should. I wrote the break script with the file tool, because it holds the deploy command. I ran only dry runs.
+**Found on the way:** once a binding is in the config, the Workers test runner will not start without a local database address. I added `localConnectionString`. The side effect is that the tests' own "DATABASE_URL is not set" message can no longer run. The two test configs print it as a warning now. That old check is dead code in four test files, and I left it in place.
+**Decisions:** D-041 (Proposed). It answers D-032, question 1. Two open questions: the real ID, and what comes next.
+**Checked:**
+- Dry runs of `api` and `pipeline` build. Lint and typecheck: clean. `actionlint`: no problems.
+- `pnpm test`: 626 passed. The Workers tests with a real throwaway database: 79 passed. I stopped that database.
+- **Test strength:** 18 deliberate breaks. All 18 failed a test. None survived.
+- No old test changed. One Biome note in my new test was fixed.
+- **Not checked:** a real deploy, a real Hyperdrive config, and whether caching is off in Cloudflare.
+
+**Not done:** the real ID, the production database job, the public address of `edge` and `api`.
+
+**Status:** Complete. The placeholder is on purpose, and the deploy job stops while it is there.
+
+---
+
 ## Session 42: The CI job that deploys the Workers (branch `ci/deploy-workers`)
 
 **Date:** 2026-12-23
