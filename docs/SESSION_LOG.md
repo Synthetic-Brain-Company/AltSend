@@ -4,6 +4,31 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 41: The CI job for infra (branch `ci/infra-workflow`)
+
+**Date:** 2026-12-23
+**Scope:** Mridu chose "CI job for infra" as the next piece. Mridu then answered three questions with my recommendations: add two official helpers, a short-lived AWS login, and apply only after approval.
+**Done:**
+- `.github/workflows/infra.yml`: `check` (no secret), `plan` (read-only) and `apply` (only on a push to `main`, with a required reviewer). `plan` and `apply` stay off until `INFRA_ENABLED` is `true`.
+- `docs/DEPLOYMENT.md` (new): every step that Mridu must do by hand (the R2 bucket and keys, the AWS identity provider and roles with trust policies and a first draft of the permissions, the GitHub environments, secrets and variables), and the first run.
+- `infra/workflow.test.ts`: 22 tests of the workflow's safety rules. D-039. `infra/README.md` and the roadmap.
+
+**Packages:** two new GitHub Actions, approved by Mridu: `opentofu/setup-opentofu` v2.0.2 and `aws-actions/configure-aws-credentials` v6.3.3, each pinned to a full commit. No JavaScript packages. I installed `actionlint` in my scratch folder to check the workflow. It is not part of the repo.
+**Guard notes:** the guard asked about the `.github/workflows` path, as it should. It also blocked two of my shell commands because my text held the words "tofu apply". I ran no apply. I wrote that text with the file tool instead.
+**Decisions:** D-039 (Proposed), with three open questions: the reviewer, the deploy job for the Workers as the next piece, and the setup by hand.
+**Checked:**
+- `actionlint`: no problems. The backend-file step ran on this machine with made-up values, and OpenTofu accepted the file.
+- `pnpm test`, lint and typecheck: see the PR. `tofu fmt`, `validate`, `test`: clean.
+- **Test strength:** 34 deliberate breaks of the workflow. All 34 failed a test. None survived.
+- No old test changed.
+- **Not checked:** a run in GitHub (`check` runs first on this PR), a run of `plan` or `apply` (they need Mridu's setup), and the role permissions (a draft, untested).
+
+**Not done:** the setup by hand, the deploy job for the Workers, alerts.
+
+**Status:** Complete.
+
+---
+
 ## Session 40: Where OpenTofu keeps its state (branch `feat/infra-state-r2`)
 
 **Date:** 2026-12-23

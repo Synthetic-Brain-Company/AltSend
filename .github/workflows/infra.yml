@@ -1,0 +1,175 @@
+name: Infra
+
+# Checks, plans and applies the OpenTofu setup in infra/ (D-039, docs/DEPLOYMENT.md).
+#
+# - check: runs on every infra change. It needs no secret and no account.
+# - plan: shows what would change in AWS. It uses read-only logins.
+# - apply: runs only after a merge to main, and only after a person approves it in GitHub
+#   (the "infra-production" environment has a required reviewer).
+#
+# plan and apply stay off until the repository variable INFRA_ENABLED is "true". Set it only when
+# the AWS roles, the R2 bucket and the GitHub settings in docs/DEPLOYMENT.md are done.
+
+on:
+  pull_request:
+    paths:
+      - infra/**
+      - .github/workflows/infra.yml
+  push:
+    branches: [main]
+    paths:
+      - infra/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infra-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The same version that we test with. Change it in one place.
+  TOFU_VERSION: 1.13.13
+
+defaults:
+  run:
+    shell: bash
+    working-directory: infra
+
+jobs:
+  check:
+    name: OpenTofu checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      # Pinned to a commit, because this helper runs in jobs that can hold AWS rights. v2.0.2.
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4
+        with:
+          tofu_version: ${{ env.TOFU_VERSION }}
+          tofu_wrapper: false
+      - run: tofu fmt -check -recursive
+      - run: tofu init -backend=false -input=false
+      - run: tofu validate
+      - run: tofu test
+
+  plan:
+    name: OpenTofu plan
+    needs: check
+    if: ${{ vars.INFRA_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Read-only. This environment holds the read-only AWS role and the read-only R2 key.
+    environment: infra-plan
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TF_VAR_aws_region: ${{ vars.INFRA_AWS_REGION }}
+      TF_VAR_name_prefix: ${{ vars.INFRA_NAME_PREFIX }}
+      TF_VAR_configuration_set_name: ${{ vars.INFRA_CONFIGURATION_SET_NAME }}
+      TF_VAR_ses_events_url: ${{ vars.INFRA_SES_EVENTS_URL }}
+      TF_VAR_ses_events_secret: ${{ secrets.SES_EVENTS_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4
+        with:
+          tofu_version: ${{ env.TOFU_VERSION }}
+          tofu_wrapper: false
+      # Pinned to a commit. v6.3.3.
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739
+        with:
+          role-to-assume: ${{ vars.INFRA_AWS_ROLE_ARN }}
+          aws-region: ${{ vars.INFRA_AWS_REGION }}
+      # The R2 keys go in this file and not in AWS_ACCESS_KEY_ID. The AWS provider reads that
+      # variable too, and it must keep the short-lived AWS login from the step above.
+      - name: Write the backend settings
+        env:
+          BUCKET: ${{ vars.INFRA_STATE_BUCKET }}
+          STATE_KEY: ${{ vars.INFRA_STATE_KEY }}
+          ENDPOINT: ${{ vars.INFRA_R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          : "${BUCKET:?The variable INFRA_STATE_BUCKET is empty. Set it in GitHub.}"
+          : "${STATE_KEY:?The variable INFRA_STATE_KEY is empty. Set it in GitHub.}"
+          : "${ENDPOINT:?The variable INFRA_R2_ENDPOINT is empty. Set it in GitHub.}"
+          : "${R2_ACCESS_KEY_ID:?The secret R2_ACCESS_KEY_ID is empty. Set it in the infra-plan environment.}"
+          : "${R2_SECRET_ACCESS_KEY:?The secret R2_SECRET_ACCESS_KEY is empty. Set it in the infra-plan environment.}"
+          umask 077
+          {
+            printf 'bucket     = "%s"\n' "$BUCKET"
+            printf 'key        = "%s"\n' "$STATE_KEY"
+            printf 'endpoints  = { s3 = "%s" }\n' "$ENDPOINT"
+            printf 'access_key = "%s"\n' "$R2_ACCESS_KEY_ID"
+            printf 'secret_key = "%s"\n' "$R2_SECRET_ACCESS_KEY"
+          } > backend.hcl
+      - run: tofu init -input=false -backend-config=backend.hcl
+      # The read-only R2 key cannot take the state lock, so the plan runs without it. A plan
+      # changes nothing.
+      - name: Plan
+        run: |
+          tofu plan -input=false -lock=false -no-color | tee plan.txt
+          {
+            echo '```'
+            cat plan.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    name: OpenTofu apply
+    needs: plan
+    if: ${{ github.event_name == 'push' && vars.INFRA_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # This environment has a required reviewer. The job waits here until a person approves.
+    # It holds the read-and-write AWS role and the read-and-write R2 key.
+    environment: infra-production
+    concurrency:
+      group: infra-apply
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      TF_VAR_aws_region: ${{ vars.INFRA_AWS_REGION }}
+      TF_VAR_name_prefix: ${{ vars.INFRA_NAME_PREFIX }}
+      TF_VAR_configuration_set_name: ${{ vars.INFRA_CONFIGURATION_SET_NAME }}
+      TF_VAR_ses_events_url: ${{ vars.INFRA_SES_EVENTS_URL }}
+      TF_VAR_ses_events_secret: ${{ secrets.SES_EVENTS_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4
+        with:
+          tofu_version: ${{ env.TOFU_VERSION }}
+          tofu_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739
+        with:
+          role-to-assume: ${{ vars.INFRA_AWS_ROLE_ARN }}
+          aws-region: ${{ vars.INFRA_AWS_REGION }}
+      - name: Write the backend settings
+        env:
+          BUCKET: ${{ vars.INFRA_STATE_BUCKET }}
+          STATE_KEY: ${{ vars.INFRA_STATE_KEY }}
+          ENDPOINT: ${{ vars.INFRA_R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: |
+          : "${BUCKET:?The variable INFRA_STATE_BUCKET is empty. Set it in GitHub.}"
+          : "${STATE_KEY:?The variable INFRA_STATE_KEY is empty. Set it in GitHub.}"
+          : "${ENDPOINT:?The variable INFRA_R2_ENDPOINT is empty. Set it in GitHub.}"
+          : "${R2_ACCESS_KEY_ID:?The secret R2_ACCESS_KEY_ID is empty. Set it in the infra-production environment.}"
+          : "${R2_SECRET_ACCESS_KEY:?The secret R2_SECRET_ACCESS_KEY is empty. Set it in the infra-production environment.}"
+          umask 077
+          {
+            printf 'bucket     = "%s"\n' "$BUCKET"
+            printf 'key        = "%s"\n' "$STATE_KEY"
+            printf 'endpoints  = { s3 = "%s" }\n' "$ENDPOINT"
+            printf 'access_key = "%s"\n' "$R2_ACCESS_KEY_ID"
+            printf 'secret_key = "%s"\n' "$R2_SECRET_ACCESS_KEY"
+          } > backend.hcl
+      - run: tofu init -input=false -backend-config=backend.hcl
+      # This job plans again inside the apply, with the state lock on. The plan job above shows
+      # what the change was at merge time. If AWS changed in between, read the log before you approve.
+      - name: Apply
+        run: tofu apply -input=false -auto-approve -no-color
