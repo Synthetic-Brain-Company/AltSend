@@ -1,0 +1,7 @@
+# Made-up values. Copy this file to `prod.tfvars` (it is not tracked by git) and change the values.
+# Never write the key here. Pass it with the TF_VAR_ses_events_secret environment variable.
+
+aws_region             = "us-east-1"
+configuration_set_name = "example-config-set"
+name_prefix            = "example"
+ses_events_url         = "https://edge.example.com/ses-events"

@@ -2,6 +2,44 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-038: The AWS setup for SES events, in OpenTofu
+
+**Date:** 2026-12-23
+**Status:** Proposed. Mridu said "Yes, build the infra setup" after D-037. The design is the agent's. **Nothing was applied, and a real plan was never run against AWS** (see "What was checked"). Please review once.
+
+**What it builds** (`infra/`):
+1. An SES **configuration set**. Every email we send already names it (the pipeline Worker setting `SES_CONFIGURATION_SET` is required).
+2. An SES **event destination** on that set. It sends only `DELIVERY`, `BOUNCE` and `COMPLAINT` to the **default event bus**. These are the three events the edge Worker uses (D-037). Sends, opens, clicks and the rest are not sent at all, so they cost nothing and make no noise.
+3. An EventBridge **rule** on the default bus. It matches `source: aws.ses` and three detail types: `Email Delivered`, `Email Bounced`, `Email Complaint Received`.
+4. An EventBridge **connection** with the key in the header `x-api-key`, and an **API destination** that sends a `POST` to the edge Worker address.
+5. A **role** that lets EventBridge call that one API destination, and nothing else.
+6. A **dead-letter queue** (SQS, encrypted, 14 days) for events that EventBridge could not deliver. Without it, EventBridge drops an event after its retries (24 hours or 185 tries, whichever comes first). A dropped bounce or complaint means we keep mailing a bad address. The queue accepts messages only from our rule.
+
+**Values.** Five variables, none with a default: `aws_region`, `configuration_set_name`, `name_prefix`, `ses_events_url` (must be `https://` with a path) and `ses_events_secret` (sensitive, at least 32 characters). No domain, region or key is in the repo.
+
+**Choices I made**
+- **No filter on the message ID tag in the rule.** If our tag does not come back in the events (the open fact in D-037), a filter would hide every event on the AWS side, with no sign. Without it, the Worker answers "ignored" and counts it, so we see the problem.
+- **The default retry numbers.** I did not set my own.
+- **One configuration set for all customers** for now.
+- **The provider version is pinned** (`hashicorp/aws` 6.75.0) and the lock file holds checksums for Linux, Mac and Windows.
+
+**What was checked**
+- `tofu fmt` and `tofu validate`: clean.
+- `tofu test`: 14 tests with a fake AWS provider. They check the event types, the rule pattern, the header name, the method, the address, the role and queue policies, the dead-letter queue, the names, and that the key is marked secret. Bad values (an `http://` address, an address with no path, a short key) are refused.
+- 33 deliberate breaks of the setup. All 33 failed a test. None survived.
+- **Not checked:** a real plan or apply. There is no AWS account here, and the guard blocks apply by design. The fake provider does not know AWS rules, so a wrong value that only AWS refuses would pass. Two facts I could not confirm from the AWS pages I could read: (1) the exact SES event type names `DELIVERY`, `BOUNCE`, `COMPLAINT` (they come from the provider, which checks them at plan time), and (2) that an API key set on a connection is sent as a header with the name we give. A real plan, and later one real test email, settle both. The pages did confirm that SES sends to the default bus, and the exact policy the dead-letter queue needs.
+
+**Not done here**
+- **Where OpenTofu keeps its state.** There is no backend yet. The state will hold the key in plain text, so it must live in a private, encrypted place. This is question 1.
+- **The CI job** that runs a plan on a pull request and an apply after a merge, and the AWS login it needs. `.github/workflows` was not touched. The new checks do not run in CI yet.
+- **The edge Worker's public address.** `ses_events_url` needs a domain or route on Cloudflare. This is question 2.
+- The SES account itself, the verified domains, the alarm for the dead-letter queue, and the bounce and complaint alarms in AWS.
+
+Open questions for Mridu:
+1. **Where should OpenTofu keep its state?** I recommend a private, encrypted S3 bucket with locking, in our AWS account. The other way is OpenTofu's own state encryption on any storage.
+2. **What public address should the edge Worker have?** For example an `edge.` name under our own domain. I need one real address for `ses_events_url`. I recommend a Cloudflare custom domain on the edge Worker, set in `wrangler.jsonc` by a later piece.
+3. **Should the next piece be the CI job** for the plan and the apply? I recommend yes. It needs the AWS login set up first (I recommend a login with no stored AWS key).
+
 ## D-037: The SES event path: the edge Worker, a queue, and the pipeline Worker
 
 **Date:** 2026-12-23
