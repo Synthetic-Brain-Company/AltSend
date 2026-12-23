@@ -17,6 +17,14 @@ export type PipelineSettings = {
   // Seconds are not used: both waits are in milliseconds, as whole numbers above 0.
   PAUSED_RETRY_AFTER_MS?: string;
   SES_RETRY_AFTER_MS?: string;
+  // The sweep (D-036). A message is stale when no job has reached it for this long, in
+  // milliseconds. It must be larger than both waits above (see `readSweepConfig`).
+  SWEEP_MIN_AGE_MS?: string;
+  // The most messages one sweep run puts back on the queue.
+  SWEEP_BATCH_SIZE?: string;
+  // How long a claimed message may stay `queued` before the sweep fails it with
+  // `outcome_unknown`, in milliseconds (D-036).
+  STUCK_CLAIM_MIN_AGE_MS?: string;
 };
 
 type SettingName = keyof PipelineSettings;
@@ -66,5 +74,27 @@ export function readDeliverConfig(settings: PipelineSettings): DeliverMessageCon
   return {
     pausedRetryAfterMs: wholeNumber(settings, "PAUSED_RETRY_AFTER_MS"),
     sesRetryAfterMs: wholeNumber(settings, "SES_RETRY_AFTER_MS"),
+  };
+}
+
+export type SweepConfig = { minAgeMs: number; batchSize: number; stuckClaimMinAgeMs: number };
+
+// The sweep puts a job back for a message that no job has reached for `minAgeMs`. A held job
+// puts itself back every `PAUSED_RETRY_AFTER_MS` or `SES_RETRY_AFTER_MS`. If `minAgeMs` were not
+// larger than both, the sweep would add a second job for every held message, and each of those
+// would be held and put back again, so the jobs would multiply. So the setting is refused
+// unless it is larger than both waits.
+export function readSweepConfig(settings: PipelineSettings): SweepConfig {
+  const { pausedRetryAfterMs, sesRetryAfterMs } = readDeliverConfig(settings);
+  const minAgeMs = wholeNumber(settings, "SWEEP_MIN_AGE_MS");
+  if (minAgeMs <= Math.max(pausedRetryAfterMs, sesRetryAfterMs)) {
+    throw new Error(
+      "The setting SWEEP_MIN_AGE_MS must be larger than PAUSED_RETRY_AFTER_MS and SES_RETRY_AFTER_MS. Raise it.",
+    );
+  }
+  return {
+    minAgeMs,
+    batchSize: wholeNumber(settings, "SWEEP_BATCH_SIZE"),
+    stuckClaimMinAgeMs: wholeNumber(settings, "STUCK_CLAIM_MIN_AGE_MS"),
   };
 }

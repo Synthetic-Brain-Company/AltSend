@@ -1,0 +1,2 @@
+ALTER TABLE "messages" ADD COLUMN "last_queued_at" timestamp with time zone;--> statement-breakpoint
+CREATE INDEX "messages_sweep_idx" ON "messages" USING btree ("created_at") WHERE "messages"."status" = 'queued' and "messages"."sending_started_at" is null;

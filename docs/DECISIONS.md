@@ -2,6 +2,68 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-036: The sweep for saved emails that no job has reached
+
+**Date:** 2026-12-23
+**Status:** Proposed. Mridu said "Yes, build the sweep", after I asked about a sweep for saved emails that have no queue job. Then Mridu said "Yes, add that", after I asked whether the sweep should also fail claims that nobody finished. Both parts are in this decision. The design is the agent's. Please review once. Three questions are open at the end.
+
+**The problem.** The door (D-035) saves an email and then queues a job. If the queue fails, or if the queue drops a job after its last try (it goes to the dead-letter queue, D-032), the email stays `queued` in Postgres and nothing ever sends it.
+
+**The hard part.** The queue cannot be asked what it holds. So the sweep cannot see "this message has no job". It can only see "this message is still `queued`, nobody has claimed it, and no job has reached it for a while". A held message (D-032) is in that state for a long time on purpose: its job puts itself back on the queue every minute or so. If the sweep added a job for every such message, each run would add one more job for every held message, and each of those would also be held and put back. The jobs would multiply.
+
+**The answer: one new column, `messages.last_queued_at`.** It is empty at first. Two things write it:
+- The queue Worker, each time it holds a job and sends a new delayed one.
+- The sweep, each time it queues a job for a message.
+
+A message is stale only when `created_at` and `last_queued_at` are both older than the cutoff. A held message is stamped every minute or so, so it is never stale. A message whose job is lost stops being stamped, and after the cutoff the sweep puts one job back and stamps it. Migration `0011`: one nullable column and one partial index (`status = 'queued'` and no claim). Nothing is removed.
+
+**Why the setting is checked.** `SWEEP_MIN_AGE_MS` must be larger than both `PAUSED_RETRY_AFTER_MS` and `SES_RETRY_AFTER_MS`. If it were not, a held message could look stale between two stamps, and the jobs would multiply. The Worker refuses the setting and throws before it touches the database, so a wrong number cannot cause it.
+
+**What the sweep does.**
+- It runs on a schedule (Cron Trigger) in the pipeline Worker. `wrangler.jsonc` has `*/5 * * * *` (every 5 minutes).
+- It finds up to `SWEEP_BATCH_SIZE` transactional messages that are `queued`, unclaimed, and stale. The oldest come first.
+- It sends them to the queue in groups of 100 (the queue's limit for one call), and stamps each group right after the queue took it. If the queue fails, that group is not stamped, so the next run tries it again, and the run stops with an error. If the stamp fails after the queue took the group, the next run queues a second job for those messages. That is safe: the queue job sends an email once (D-030). A third job is stopped by the stamp.
+- The job is the same two IDs as the door sends. The tests check that the queue Worker reads it.
+- The log line holds counts only.
+
+**What the first part leaves alone.** A message that was claimed (`sending_started_at` is set): the queue job never sends it again anyway (D-030), and part two (below) handles it. A message that is not `queued`. Marketing messages: they will go through Workflows.
+
+**Part two: the claims nobody finished.** The queue job claims a message (`sending_started_at`) before it calls SES. If the worker dies after that, the claim stays and the message stays `queued` for good. The job never sends it again, because SES may have taken it. Now each run also fails such a message:
+- It finds up to `SWEEP_BATCH_SIZE` transactional messages that are still `queued` and were claimed before `STUCK_CLAIM_MIN_AGE_MS` ago. The oldest claim comes first.
+- It marks each one `failed` with `outcome_unknown`. This is the same result as when the answer from SES is lost, so a person can see the message. A later delivery event can still move it up to delivered.
+- It writes one `message.failed` row in the activity log for each one, with IDs only. This is a message changing state, so it is logged, unlike a re-queue.
+- It does this first in the run. It needs only the database, so a queue that is down cannot stop it.
+- The update checks the conditions again. A message that a worker marked `sent` a moment ago is not touched, and two sweeps that run together fail each message once. A test makes this race happen on purpose, with two database connections.
+- `STUCK_CLAIM_MIN_AGE_MS` has no default. I recommend 900000 (15 minutes).
+- Migration `0012`: one partial index, `messages_stuck_claim_idx`. It holds only the claimed messages that are still `queued`, so it stays small. Nothing is removed.
+
+**A slow worker, not a dead one.** If a worker is only slow and SES answers after the sweep failed the message, the status stays `failed` with `outcome_unknown` (the status moves only from `queued`), but the SES ID and the sent time are saved. A test shows this. A delivery event can then still match the message. By reading the code (not tested here), the activity log then also gets a `message.sent` row after the `message.failed` row. I did not change that.
+
+**Not logged per message.** A re-queue is an internal retry, not a customer action, and a long outage could make thousands of rows. The run logs counts. If you want every re-queue in the activity log, say so.
+
+**Code.** `findStaleQueuedMessages`, `markMessagesQueued` and `failStuckClaims` in `packages/core`. The run itself (`runSweep`) and the settings (`readSweepConfig`) in `apps/pipeline`, with no runtime imports, so they are tested with no database. The `scheduled()` handler is in `apps/pipeline/src/index.ts`.
+
+**Packages.** None added.
+
+**Tests.**
+- 32 database tests for the three core functions. 16 are for the first two (every filter, both boundaries, the order, the limit, the account check). 16 are for `failStuckClaims`: every filter, the cutoff and its boundary, the order and the limit, one activity row, a second call that finds nothing, two sweeps at once, the race with a worker that marks the message `sent`, and a slow worker that finishes late.
+- 14 plain tests for `runSweep` (the order of queue then stamp, the groups of 100, a queue that fails, a stamp that fails, one clock read, and the claims step: its age, its count, that it comes first) and 9 for the settings (including the rule that the age must be larger than both waits).
+- 13 tests in the real Cloudflare runtime with a real Postgres. One of them is the one that matters most: an old message on a paused stream is held by the queue Worker, which stamps it. The sweep then leaves it alone. When the stamp gets old, the sweep puts a job back. Two more show that a stuck claim is failed, a recent claim is left alone, and the claims are failed even when the queue is down.
+- Deliberate breaks, first part: 27 breaks, all 27 failed a test at once. Two of them first failed for the wrong reason (a Date in raw SQL), so I redid them, and then each failed exactly the test written for them.
+- Deliberate breaks, part two: 23 breaks. 22 failed a test at once. One survived: removing the conditions from the update step. I wrote the race test for it, and then it failed. One break was named wrong ("after the queue step" really removed the step), so I ran a real order break too, and it failed tests.
+- Old tests that changed, inputs and expected values only. `sweep.test.ts`: the default dependencies gain `failStuck`, the config gains `stuckClaimMinAgeMs`, and three expected results gain `failedStuck: 0`. `pipeline-settings.test.ts`: the good settings and the expected config gain the new setting, and the two "no default" and "bad value" lists gain its name (more cases, none removed). `sweep.workers.test.ts`: the settings gain the new setting, the log check gains `failedStuck`, and one test that left a claimed message alone now gives it a 5-minute claim instead of a 40-minute one, because the new step would fail a 40-minute claim. The test still checks the same thing. No test was removed, skipped or loosened.
+
+**Not done here.**
+- An alert when the sweep finds many messages, or fails many stuck claims. A large number means the queue, a worker or the door has a problem.
+- Anything for the marketing queue.
+- No deploy. The Hyperdrive binding is still missing, so the sweep cannot run in production yet.
+
+Open questions for Mridu:
+1. **How old before a message is stale?** I recommend `SWEEP_MIN_AGE_MS` of 900000 (15 minutes). A normal job finishes in seconds, and a held job is stamped every few minutes, so 15 minutes is far from both. A shorter time fixes a lost email sooner but risks a mistake if a wait setting grows.
+2. **How often does it run, and how many at a time?** I recommend every 5 minutes and `SWEEP_BATCH_SIZE` of 500. Worst case a lost email waits about 20 minutes. The cron time is in `wrangler.jsonc`. The batch size is a setting.
+3. **Should the second part (the stuck claims) be built?** **Answered by Mridu: "Yes, add that".** Built as part two, with `outcome_unknown` after 15 minutes. It uses the rule of D-030 question 2: we do not send again when we cannot tell if SES took the email. That question is still open for Mridu.
+4. **Should each re-queue go in the activity log?** I recommend no, counts only.
+
 ## D-035: The API door, with one route: `POST /v1/emails`
 
 **Date:** 2026-12-23
@@ -212,7 +274,7 @@ Open questions for Mridu:
 - SES said to slow down and did not take the email: the claim is given back and the job answers "try again in 5 seconds" (a setting).
 - SES may have taken it (a dropped connection, a server error, an answer we could not read) or the worker crashed: the job does **not** send again. The message is `failed` with `outcome_unknown`, because a second send could reach the person twice. A later delivery event still moves it up to `delivered`. I tested that too.
 
-A crash between the claim and the answer leaves the claim set and the status `queued`. The job never sends that message again. A sweep that finds such messages is not built (see below).
+A crash between the claim and the answer leaves the claim set and the status `queued`. The job never sends that message again. The sweep in D-036 finds such a message after a wait (`STUCK_CLAIM_MIN_AGE_MS`) and marks it `failed` with `outcome_unknown`.
 
 **Table change (migration `0009`, additive).** Four nullable columns on `messages`: `sending_started_at`, `sent_at`, `ses_message_id`, `failure_code`. The failure code is a short word. It holds no address and no text from SES. The log row (`message.sent` or `message.failed`) names the message by ID only.
 
@@ -233,7 +295,7 @@ Open questions for Mridu:
 1. **Where is the body kept?** **Answered by Mridu: use R2 ("Use R2 for bodies").** The key is `accountId/messageId`. `sendTransactional` will write the body when it saves the message, and the queue job reads it by ID. Built in D-031.
 2. **Is "failed, outcome unknown" the right choice when we cannot tell if SES took the email?** I recommend yes. The cost is that a rare email may be lost without a retry. The other way (send again) can send one email twice, which is worse for a password reset or a receipt.
 3. **How long should a paused stream wait before the job looks again, and how long after SES says slow down?** I used 60 seconds and 5 seconds in the tests only. There are no defaults in the code. I recommend 60 and 5 in `wrangler.jsonc` `vars`.
-4. **Should a message that stays claimed after a crash be found by a sweep?** I recommend yes, as a Cron job that marks it `failed` with `outcome_unknown` after 15 minutes, so a person can see it. It is not built.
+4. **Should a message that stays claimed after a crash be found by a sweep?** **Answered by Mridu: "Yes, add that" (see D-036).** A Cron job marks it `failed` with `outcome_unknown` after a wait. I recommend 15 minutes.
 
 ## D-029: The send limiter Durable Object, the first Cloudflare piece
 

@@ -327,6 +327,8 @@ describe("the queue Worker", () => {
         expect(requeued).toEqual([{ job, options: { delaySeconds: 60 } }]);
         expect(sesCalls.length).toBe(before);
         expect(await rowOf(job.messageId)).toMatchObject({ status: "queued" });
+        // The sweep must see that a job is on its way (D-036).
+        expect((await rowOf(job.messageId))?.lastQueuedAt).not.toBeNull();
       } finally {
         await db.delete(streamPauses).where(eq(streamPauses.id, pause.id));
       }

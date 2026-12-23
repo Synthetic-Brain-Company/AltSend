@@ -12,3 +12,11 @@ SES_CONFIGURATION_SET=example-config-set
 # How long a held job waits before it is tried again, in milliseconds.
 PAUSED_RETRY_AFTER_MS=60000
 SES_RETRY_AFTER_MS=5000
+
+# The sweep (D-036). How long no job may reach a saved email before the sweep adds one, in
+# milliseconds. It must be larger than both waits above. And how many emails one run handles.
+SWEEP_MIN_AGE_MS=900000
+SWEEP_BATCH_SIZE=500
+# How long a claimed email may stay unfinished before the sweep marks it failed (outcome_unknown),
+# in milliseconds (D-036).
+STUCK_CLAIM_MIN_AGE_MS=900000

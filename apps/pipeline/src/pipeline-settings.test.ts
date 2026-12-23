@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { type PipelineSettings, readDeliverConfig, readSesConfig } from "./pipeline-settings.js";
+import {
+  type PipelineSettings,
+  readDeliverConfig,
+  readSesConfig,
+  readSweepConfig,
+} from "./pipeline-settings.js";
 
 const good: PipelineSettings = {
   SES_REGION: "us-east-1",
@@ -148,5 +153,83 @@ describe("readDeliverConfig", () => {
     expect(readDeliverConfig({ ...good, PAUSED_RETRY_AFTER_MS: "0060" }).pausedRetryAfterMs).toBe(
       60,
     );
+  });
+});
+
+describe("readSweepConfig", () => {
+  const withSweep: PipelineSettings = {
+    ...good,
+    SWEEP_MIN_AGE_MS: "900000",
+    SWEEP_BATCH_SIZE: "500",
+    STUCK_CLAIM_MIN_AGE_MS: "1800000",
+  };
+
+  it("reads the ages and the batch size", () => {
+    expect(readSweepConfig(withSweep)).toEqual({
+      minAgeMs: 900000,
+      batchSize: 500,
+      stuckClaimMinAgeMs: 1800000,
+    });
+  });
+
+  it.each(["SWEEP_MIN_AGE_MS", "SWEEP_BATCH_SIZE", "STUCK_CLAIM_MIN_AGE_MS"] as const)(
+    "has no default for %s: a missing or empty setting is an error that names it",
+    (name) => {
+      for (const value of [undefined, ""]) {
+        expect(() => readSweepConfig({ ...withSweep, [name]: value })).toThrow(
+          `The setting ${name} is not set.`,
+        );
+      }
+    },
+  );
+
+  it.each(["SWEEP_MIN_AGE_MS", "SWEEP_BATCH_SIZE", "STUCK_CLAIM_MIN_AGE_MS"] as const)(
+    "refuses a bad %s, and does not show the value",
+    (name) => {
+      for (const value of ["0", "-5", "1.5", "1e6", "12abc", " 10", "9007199254740993"]) {
+        try {
+          readSweepConfig({ ...withSweep, [name]: value });
+          throw new Error("This should be refused.");
+        } catch (error) {
+          expect(String(error)).toContain(`The setting ${name} must be a whole number`);
+          expect(String(error)).not.toContain(`(${value})`);
+        }
+      }
+    },
+  );
+
+  it("needs the two waits too, so a held job and the sweep cannot disagree", () => {
+    const without = (name: keyof PipelineSettings): PipelineSettings => {
+      const copy = { ...withSweep };
+      delete copy[name];
+      return copy;
+    };
+    expect(() => readSweepConfig(without("PAUSED_RETRY_AFTER_MS"))).toThrow(
+      "The setting PAUSED_RETRY_AFTER_MS is not set.",
+    );
+    expect(() => readSweepConfig(without("SES_RETRY_AFTER_MS"))).toThrow(
+      "The setting SES_RETRY_AFTER_MS is not set.",
+    );
+  });
+
+  it("refuses an age that is not larger than both waits, or the jobs would multiply", () => {
+    const message =
+      "The setting SWEEP_MIN_AGE_MS must be larger than PAUSED_RETRY_AFTER_MS and SES_RETRY_AFTER_MS. Raise it.";
+    // Smaller than the paused wait, equal to it, and smaller than the SES wait.
+    expect(() => readSweepConfig({ ...withSweep, SWEEP_MIN_AGE_MS: "59999" })).toThrow(message);
+    expect(() => readSweepConfig({ ...withSweep, SWEEP_MIN_AGE_MS: "60000" })).toThrow(message);
+    expect(() =>
+      readSweepConfig({ ...withSweep, SWEEP_MIN_AGE_MS: "6000", PAUSED_RETRY_AFTER_MS: "1000" }),
+    ).not.toThrow();
+    expect(() =>
+      readSweepConfig({
+        ...withSweep,
+        SWEEP_MIN_AGE_MS: "6000",
+        PAUSED_RETRY_AFTER_MS: "1000",
+        SES_RETRY_AFTER_MS: "6000",
+      }),
+    ).toThrow(message);
+    // One millisecond larger is enough.
+    expect(readSweepConfig({ ...withSweep, SWEEP_MIN_AGE_MS: "60001" }).minAgeMs).toBe(60001);
   });
 });

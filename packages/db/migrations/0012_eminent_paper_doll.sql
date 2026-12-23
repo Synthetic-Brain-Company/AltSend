@@ -1,0 +1,1 @@
+CREATE INDEX "messages_stuck_claim_idx" ON "messages" USING btree ("sending_started_at") WHERE "messages"."status" = 'queued' and "messages"."sending_started_at" is not null;

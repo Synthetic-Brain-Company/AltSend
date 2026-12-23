@@ -4,6 +4,34 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 37: The sweep for saved emails that no job has reached (branch `feat/sweep-unqueued`)
+
+**Date:** 2026-12-23
+**Scope:** Mridu said "Yes, build the sweep". Then Mridu said "Yes, add that" to the sweep also failing claims that nobody finished, so both parts are in this branch and this PR. The branch started from `main` before the API door (PR 38) merged.
+**Done:**
+- Migration `0011`: `messages.last_queued_at` (nullable) and a partial index for the sweep.
+- Migration `0012`: one partial index for the claims that nobody finished.
+- `packages/core`: `findStaleQueuedMessages`, `markMessagesQueued` and `failStuckClaims` (marks a claim that nobody finished `failed` with `outcome_unknown`, and writes the activity row).
+- `apps/pipeline`: `runSweep` (the claims step runs first), `readSweepConfig` (the age must be larger than both waits, and `STUCK_CLAIM_MIN_AGE_MS` has no default), a `scheduled()` handler, and a Cron Trigger (every 5 minutes). The queue Worker now stamps a message each time it holds its job, so the sweep never adds a second job for a held message.
+- D-036, a glossary row, the roadmap line, example values for the three new settings. D-030 now points to D-036 for the stuck claims, and the old "not done" note in `deliver-message.ts` is gone.
+
+**Packages:** none added.
+**Decisions:** D-036 (Proposed), with three open questions: the age (15 minutes), the schedule and batch size (5 minutes, 500), and logging. The question about the stuck claims is answered ("Yes, add that").
+**Checked:**
+- `pnpm typecheck`: 15 of 15. `pnpm lint`: clean.
+- `pnpm test`: 352 (23 new in all). `pnpm test:safeguards`: 50. `pnpm test:db`: 326 (32 new in all). `pnpm db:check`: no drift.
+- `pnpm test:workers`: 40 (13 new in all), exit status 0. Real Postgres, R2 and the limiter object.
+- `wrangler deploy --dry-run` bundles the pipeline Worker (498 KiB, 111 KiB compressed). Nothing was deployed.
+- **Test change:** old tests changed in inputs and expected values only (the new setting, the new dependency, `failedStuck` in the result and the log). One Workers test now gives its claimed message a 5-minute claim instead of 40 minutes, because the new step would fail a 40-minute claim. No test was removed, skipped or loosened. Details in D-036.
+- **Test strength:** first part, 27 deliberate breaks, all 27 failed a test at once. Part two, 23 breaks: 22 failed at once, 1 survived (the update step without its conditions), and a new race test now catches it. One break was named wrong, so I ran a real order break too.
+- Not run, because the scripts do not exist yet: `test:access`, `test:approval`, `size`.
+
+**Not done:** an alert for a large sweep, the marketing queue, the Hyperdrive binding. A slow worker that finishes after its message was failed leaves a `message.sent` activity row after the `message.failed` row (found by reading the code, not changed).
+
+**Status:** Complete. PR 38 (the API door) merged first, so I merged `main` into this branch and kept both entries in `docs/DECISIONS.md` and `docs/SESSION_LOG.md`, newest first. In `docs/ROADMAP.md` I removed the API door from the "Next" list of the send path, because it is done.
+
+---
+
 ## Session 36: The API door (branch `feat/api-door`)
 
 **Date:** 2026-12-23
