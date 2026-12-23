@@ -57,7 +57,12 @@ export type ServiceError = {
     | "sender_domain_not_allowed"
     | "sender_domain_not_found"
     | "sender_domain_not_verified"
-    | "recipient_suppressed";
+    | "recipient_suppressed"
+    | "invalid_key"
+    | "invalid_key_name"
+    | "invalid_scopes"
+    | "key_not_found"
+    | "missing_scope";
   message: string;
   field?: string;
 };

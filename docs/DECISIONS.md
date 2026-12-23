@@ -2,6 +2,44 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-034: API keys, and a send that checks who is calling
+
+**Date:** 2026-12-23
+**Status:** Proposed. Mridu said "Build the API door" and then chose to build the keys first and the door second, with one route (send an email). This is the keys part. The details below are the agent's choices. Please review once.
+
+**Why keys come first.** D-006 (question 3) says no door may call the send function before there is a way to know who is calling. The API door needs it, so this PR builds it. The door is the next PR.
+
+**What a key is.** One row in a new table `api_keys` (migration `0010`, one new table, nothing removed). A key belongs to one account. It has a name (1 to 100 characters), a list of scopes, and a last-4 so a person can tell keys apart. It never has a role. The ID starts with `key_`.
+
+**The secret.** `sk_` and then 43 random characters (32 random bytes). It is shown once, when the key is made, and it is not saved. Only its SHA-256 hash is saved. The secret holds 256 bits of randomness, so a plain SHA-256 is enough: a slow hash would only add cost to every request. The hash is unique in the table. The tests check that no column holds the secret, not even a part of it, and that the activity log holds neither the secret nor its hash.
+
+**Scopes.** One for now: `emails:send`. The list is in the code (`API_KEY_SCOPES`). A scope is added when a route needs it, and never removed or renamed (CLAUDE.md, rule 8). A key row with a scope the code does not know gets nothing from it.
+
+**The functions, in `packages/core`.**
+- `createApiKey`: checks the name and scopes, saves the key and a log entry (`api_key.created`) in one transaction, and returns the secret once.
+- `authenticateApiKey`: takes a secret and gives back a caller: the account, the key ID and the scopes. A badly formed, unknown or revoked secret all get the **same** answer (`invalid_key`), so a caller cannot tell them apart. A badly formed secret costs no database call.
+- `revokeApiKey`: stops a key for good. Another account's key, or one that does not exist, is `key_not_found`. Revoking twice is fine and writes one log entry (`api_key.revoked`).
+- `sendTransactionalAs(db, caller, input, deps)`: **the send that doors call.** It checks that the caller has `emails:send` (else `missing_scope`), takes the account from the caller, and writes the key as the actor. The input has no account and no actor. Even if a door sneaks an `accountId` into the input, the caller's account wins. The tests prove it.
+- `sendTransactional` (with the account and actor in its input) stays, because the tests and internal code use it. Doors must call only `sendTransactionalAs`.
+
+**New error codes** (stable, additive): `invalid_key`, `invalid_key_name`, `invalid_scopes`, `key_not_found`, `missing_scope`. A door will answer `invalid_key` with 401 and `missing_scope` with 403.
+
+**Packages.** None added. SHA-256 and random bytes come from Web Crypto, which Node and Workers both have.
+
+**Tests.** 28 tests in two files and 1 for the table's own rules (a repeated hash, empty scopes, a bad last-4, a bad name, an unknown account). 21 deliberate breaks of the code: all 21 failed a test at once.
+
+**Not done here.**
+- **No route and no way to make a key in production.** Nothing calls `createApiKey` yet. Who may make or revoke a key needs roles (D-025 item 11), which are not built. Until the dashboard exists, a key can only be made by a test or by a person with database access. The door in the next PR can be tested but cannot be used by a customer yet.
+- **Limits, the approval mode (`pending_approval`) and the kill switch.** CLAUDE.md says agent keys have them. They come with the agent and approval work. This PR does not make any key an agent key.
+- **A last-used time** for a key. It would write to the database on every request. Add it when the dashboard needs it.
+- **The other core functions** (`createSenderIdentity`, `suppressAddress` and so on) still take an account and an actor. D-025 item 11 wants all of them to take the caller. Each moves over when a door needs it.
+- **Roles and people** as callers. `KeyCaller` is the only kind of caller so far.
+
+Open questions for Mridu:
+1. **How is the first key made for a real customer?** I recommend that a signed-in person makes keys in the dashboard (needs roles and Better Auth), and that until then, no customer can send through the API. The other way is a small command that makes a key for an account, run by a person with database access. It is quick to build, but it gives the production database a second way in.
+2. **Is `sk_` right for the start of a secret?** It is a plain format, with no product name in it, so it needs no change if the name changes. A prefix like `sk_live_` and `sk_test_` would help people see which is which. I recommend waiting until there is a test mode.
+3. **Is one scope enough for now?** I recommend yes. The next scopes come with the routes: reading an email, contacts and domain status.
+
 ## D-033: A refused SES key holds the message and does not fail it
 
 **Date:** 2026-12-22

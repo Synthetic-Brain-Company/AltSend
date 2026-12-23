@@ -4,6 +4,30 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 35: API keys and a checked send (branch `feat/api-keys`)
+
+**Date:** 2026-12-23
+**Scope:** Mridu said "Build the API door". The door needs a way to know who is calling, and your own rule says no door may send before that exists. I asked, and Mridu chose: keys first, then the door, with one route (send an email). This PR is the keys.
+**Done:**
+- Table `api_keys` (migration `0010`, one new table). `packages/db` exports it.
+- `packages/core`: `createApiKey`, `authenticateApiKey`, `revokeApiKey`, and `sendTransactionalAs`, the send that checks the caller's scope and takes the account from the caller.
+- Five new error codes. A glossary row, the roadmap line, D-034.
+
+**Packages:** none added. Secrets and hashes use Web Crypto.
+**Decisions:** D-034 (Proposed), with three open questions: how the first customer key is made, the `sk_` format, and one scope for now.
+**Checked:**
+- `pnpm typecheck`: 15 of 15. `pnpm lint`: clean.
+- `pnpm test`: 329 (5 new). `pnpm test:safeguards`: 50. `pnpm test:db`: 294 (23 new). `pnpm db:check`: no drift. `pnpm test:workers`: 27, exit status 0.
+- **Test change:** no old test changed.
+- **Test strength:** 21 deliberate breaks, all 21 failed a test at once.
+- Not run, because the scripts do not exist yet: `test:access`, `test:approval`, `size`.
+
+**Not done:** the door itself (next PR), a way to make a key in production, key limits, the approval mode and the kill switch, a last-used time, and the move of the other core functions to a caller.
+
+**Status:** Complete for the keys. Nothing calls them yet, so customers see no change.
+
+---
+
 ## Session 34: A refused SES key holds the message (branch `fix/ses-auth-hold-and-retry`)
 
 **Date:** 2026-12-22

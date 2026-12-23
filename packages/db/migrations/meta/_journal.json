@@ -71,6 +71,13 @@
       "when": 1797956818726,
       "tag": "0009_bumpy_rage",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798016604450,
+      "tag": "0010_complex_lizard",
+      "breakpoints": true
     }
   ]
 }
