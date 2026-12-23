@@ -11,7 +11,7 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "test": "vitest run --passWithNoTests --exclude \"**/*.db.test.ts\" --exclude \"**/*.workers.test.ts\"",
-    "test:workers": "pnpm --filter @altsend/pipeline run test:workers",
+    "test:workers": "pnpm --filter @altsend/pipeline --filter @altsend/api run test:workers",
     "test:db": "vitest run db.test",
     "db:generate": "pnpm --filter @altsend/db run db:generate",
     "db:migrate:local": "pnpm --filter @altsend/db run db:migrate:local",

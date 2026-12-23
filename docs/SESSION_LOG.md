@@ -4,6 +4,33 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 36: The API door (branch `feat/api-door`)
+
+**Date:** 2026-12-23
+**Scope:** Mridu said "Yes, build the door" after PR 37 (the keys) merged. One route: `POST /v1/emails`.
+**Done:**
+- `apps/api`: a Hono Worker. It checks the key, reads the body with a size limit, validates it with Zod, saves with `sendTransactionalAs`, puts a two-ID job on the transactional queue, and answers `202`.
+- Settings with no defaults (`MAX_REQUEST_BYTES`), `wrangler.jsonc`, a Workers test config. `pnpm test:workers` runs both apps.
+- `docs/API.md` (the contract, new), D-035, the roadmap line.
+
+**Packages:** `hono` 5.0.5 and `zod` 4.6.7 (approved earlier), and `wrangler` and `@cloudflare/vitest-plugin` as dev dependencies of `apps/api`, at the same versions as `apps/pipeline`.
+**Decisions:** D-035 (Proposed), with four open questions: the size limit, a required `Idempotency-Key`, unknown fields, and a rate limit for each key.
+**Checked:**
+- `pnpm typecheck`: 15 of 15. `pnpm lint`: clean.
+- `pnpm test`: 396 (67 new). `pnpm test:safeguards`: 50. `pnpm test:db`: 294. `pnpm db:check`: no drift.
+- `pnpm test:workers`: 44 (17 new), exit status 0. Real Postgres, R2 and core.
+- `wrangler deploy --dry-run` bundles the Worker (1,291 KiB, 235 KiB compressed). Nothing was deployed.
+- **Test change:** no old test changed.
+- **Test strength:** 29 deliberate breaks. 28 failed at once. One survived (the declared-size limit allowed exactly the limit only by luck of the test), so I added a test, and then it failed.
+- Not run, because the scripts do not exist yet: `test:access`, `test:approval`, `size`.
+- **A slip I fixed:** I overwrote the line `ENV=development` in `apps/api/.dev.vars.example` and put it back.
+
+**Not done:** other routes, a way to make a key, a rate limit for each key, CORS, the Hyperdrive binding, the sweep, request IDs, an OpenAPI file.
+
+**Status:** Complete for this route. A customer cannot use it until there is a way to make a key and the Hyperdrive binding exists.
+
+---
+
 ## Session 35: API keys and a checked send (branch `feat/api-keys`)
 
 **Date:** 2026-12-23
