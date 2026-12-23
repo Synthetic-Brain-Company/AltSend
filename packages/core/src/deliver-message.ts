@@ -76,11 +76,11 @@ export type DeliveryFailureCode =
   | "body_missing"
   | `mime_${MimeError["code"]}`
   | "ses_invalid_request"
-  | "ses_auth"
   | "ses_rejected"
   | "outcome_unknown";
 
-export type RetryReason = "rate" | "marketing_daily_cap" | "stream_paused" | "ses_throttled";
+export type RetryReason =
+  "rate" | "marketing_daily_cap" | "stream_paused" | "ses_throttled" | "ses_auth";
 
 export type SkipReason = "not_found" | "not_queued" | "already_started" | "unsupported_stream";
 
@@ -99,7 +99,6 @@ export type DeliverMessageResult =
 function failureCodeFor(error: { code: string }): DeliveryFailureCode {
   switch (error.code) {
     case "ses_invalid_request":
-    case "ses_auth":
     case "ses_rejected":
       return error.code;
     default:
@@ -239,21 +238,34 @@ export async function deliverMessage(
     // SES may have taken it. Sending again could send it twice.
     return failAfterClaim(db, input, "outcome_unknown");
   }
+  if (error.code === "ses_auth") {
+    // SES refused our own key. That is a mistake in our setup, not in this message, and the
+    // email was not taken. Failing it would lose every email until someone fixes the key. So it
+    // is held, the same as a slow-down, and goes out once the key works (D-033).
+    await releaseClaim(db, input);
+    return { outcome: "retry", reason: "ses_auth", retryAfterMs: config.sesRetryAfterMs };
+  }
   if (error.retryable) {
     // SES did not take it and said to try later. Giving the claim back lets the retry run.
-    await db
-      .update(messages)
-      .set({ sendingStartedAt: null })
-      .where(
-        and(
-          eq(messages.accountId, accountId),
-          eq(messages.id, messageId),
-          eq(messages.status, "queued"),
-        ),
-      );
+    await releaseClaim(db, input);
     return { outcome: "retry", reason: "ses_throttled", retryAfterMs: config.sesRetryAfterMs };
   }
   return failAfterClaim(db, input, failureCodeFor(error));
+}
+
+// Gives the claim back, so a later try can send the message. Only a message that is still
+// queued changes. Used only when SES did not take the email.
+async function releaseClaim(db: Db, input: DeliverMessageInput) {
+  await db
+    .update(messages)
+    .set({ sendingStartedAt: null })
+    .where(
+      and(
+        eq(messages.accountId, input.accountId),
+        eq(messages.id, input.messageId),
+        eq(messages.status, "queued"),
+      ),
+    );
 }
 
 // The activity log names the message by ID. It never holds an address.

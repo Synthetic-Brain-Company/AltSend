@@ -84,9 +84,17 @@ const sesError = (
   ok: false,
   error: { code, message: "An example error.", ...flags },
 });
-const sesDefiniteError = (
-  code: "ses_invalid_request" | "ses_auth" | "ses_rejected",
-): SendRawEmailResult => ({
+const sesAuthError = (): SendRawEmailResult => ({
+  ok: false,
+  error: {
+    code: "ses_auth",
+    message: "An example error.",
+    retryable: false,
+    maybeSent: false,
+    httpStatus: 403,
+  },
+});
+const sesDefiniteError = (code: "ses_invalid_request" | "ses_rejected"): SendRawEmailResult => ({
   ok: false,
   error: { code, message: "An example error.", retryable: false, maybeSent: false },
 });
@@ -706,7 +714,82 @@ describe("deliverMessage", () => {
       expect(fakes.sent).toHaveLength(2);
     });
 
-    it.each(["ses_invalid_request", "ses_auth", "ses_rejected"] as const)(
+    it("holds the message when SES refuses our key, and sends it once the key works (D-033)", async () => {
+      const setup = await makeAccount();
+      const message = await queue(setup);
+      let answer: SendRawEmailResult = sesAuthError();
+      const fakes = makeFakes({ send: async () => answer });
+      const input = { accountId: setup.accountId, messageId: message.id };
+
+      expect(await deliverMessage(db, fakes.deps, config, input)).toEqual({
+        outcome: "retry",
+        reason: "ses_auth",
+        retryAfterMs: 5_000,
+      });
+      // Not failed, and the claim is given back. Nothing is logged for a hold.
+      expect(await rowOf(message.id)).toMatchObject({
+        status: "queued",
+        sendingStartedAt: null,
+        failureCode: null,
+        sesMessageId: null,
+      });
+      expect(await activityFor(message.id)).toHaveLength(0);
+
+      // The same answer again changes nothing, however often it comes.
+      expect((await deliverMessage(db, fakes.deps, config, input)).outcome).toBe("retry");
+      expect(await rowOf(message.id)).toMatchObject({ status: "queued", failureCode: null });
+
+      answer = { ok: true, sesMessageId: "ses-example-after-fix" };
+      expect(await deliverMessage(db, fakes.deps, config, input)).toEqual({
+        outcome: "sent",
+        sesMessageId: "ses-example-after-fix",
+      });
+      expect(await rowOf(message.id)).toMatchObject({
+        status: "sent",
+        sesMessageId: "ses-example-after-fix",
+      });
+    });
+
+    it("keeps the claim of a message that a delivery event already moved on, when SES refuses our key", async () => {
+      const setup = await makeAccount();
+      const message = await queue(setup);
+      // The event arrives while our call to SES is still open, so the status is no longer "queued".
+      const fakes = makeFakes({
+        send: async ({ messageId }) => {
+          await recordEmailEvent(db, {
+            accountId: setup.accountId,
+            messageId,
+            type: "delivered",
+            sourceEventId: `auth-${messageId}`,
+            occurredAt: NOW,
+          });
+          return sesAuthError();
+        },
+      });
+      await deliverMessage(db, fakes.deps, config, {
+        accountId: setup.accountId,
+        messageId: message.id,
+      });
+      const row = await rowOf(message.id);
+      expect(row.status).toBe("delivered");
+      expect(row.sendingStartedAt).not.toBeNull();
+    });
+
+    it("never fails a message because SES refused our key, for any number of messages", async () => {
+      const setup = await makeAccount();
+      const fakes = makeFakes({ send: async () => sesAuthError() });
+      for (let i = 0; i < 3; i += 1) {
+        const message = await queue(setup);
+        const result = await deliverMessage(db, fakes.deps, config, {
+          accountId: setup.accountId,
+          messageId: message.id,
+        });
+        expect(result.outcome).toBe("retry");
+        expect(await rowOf(message.id)).toMatchObject({ status: "queued", failureCode: null });
+      }
+    });
+
+    it.each(["ses_invalid_request", "ses_rejected"] as const)(
       "fails the message when SES answers %s, and does not try again",
       async (code) => {
         const setup = await makeAccount();
