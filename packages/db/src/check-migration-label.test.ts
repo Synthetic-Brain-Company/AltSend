@@ -184,6 +184,26 @@ describe("check-migration-label", () => {
     expect(result.out).toContain("0001 odd name.sql  DELETES OR CHANGES DATA");
   });
 
+  it("shows a name with a new line in quotes, so a log cannot get fake lines", () => {
+    const odd = `${MIGRATIONS}/0001_x\n::error::fake.sql`;
+    const { dir, base, head } = pullRequest((d) => write(d, odd, DESTRUCTIVE));
+    const result = run(dir, base, head, "false");
+    expect(result.code).toBe(1);
+    expect(result.out).toContain(
+      `"${MIGRATIONS}/0001_x\\n::error::fake.sql"  DELETES OR CHANGES DATA`,
+    );
+    // No line of the output starts with the fake command.
+    expect(result.out.split("\n").some((line) => line.startsWith("::"))).toBe(false);
+  });
+
+  it("shows a safe file with an odd name in quotes too", () => {
+    const odd = `${MIGRATIONS}/0002 caf\u00e9.sql`;
+    const { dir, base, head } = pullRequest((d) => write(d, odd, SAFE));
+    const result = run(dir, base, head, "false");
+    expect(result.code).toBe(0);
+    expect(result.out).toContain(`  "${MIGRATIONS}/0002 caf\\u00e9.sql"\n`);
+  });
+
   it("blames only what the pull request changed, not what main got in the meantime", () => {
     // main: base commit A, then a commit M with a data-deleting migration.
     // pull request: branched from A, adds only a safe migration.

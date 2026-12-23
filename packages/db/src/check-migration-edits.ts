@@ -10,7 +10,7 @@
 // Exit codes: 0 fine, 1 a file that is in main was changed, 2 could not check.
 // It prints file names and short reasons. It never prints what is in a file.
 import { spawnSync } from "node:child_process";
-import { journalProblems } from "./migration-check.ts";
+import { journalProblems, shownName } from "./migration-check.ts";
 
 const FOLDER = "packages/db/migrations";
 const JOURNAL = `${FOLDER}/meta/_journal.json`;
@@ -50,12 +50,6 @@ function git(args: string[]): string {
   return result.stdout;
 }
 
-// A name from a pull request is shown as it is only when it is plain. Otherwise it is shown in
-// quotes with its special characters written out, so it cannot add lines or commands to the log.
-function shown(name: string): string {
-  return /^[\x20-\x7e]+$/.test(name) ? name : JSON.stringify(name);
-}
-
 // The point where the pull request branch left main. Files are compared with this point.
 const mergeBase = git(["merge-base", base, head]).trim();
 
@@ -91,7 +85,7 @@ for (let at = 0; at + 1 < words.length; at += 2) {
     try {
       inPullRequest = JSON.parse(git(["show", `${head}:${path}`]));
     } catch {
-      problems.push(`${shown(path)}  is not valid JSON now.`);
+      problems.push(`${shownName(path)}  is not valid JSON now.`);
       continue;
     }
     let found: string[];
@@ -100,11 +94,11 @@ for (let at = 0; at + 1 < words.length; at += 2) {
     } catch {
       fail(2, "Could not read the migration list in main.");
     }
-    for (const problem of found) problems.push(`${shown(path)}  ${problem}`);
+    for (const problem of found) problems.push(`${shownName(path)}  ${problem}`);
   } else {
     const what =
       status === "D" ? "was deleted" : status === "T" ? "changed its type" : "was changed";
-    problems.push(`${shown(path)}  ${what}.`);
+    problems.push(`${shownName(path)}  ${what}.`);
   }
 }
 

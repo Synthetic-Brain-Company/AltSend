@@ -6,9 +6,10 @@
 //
 // It only READS the pull request's files, with `git show`. It never runs them.
 // Exit codes: 0 fine, 1 the label is missing, 2 could not check.
-// It prints file names and rule names. It never prints the SQL.
+// It prints file names and rule names. It never prints the SQL. A file name with special
+// characters is shown in quotes, so it cannot add fake lines to the log.
 import { spawnSync } from "node:child_process";
-import { findDestructive } from "./migration-check.ts";
+import { findDestructive, shownName } from "./migration-check.ts";
 
 const MIGRATIONS = "packages/db/migrations/*.sql";
 
@@ -65,10 +66,10 @@ let flagged = 0;
 for (const file of files) {
   const rules = findDestructive(git(["show", `${head}:${file}`]));
   if (rules.length > 0) {
-    say(`  ${file}  DELETES OR CHANGES DATA: ${rules.join(", ")}`);
+    say(`  ${shownName(file)}  DELETES OR CHANGES DATA: ${rules.join(", ")}`);
     flagged += 1;
   } else {
-    say(`  ${file}`);
+    say(`  ${shownName(file)}`);
   }
 }
 

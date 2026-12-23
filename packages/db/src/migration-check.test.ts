@@ -5,6 +5,7 @@ import {
   type JournalEntry,
   journalProblems,
   pendingEntries,
+  shownName,
 } from "./migration-check.ts";
 
 const entries: JournalEntry[] = [
@@ -94,6 +95,64 @@ describe("findDestructive", () => {
     expect(findDestructive('--> statement-breakpoint\nDROP TABLE "t";')).toEqual(["DROP"]);
     expect(findDestructive("/* note */ DROP TABLE t;")).toEqual(["DROP"]);
     expect(findDestructive("INSERT INTO t (v) VALUES ('a'); DROP TABLE t;")).toEqual(["DROP"]);
+  });
+});
+
+describe("shownName", () => {
+  it("shows a plain name as it is, spaces and punctuation included", () => {
+    expect(shownName("packages/db/migrations/0001_add_note.sql")).toBe(
+      "packages/db/migrations/0001_add_note.sql",
+    );
+    expect(shownName("0001 odd name (1).sql")).toBe("0001 odd name (1).sql");
+    expect(shownName("::error::looks like a command")).toBe("::error::looks like a command");
+  });
+
+  it("shows a name with a new line in quotes, on one line", () => {
+    const shown = shownName("0001.sql\n::error::fake");
+    expect(shown).toBe('"0001.sql\\n::error::fake"');
+    expect(shown).not.toContain("\n");
+  });
+
+  it("shows other control characters in quotes", () => {
+    for (const name of [
+      "a\rb.sql",
+      "a\tb.sql",
+      "a\u0000b.sql",
+      "a\u001b[31mb.sql",
+      "a\u007fb.sql",
+    ]) {
+      const shown = shownName(name);
+      expect(shown.startsWith('"')).toBe(true);
+      expect(shown).toMatch(/^[\x20-\x7e]+$/);
+    }
+  });
+
+  it("writes a character outside ASCII as a code, so it cannot hide or reorder text", () => {
+    expect(shownName("0009 odd\u00e9.sql")).toBe('"0009 odd\\u00e9.sql"');
+    expect(shownName("a\u202eb.sql")).toBe('"a\\u202eb.sql"');
+    expect(shownName("a\u007fb.sql")).toBe('"a\\u007fb.sql"');
+  });
+
+  it("writes a character from outside the first plane as two codes", () => {
+    expect(shownName("a\u{1F600}b.sql")).toBe('"a\\ud83d\\ude00b.sql"');
+  });
+
+  it("only ever returns printable ASCII", () => {
+    for (const name of [
+      "a\nb",
+      "a\u0000b",
+      "caf\u00e9",
+      "\u202e",
+      "\u{1F600}",
+      "x\u2028y",
+      "\u0085",
+    ]) {
+      expect(shownName(name)).toMatch(/^[\x20-\x7e]+$/);
+    }
+  });
+
+  it("shows an empty name in quotes", () => {
+    expect(shownName("")).toBe('""');
   });
 });
 
