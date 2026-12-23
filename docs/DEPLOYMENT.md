@@ -1,8 +1,8 @@
 # Deployment
 
-**Status: Proposed.** Mridu has not confirmed this page. It covers two CI jobs: the one for `infra/` (D-039, AWS) and the one that deploys the Workers (D-040, Cloudflare). Changing the production database from CI is not built yet. When it is built, it goes here.
+**Status: Proposed.** Mridu has not confirmed this page. It covers three CI jobs: the one for `infra/` (D-039, AWS), the one that deploys the Workers (D-040, Cloudflare) and the one that updates the live database (D-042).
 
-The infra job is first on this page. The Workers deploy job starts at "Deploying the Workers".
+The infra job is first on this page. The Workers deploy job starts at "Deploying the Workers". The database job starts at "Updating the live database".
 
 Production changes happen in CI only (`CLAUDE.md`, hard rule 1). Nobody applies infra by hand.
 
@@ -188,7 +188,7 @@ The workflow is `.github/workflows/deploy.yml`. It runs when a change touches `a
 **There is no approve button.** You read and merge every pull request, and the checks must be green first. The merge is the approval.
 
 **What the deploy does not do**
-- It does not change the database. That is a later piece, with its own approval.
+- It does not change the database. A separate job does that, and it waits for your approval (see "Updating the live database" below).
 - It does not set Worker secrets or Worker settings. You set them by hand in Cloudflare (step 4 below). A deploy never removes a secret. It also keeps the plain settings you typed in, because every Worker config has `keep_vars` set to `true`.
 - It does not give any Worker a public address (see "The public address" below).
 - It does not roll back. A person does that in the Cloudflare dashboard.
@@ -234,7 +234,7 @@ If a queue is missing, the deploy fails with a clear error. The names come from 
 
 Each of the two configs also has `localConnectionString`. It is the made-up local address from `compose.yaml` and CI (`altsend` on `localhost:5432`). Cloudflare uses it for local development, and the Workers tests need it to start. Never write a real address there.
 
-**6. Set the repository variable `DEPLOY_ENABLED` to `true`.** The next merge that touches the Workers deploys them.
+**6. Set the repository variable `DEPLOY_ENABLED` to `true`.** The next merge that touches the Workers deploys them. Do the setup of the database job first (see "Updating the live database"), so the tables exist when the Workers start.
 
 ### The public address
 
@@ -252,3 +252,51 @@ The steps after the failed one do not run. Those Workers keep their old version,
 - The build job runs the code of a pull request with no secret and no environment.
 - With `keep_vars`, a setting that you remove from a config file stays in Cloudflare until you remove it there by hand.
 - The pipeline Worker is deployed first, so it can already read the queues before the Workers that fill them are updated.
+
+## Updating the live database
+
+The workflow is `.github/workflows/database.yml` (D-042). It runs the files in `packages/db/migrations` against the live Postgres. **Nobody runs `pnpm db:migrate:production` or `pnpm db:pending` against the live database by hand.** Production changes happen in CI only.
+
+| Job | When | Needs | What it does |
+|---|---|---|---|
+| `review` | After a push to `main` that changes `packages/db/migrations`, or when you start the workflow by hand | Nothing. No secret | Writes the SQL of the new migration files to the run summary, so you can read it before you approve |
+| `migrate` | After `review`, from `main` only, once `DATABASE_ENABLED` is `true` | The `database-production` environment, with a required reviewer | **Waits until you approve in GitHub.** Then it lists what is pending, applies it, and checks that nothing is pending |
+
+It never runs on a pull request. The update holds the live database address, and a pull request can change the workflow.
+
+**What the update does, in order**
+1. Lists the migrations that the database has not run yet (`pnpm db:pending`). It reads only the migration table and prints only file names.
+2. **Stops if a pending migration deletes or changes data.** The words that stop it are `DROP`, `TRUNCATE`, `DELETE FROM`, `RENAME` and a change of a column type. The foreign key rule `ON DELETE` does not count. Words in comments and in quoted text do not count either.
+3. Applies the pending migrations (`pnpm db:migrate:production`). They run in one transaction. If one fails, none of them is kept, and the database stays as it was.
+4. Lists again and fails if anything is still pending.
+
+**When a migration deletes or changes data.** The job stops at step 2, before it changes anything. Read the SQL. If it is right, open Actions, then Database, then Run workflow (on `main`), tick **allow_destructive**, and approve it again. Nobody else can allow it by accident, because only a manual start has the box. The `destructive-migration` pull request label rule in `CLAUDE.md` still applies. This job is a second stop, not a replacement.
+
+**The order with the code that uses a migration.** Migrations only add things, so the old Workers keep working after one is applied. Merge the migration in its own pull request first. Approve it, and wait for the job to go green. Then merge the code that uses it. The Workers deploy job does not wait for the database job.
+
+### Before you turn it on
+
+Do these in order. Set `DATABASE_ENABLED` last. Nothing here is in the repo.
+
+**1. Get a database address that can change tables.** At your database host (Neon for the beta), copy the **direct** connection string, not the pooled one. On Neon the pooled one has `-pooler` in the host name. The user in it must own the database. Keep it private. It holds the password.
+
+**2. Make the GitHub environment.** Under Settings, Environments, make **`database-production`**.
+- **Required reviewer** = you. Limit deployment branches to `main`.
+- Environment secret **`DATABASE_URL`** = the connection string from step 1.
+
+**3. Set the repository variable `DATABASE_ENABLED` to `true`.**
+
+**4. Start the first run by hand.** The first update has no new migration file to trigger it, so open Actions, then Database, then Run workflow, on `main`. Leave the box off. Read the list, then approve. It applies all the migrations to the empty database. After that, each merge that adds a migration starts it by itself.
+
+### If an update fails
+
+Nothing is half done (step 3 above). Read the log. A wrong migration that was already applied must not be edited. Add a new migration that fixes it. If the database was asleep or not reachable (Neon scales to zero), run the workflow again from the Actions page. The job waits up to 60 seconds for the connection.
+
+### Risks to know (database)
+
+- The secret can change every table. The environment lets only `main` use it, and every run waits for you. Keep write access to the repository small.
+- The word check is a net, not a proof. It does not catch an `UPDATE` that overwrites data, or SQL hidden in a `DO` block. Read the SQL in the run summary. That is what your approval is for.
+- There is no roll back. A wrong update is fixed with a new migration, or from the database host's own history, if its plan keeps one.
+- The review job shows only the files that changed in this push. If an earlier update was never approved, its files are still pending. The list in the `migrate` job shows them all.
+- The script that lists pending migrations runs TypeScript with Node directly. It needs Node 22.18 or newer. The workflow uses the newest Node 22.
+- The Workers reach the database as the same user, through Hyperdrive. A separate user with fewer rights for the Workers would be safer (D-042, question 3).

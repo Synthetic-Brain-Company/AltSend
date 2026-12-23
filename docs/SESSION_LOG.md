@@ -4,6 +4,32 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 44: The CI job that updates the live database (branch `ci/production-database-job`)
+
+**Date:** 2026-12-23
+**Scope:** Mridu chose "production database job" as the next piece, and answered two questions with my recommendations: wait for approval, and stop on migrations that delete or change data (only a manual start can allow them).
+**Done:**
+- `.github/workflows/database.yml`: a `review` job (no secret) that shows the new SQL, and a `migrate` job that waits for approval in the `database-production` environment, lists what is pending, applies it and checks that nothing is pending.
+- `packages/db/src/migration-check.ts` (what is pending, what counts as data-deleting) and `packages/db/src/pending-migrations.ts` (the script). New scripts `db:pending` and `db:migrate:production`, in `packages/db` and at the root.
+- 67 new tests in three files, one of which runs the real script against a real database, and one of which runs the review step in a git repository.
+- `docs/DEPLOYMENT.md`: a new part, "Updating the live database", with setup steps, the flow for data-deleting migrations, failures and risks. D-042.
+
+**Packages:** none. **Actions:** none new.
+**Guard notes:** the guard blocked one command of mine that had the word for deleting a table in it (a search over the migrations). I did not work around it. I used the search tool instead. The guard asks about the workflow path, as it should. I wrote the break script with the file tool.
+**Found on the way:** the update runs all pending migrations in one transaction. A failed migration leaves the database as it was (I checked this on a throwaway database). A tool error from `head` closing a pipe looked like a crash of my script. It was not.
+**Decisions:** D-042 (Proposed). Four open questions: the order of a migration and its code, a label check on pull requests, a database user with fewer rights, and the database host.
+**Checked:**
+- A full rehearsal on an empty throwaway database. `actionlint` clean. Lint and typecheck clean. `pnpm test` 683 passed. `pnpm test:db` 343 passed. Workers tests 79 passed. I stopped the throwaway database.
+- **Test strength:** 67 deliberate breaks. 63 failed a test at once. 4 survived: 3 were real gaps, and I added tests (all 3 now fail). One gives the same result as the original, so no test can tell.
+- No old test changed.
+- **Not checked:** a run on real GitHub, and a real Neon database.
+
+**Not done:** the pull request check for the `destructive-migration` label, a backup before an update, a separate database user for the Workers, the public address of `edge` and `api`.
+
+**Status:** Complete. It stays off until Mridu does the setup and sets `DATABASE_ENABLED`.
+
+---
+
 ## Session 43: The Hyperdrive binding (branch `feat/hyperdrive-binding`)
 
 **Date:** 2026-12-23

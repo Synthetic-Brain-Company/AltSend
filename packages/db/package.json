@@ -7,6 +7,8 @@
     "typecheck": "tsc --noEmit",
     "db:generate": "node --env-file-if-exists=.dev.vars ./node_modules/drizzle-kit/bin.cjs generate",
     "db:migrate:local": "node --env-file-if-exists=.dev.vars ./node_modules/drizzle-kit/bin.cjs migrate",
+    "db:pending": "node src/pending-migrations.ts",
+    "db:migrate:production": "node ./node_modules/drizzle-kit/bin.cjs migrate",
     "db:check": "node --env-file-if-exists=.dev.vars ./node_modules/drizzle-kit/bin.cjs check && node scripts/check-drift.mjs",
     "db:seed": "node --env-file-if-exists=.dev.vars src/seed.ts"
   },

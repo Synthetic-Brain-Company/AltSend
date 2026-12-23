@@ -2,6 +2,45 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-042: The CI job that updates the live database
+
+**Date:** 2026-12-23
+**Status:** Proposed. Mridu asked for "production database job" as the next piece and answered two questions with my recommendations: **the job waits for Mridu's approval**, and **a migration that deletes or changes data stops the job, and only a manual start can allow it.** The rest is the agent's choice. **It has never run against a real database or a real GitHub.** It needs setup that only Mridu can do (see `docs/DEPLOYMENT.md`, "Updating the live database").
+
+**What it is.** A new workflow, `.github/workflows/database.yml`, with two jobs.
+- `review`: no secret, no environment. It writes the SQL of the migration files that changed in the push to the run summary, so the person who approves can read it.
+- `migrate`: after `review`, from `main` only, and only when the variable `DATABASE_ENABLED` is `true`. It uses the environment `database-production`, which has Mridu as a required reviewer, so it **waits for approval**. It lists the pending migrations, applies them, and fails if any is still pending.
+
+It starts after a push to `main` that changes `packages/db/migrations`, or by hand (`workflow_dispatch`). It never runs on a pull request. The only secret is `DATABASE_URL`, and only four steps get it (not the install step).
+
+**Choices I made**
+- **Two new scripts.** `pnpm db:pending` (in `packages/db/src/pending-migrations.ts`) lists the migrations the database has not run, the same way drizzle decides (the newest time in `drizzle.__drizzle_migrations`). It prints only file names, never the address, and exits 0 (fine), 1 (refused) or 2 (could not check). `pnpm db:migrate:production` is the same drizzle command as the local one, but it does **not** read `.dev.vars`, so a file on a laptop can never point it at another database. The logic is in a small module, `packages/db/src/migration-check.ts`.
+- **What counts as data-deleting.** `DROP`, `TRUNCATE`, `DELETE FROM`, `RENAME` and a change of a column type. Comments, quoted text and quoted names are removed before the check. `ON DELETE` in a foreign key does not match. The list is wide on purpose: a wrong match only stops the job. All 13 migrations that exist pass it (a test checks this, so the first run is not stopped).
+- **Why the stop is in the job and not a label check.** `CLAUDE.md` says destructive SQL needs the `destructive-migration` label. No pull request check for that label exists yet. So this job is a second stop. It reads the database to know what is pending, so it also catches a file from an earlier push that was never applied. A manual start has a box, `allow_destructive`, which is off by default. Only that box adds `--allow-destructive`.
+- **All pending migrations run in one transaction.** I checked this: a wrong migration at the end of the list made `drizzle-kit` exit with code 1, and the whole list stayed pending (nothing was kept).
+- **The final check.** After the update, `pnpm db:pending --expect-none` fails if anything is still pending. It guards against a silent fault in the update step.
+- **The Workers deploy does not wait for this job.** See question 1.
+- **No new package and no new action.** It uses `postgres` and `drizzle-kit` (already in `packages/db`) and the same three first-party actions as the other workflows.
+
+**What was checked**
+- **A full rehearsal on a throwaway Postgres:** on an empty database it listed 13 pending, applied them, listed 0, and a second update did nothing. Without `DATABASE_URL`, the update fails.
+- `actionlint`: no problems. Lint, typecheck (15 of 15), `pnpm test` (683 passed), `pnpm test:db` (343 passed), the Workers tests (79 passed), `pnpm db:check`: all clean.
+- **67 new tests.** `packages/db/src/migration-check.test.ts` has 25: the rules, the comments, the quotes, and every existing migration. `packages/db/src/pending-migrations.db.test.ts` has 10: it **runs the real script** against a real database (up to date, a new safe migration, a new data-deleting one with and without the flag, the strict check, an empty database, no address, no connection, a missing file, a missing list). `tests/deploy/database-workflow.test.ts` has 32: when it runs, who approves, where the address goes, the order of the steps, and it **runs the review step's script** in a small git repository.
+- **67 deliberate breaks** of the workflow, the scripts and the code. 63 failed a test at once. 4 survived: 3 showed real gaps (the review step showing files that it should not show, the missing full history for the compare, and a migration file that is listed but missing). I added a test for each, and all three now fail. The fourth is a change that gives the same result (it removes the new line with a comment), so no test can tell the difference.
+- No old test was changed.
+- **Not checked:** a run on real GitHub (the environment, the approval, the summary), and a real Neon database (cold start, the direct address).
+
+**Not done here**
+- A check on pull requests for the `destructive-migration` label.
+- Anything that backs up the database before an update.
+- A separate database user for the Workers.
+
+Open questions for Mridu:
+1. **When one pull request has both a migration and the code that uses it, which goes first?** I recommend two pull requests: the migration first, and the code after the job is green. It is a rule in `docs/DEPLOYMENT.md` and nothing enforces it. The other way is to make the Workers deploy wait for this job, but then every deploy would wait for you too.
+2. **Do you want a pull request check for the `destructive-migration` label?** I recommend yes, as the next small piece. Today only this job stops it.
+3. **Should the Workers use a database user with fewer rights than the one that changes tables?** I recommend yes, before real customers. It needs a second Hyperdrive config.
+4. **Which database host?** The doc assumes Neon (an open decision in `CLAUDE.md`). The direct connection string is needed, not the pooled one.
+
 ## D-041: The Hyperdrive binding, with a placeholder ID
 
 **Date:** 2026-12-23
