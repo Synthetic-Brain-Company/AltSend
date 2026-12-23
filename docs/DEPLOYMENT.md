@@ -226,7 +226,13 @@ If a queue is missing, the deploy fails with a clear error. The names come from 
 | | `SES_EVENTS_MAX_BYTES` | Plain | The largest body it accepts (D-037) |
 | `altsend-api` | `MAX_REQUEST_BYTES` | Plain | The largest request body (D-035) |
 
-**5. Wait for the Hyperdrive binding.** The Workers cannot reach the database until that binding is in their config, and it is not built yet. Do not set `DEPLOY_ENABLED` before then, or the Workers go live and fail at their first database call.
+**5. Make the Hyperdrive config, and put its ID in two files.** The `api` and `pipeline` Workers reach the database through Hyperdrive (D-041). Their configs have the binding, but its ID is a **placeholder of all zeros**, because only you can make the real one.
+- Make the config in the Cloudflare dashboard (Storage and databases, Hyperdrive), with the connection string of your database host. **Turn query caching OFF.** A cached answer must never reach another account (`CLAUDE.md`, Gotchas). From your own computer, the command is `wrangler hyperdrive create <name> --connection-string="<your connection string>" --caching-disabled`. Keep the connection string private. It holds the database password.
+- Copy the ID from the result. The ID is not a secret.
+- In a pull request, replace the all-zero ID with the real one in `apps/api/wrangler.jsonc` and in `apps/pipeline/wrangler.jsonc`. Both Workers use the same ID. (I can make that pull request when you send me the ID.)
+- **The deploy job stops before it sends anything while an all-zero ID is still in either file.** So you cannot deploy by mistake with the placeholder. It cannot check that caching is off. That is a setting in Cloudflare, so check it there.
+
+Each of the two configs also has `localConnectionString`. It is the made-up local address from `compose.yaml` and CI (`altsend` on `localhost:5432`). Cloudflare uses it for local development, and the Workers tests need it to start. Never write a real address there.
 
 **6. Set the repository variable `DEPLOY_ENABLED` to `true`.** The next merge that touches the Workers deploys them.
 

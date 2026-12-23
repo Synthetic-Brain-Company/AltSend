@@ -22,8 +22,19 @@
   "r2_buckets": [{ "binding": "BODIES", "bucket_name": "altsend-bodies" }],
   "queues": {
     "producers": [{ "binding": "TRANSACTIONAL_QUEUE", "queue": "altsend-transactional" }]
-  }
-  // Not here yet, on purpose: the `hyperdrive` binding named HYPERDRIVE. It needs an ID that
-  // Cloudflare gives when the config is made. The setting MAX_REQUEST_BYTES is not here either,
-  // because the number is Mridu's call. See `.dev.vars.example` and D-035.
+  },
+  // The database, through Hyperdrive (D-041). Mridu makes the Hyperdrive config by hand in
+  // Cloudflare, with query caching OFF, so a cached answer never reaches another account. The
+  // `id` below is a PLACEHOLDER of all zeros. Replace it with the real ID, which is not a secret.
+  // The deploy job stops before it sends anything while the placeholder is still here. The
+  // pipeline Worker uses the same Hyperdrive config.
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "00000000000000000000000000000000",
+      "localConnectionString": "postgres://altsend:altsend@localhost:5432/altsend"
+    }
+  ]
+  // The setting MAX_REQUEST_BYTES is not here, because the number is Mridu's call. See
+  // `.dev.vars.example` and D-035.
 }

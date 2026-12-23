@@ -1,9 +1,13 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // These tests read `.github/workflows/deploy.yml` as text and check the rules that keep a deploy
 // to Cloudflare safe (D-040): when it runs, which login it gets, and what it may do. A change that
-// breaks one of them must fail here, before it reaches CI. They do not run the workflow.
+// breaks one of them must fail here, before it reaches CI. They do not run the workflow. The one
+// exception is the check for a placeholder database ID (D-041): its script is run on sample files.
 
 const text = readFileSync(new URL("../../.github/workflows/deploy.yml", import.meta.url), "utf8");
 
@@ -204,6 +208,75 @@ describe("the deploy workflow", () => {
       expect(code).not.toMatch(/set -x|\becho\b|--verbose/);
     });
   });
+
+  // While a Hyperdrive ID is the placeholder (all zeros), nothing may be sent (D-041).
+  describe("the check for a placeholder database ID", () => {
+    const step = deploySteps.find((candidate) => /placeholder/.test(candidate));
+
+    it("comes before the install step and before the first deploy", () => {
+      expect(step).toBeDefined();
+      const at = deploySteps.indexOf(step ?? "");
+      const first = deploySteps.findIndex((candidate) => DEPLOY_COMMAND.test(candidate));
+      const install = deploySteps.findIndex((candidate) => /pnpm install/.test(candidate));
+      expect(at).toBeLessThan(install);
+      expect(at).toBeLessThan(first);
+    });
+
+    it("looks at both Workers that use the database, and needs no login", () => {
+      expect(step).toContain("apps/api/wrangler.jsonc");
+      expect(step).toContain("apps/pipeline/wrangler.jsonc");
+      expect(step).not.toMatch(/CLOUDFLARE_|secrets\.|env:/);
+    });
+
+    // The script is run on sample files. `-e` is what GitHub uses for a `run` step.
+    function runCheck(api: string, pipeline: string): number | null {
+      const lines = (step ?? "").split("\n");
+      const start = lines.findIndex((line) => /^\s+run: \|$/.test(line));
+      const script = lines
+        .slice(start + 1)
+        .map((line) => line.replace(/^ {10}/, ""))
+        .join("\n");
+      const dir = mkdtempSync(join(tmpdir(), "deploy-check-"));
+      try {
+        for (const [app, id] of [
+          ["api", api],
+          ["pipeline", pipeline],
+        ] as const) {
+          mkdirSync(join(dir, "apps", app), { recursive: true });
+          writeFileSync(
+            join(dir, "apps", app, "wrangler.jsonc"),
+            `{\n  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "${id}" }]\n}\n`,
+          );
+        }
+        return spawnSync("bash", ["-e", "-c", script], { cwd: dir }).status;
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+
+    const ZEROS = "0".repeat(32);
+    const REAL = "0123456789abcdef0123456789abcdef";
+
+    it("passes when both IDs are real", () => {
+      expect(runCheck(REAL, REAL)).toBe(0);
+    });
+
+    it("stops when the api ID is the placeholder", () => {
+      expect(runCheck(ZEROS, REAL)).toBe(1);
+    });
+
+    it("stops when the pipeline ID is the placeholder", () => {
+      expect(runCheck(REAL, ZEROS)).toBe(1);
+    });
+
+    it("stops when both IDs are the placeholder", () => {
+      expect(runCheck(ZEROS, ZEROS)).toBe(1);
+    });
+
+    it("lets an ID that only starts with zeros pass", () => {
+      expect(runCheck(`${"0".repeat(31)}1`, `1${"0".repeat(31)}`)).toBe(0);
+    });
+  });
 });
 
 // Two things in each Worker's config decide what a deploy does to Cloudflare (D-040).
@@ -212,6 +285,13 @@ describe("the deploy workflow", () => {
 // - Without `keep_vars`, a deploy removes every plain setting that was typed in by hand in
 //   Cloudflare and is not written in the config. Secrets are never removed.
 describe("the Worker settings", () => {
+  const configs: Record<
+    string,
+    {
+      hyperdrive?: Array<{ binding?: unknown; id?: unknown; localConnectionString?: unknown }>;
+    }
+  > = {};
+
   for (const app of ["pipeline", "edge", "api"]) {
     const raw = readFileSync(new URL(`../../apps/${app}/wrangler.jsonc`, import.meta.url), "utf8");
     const json = raw
@@ -222,7 +302,9 @@ describe("the Worker settings", () => {
       workers_dev?: unknown;
       preview_urls?: unknown;
       keep_vars?: unknown;
+      hyperdrive?: Array<{ binding?: unknown; id?: unknown; localConnectionString?: unknown }>;
     };
+    configs[app] = config;
 
     it(`keeps the public workers.dev address of the ${app} Worker closed`, () => {
       expect(config.workers_dev).toBe(false);
@@ -233,4 +315,35 @@ describe("the Worker settings", () => {
       expect(config.keep_vars).toBe(true);
     });
   }
+
+  // The database goes through Hyperdrive (D-041). Only the Workers that read the database get the
+  // binding. The `edge` Worker only fills a queue, so it gets none.
+  for (const app of ["api", "pipeline"]) {
+    it(`gives the ${app} Worker one Hyperdrive binding named HYPERDRIVE`, () => {
+      const list = configs[app]?.hyperdrive;
+      expect(list).toHaveLength(1);
+      expect(list?.[0]?.binding).toBe("HYPERDRIVE");
+    });
+
+    it(`keeps the Hyperdrive ID of the ${app} Worker in the shape Cloudflare uses`, () => {
+      // The placeholder (all zeros) has this shape too. The deploy job stops while it is there.
+      expect(String(configs[app]?.hyperdrive?.[0]?.id)).toMatch(/^[0-9a-f]{32}$/);
+    });
+
+    it(`gives the ${app} Worker only the local database address of compose.yaml`, () => {
+      // It is used on a developer machine and in tests, never on Cloudflare. A real address must
+      // never be written here.
+      expect(configs[app]?.hyperdrive?.[0]?.localConnectionString).toBe(
+        "postgres://altsend:altsend@localhost:5432/altsend",
+      );
+    });
+  }
+
+  it("uses one Hyperdrive config for both Workers", () => {
+    expect(configs.api?.hyperdrive?.[0]?.id).toBe(configs.pipeline?.hyperdrive?.[0]?.id);
+  });
+
+  it("gives the edge Worker no database binding", () => {
+    expect(configs.edge?.hyperdrive).toBeUndefined();
+  });
 });

@@ -4,8 +4,9 @@ import { type ApiSettings, readApiSettings } from "./api-settings.js";
 import { createApp } from "./app.js";
 import { errorBody, statusFor } from "./errors.js";
 
-// The settings (`MAX_REQUEST_BYTES`) and the HYPERDRIVE binding are not in `wrangler.jsonc`. See
-// the note there and D-035.
+// The setting `MAX_REQUEST_BYTES` is not in `wrangler.jsonc`. See the note there and D-035. The
+// HYPERDRIVE binding is there (D-041), and the Worker still checks for it, so a bad setup gives a
+// clear answer and not a crash.
 type ApiEnv = Env & ApiSettings & { HYPERDRIVE?: { connectionString: string } };
 
 function notSetUp(reason: string): Response {

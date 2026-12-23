@@ -82,6 +82,14 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
+      # An ID of all zeros means the Hyperdrive config was never made (D-041). Stop here, before
+      # any Worker is sent, so the three Workers never end up on different versions. The log shows
+      # the config line that still has the placeholder.
+      - name: Stop if a database ID is still the placeholder
+        run: |
+          if grep -nE '"id": "0{32}"' apps/api/wrangler.jsonc apps/pipeline/wrangler.jsonc; then
+            exit 1
+          fi
       # The install step gets no login. Only the three steps that deploy get it.
       - run: pnpm install --frozen-lockfile
       - name: Check the Cloudflare login settings

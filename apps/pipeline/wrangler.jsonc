@@ -55,9 +55,19 @@
   "vars": { "SES_EVENTS_QUEUE_NAME": "altsend-ses-events" },
   // The sweep (D-036). It runs every 5 minutes and puts a job back for a saved email that no job
   // has reached. The interval is my recommendation and is not confirmed by Mridu.
-  "triggers": { "crons": ["*/5 * * * *"] }
-  // Not here yet, on purpose: the `hyperdrive` binding named HYPERDRIVE. It needs an ID that
-  // Cloudflare gives when the config is made. These settings are not here either, because they
+  "triggers": { "crons": ["*/5 * * * *"] },
+  // The database, through Hyperdrive (D-041). The same Hyperdrive config as the api Worker. Mridu
+  // makes it by hand in Cloudflare, with query caching OFF. The `id` below is a PLACEHOLDER of all
+  // zeros. Replace it with the real ID, which is not a secret. The deploy job stops before it
+  // sends anything while the placeholder is still here.
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "00000000000000000000000000000000",
+      "localConnectionString": "postgres://altsend:altsend@localhost:5432/altsend"
+    }
+  ]
+  // These settings are not here, because they
   // are secrets or Mridu's call: SES_REGION, SES_ACCESS_KEY_ID, SES_SECRET_ACCESS_KEY,
   // SES_SESSION_TOKEN (optional), SES_CONFIGURATION_SET, PAUSED_RETRY_AFTER_MS,
   // SES_RETRY_AFTER_MS, SWEEP_MIN_AGE_MS, SWEEP_BATCH_SIZE and STUCK_CLAIM_MIN_AGE_MS. See

@@ -21,8 +21,8 @@ import { runSweep } from "./sweep.js";
 
 export { SendLimiter } from "./send-limiter.js";
 
-// `HYPERDRIVE` is not in `wrangler.jsonc` yet. A Hyperdrive config needs an ID that Cloudflare
-// gives when the config is made, and nobody has made it (D-032). The Worker checks for it.
+// `HYPERDRIVE` is in `wrangler.jsonc` (D-041). Its ID is a placeholder until Mridu makes the
+// Hyperdrive config in Cloudflare. The Worker still checks for the binding (D-032).
 // `SES_EVENTS_QUEUE_NAME` comes from `vars` in `wrangler.jsonc`. It is typed as plain text here,
 // because the Worker must also work when it is missing or empty (it then means "no SES queue").
 type PipelineEnv = Omit<Env, "SES_EVENTS_QUEUE_NAME"> &

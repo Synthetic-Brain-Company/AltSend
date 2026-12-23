@@ -2,6 +2,37 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-041: The Hyperdrive binding, with a placeholder ID
+
+**Date:** 2026-12-23
+**Status:** Proposed. Mridu asked for "Hyperdrive binding" as the next piece. I asked how to handle the ID that Cloudflare gives, and Mridu chose my recommendation: **build it now with a placeholder, and replace it later.** That settles D-032, question 1. **The real ID does not exist yet.** Mridu must make the Hyperdrive config in Cloudflare.
+
+**What it is.** The `api` and `pipeline` Workers get a `hyperdrive` binding named `HYPERDRIVE` in their `wrangler.jsonc`. The `edge` Worker gets none, because it only fills a queue and never reads the database. Both Workers use one Hyperdrive config, so they have the same ID. The ID is `00000000000000000000000000000000` (the placeholder) until Mridu makes the real config.
+
+**Why a fake ID is safe here.** D-032 worried that a made-up ID is a fake value in the config. So the deploy job (D-040) has a new first step, **"Stop if a database ID is still the placeholder"**. While an all-zero ID is in either file, the deploy stops before it installs or sends anything. This keeps the three Workers from ending up on different versions. `DEPLOY_ENABLED` also stays off until the setup is done.
+
+**Choices I made**
+- **`localConnectionString` is in both bindings.** I found that without it the Workers test runner refuses to start once a binding is in the config, and `wrangler dev` would refuse too. The value is the made-up local address from `compose.yaml` and CI (`altsend` on `localhost:5432`). Cloudflare's docs describe this field as the address for local development. A test makes sure that nothing else is ever written there.
+- **The tests still use `DATABASE_URL`.** I checked this on a database at port 5433, where nothing listens at 5432: all 79 Workers tests passed. So the test configs still decide which database a test uses.
+- **Cost: the tests' own "DATABASE_URL is not set" message can no longer run.** The binding now always exists, so a test with a real database that has no `DATABASE_URL` fails at the connection ("connection attempt failed"). It still fails, so nothing passes by mistake. To keep the advice, the two `vitest.config.ts` files now print the same message as a warning. The old check stays in four test files. It is now dead code. I did not delete it. I only changed comments and the warning, and no test logic.
+- **Two code comments** that said the binding was "not in `wrangler.jsonc`" were changed. The Workers still check for a missing binding, as before.
+
+**What was checked**
+- A dry run of the `api` and `pipeline` Workers builds, and each shows `env.HYPERDRIVE` as a Hyperdrive config. Typecheck and lint are clean.
+- `tests/deploy/deploy-workflow.test.ts` has 15 new tests (43 in all): the new step is first and needs no login; **the step's script is run on sample config files** (placeholder in `api`, in `pipeline`, in both: it stops; real IDs, or an ID that only starts with zeros: it passes); one binding named `HYPERDRIVE` in `api` and `pipeline`; an ID in the shape Cloudflare uses; the same ID in both; only the local address; none in `edge`.
+- 18 deliberate breaks (pattern one zero short, one config skipped, `exit 0`, an inverted check, a login on the step, the step after the install, a renamed or doubled binding, a remote address, a binding in `edge`, and more). All 18 failed a test. None survived.
+- `pnpm test`: 626 passed. The Workers tests with a real throwaway database: 79 passed. I stopped that database. Without `DATABASE_URL`, the warning shows and the database test fails, as it should. `actionlint`: no problems.
+- **Not checked:** a real deploy, and a real Hyperdrive config. I cannot see whether query caching is off. That is a setting in Cloudflare, so `docs/DEPLOYMENT.md` says to check it there.
+
+**Not done here**
+- The real Hyperdrive config and its ID. It needs the database address and password, so only Mridu should make it.
+- Changing the production database from CI.
+- The public address of `edge` and `api`.
+
+Open questions for Mridu:
+1. **Please make the Hyperdrive config with query caching OFF and send me its ID.** The steps are in `docs/DEPLOYMENT.md`, step 5. I will replace the zeros in both files in a small pull request. You can also do that yourself.
+2. **Which piece is next?** I recommend the job that changes the production database from CI, with its own approval. After that, the domains for `api` and `edge`.
+
 ## D-040: The CI job that deploys the Workers
 
 **Date:** 2026-12-23
@@ -42,7 +73,7 @@
 Open questions for Mridu:
 1. **Is "deploy right after the merge, no button" still right once real customers use it?** I recommend yes for the beta. An approval environment can be added later by adding a reviewer in GitHub. No code change is needed.
 2. **Which domains do you want for the `api` and `edge` Workers?** Both stay closed until you choose. This is the same question as D-038, question 2.
-3. **Should the next piece be the Hyperdrive binding?** I recommend yes. The Workers cannot reach the database without it, so `DEPLOY_ENABLED` must wait for it. It needs an ID from Cloudflare that only you can make.
+3. **Should the next piece be the Hyperdrive binding?** Answered: yes. Mridu chose it, and it is built (D-041). The real ID is still to come.
 
 ## D-039: The CI job for `infra/`: check, plan, and apply with approval
 
@@ -407,7 +438,7 @@ Open question for Mridu:
 - No deploy. `wrangler deploy --dry-run` bundles the Worker (490 KiB, 110 KiB compressed).
 
 Open questions for Mridu:
-1. **Who makes the Hyperdrive config, and with what settings?** I recommend you make it with query caching **off** (CLAUDE.md, Gotchas) and give me the ID. The ID is not a secret, so it goes in `wrangler.jsonc`.
+1. **Who makes the Hyperdrive config, and with what settings?** I recommend you make it with query caching **off** (CLAUDE.md, Gotchas) and give me the ID. The ID is not a secret, so it goes in `wrangler.jsonc`. **Answered by Mridu (D-041): build the binding now with a placeholder ID, and replace it later.** The steps for Mridu are in `docs/DEPLOYMENT.md`.
 2. **A wrong or expired SES key would fail every email for good.** **Answered by Mridu: "Hold and retry". Built in D-033.** A refused key now keeps the message `queued`, and the job is held and tried again, so the mail goes out once the key is fixed. The alert for a long hold is not built.
 3. **Are these numbers right?** `max_retries` 5 and `retry_delay` 30 seconds (in `wrangler.jsonc`). I recommend a pause wait of 5 minutes and an SES wait of 5 seconds (D-030 question 3, still open). A held job costs one queue operation each time it comes back, and a paused stream can hold jobs for days, so a wait of 60 seconds is about 1,440 operations a day for each held message.
 4. **Are the names right?** `altsend-transactional`, `altsend-transactional-dlq` and `altsend-bodies`. A deploy makes the queues. The bucket must be made by someone (D-031 question 1).
