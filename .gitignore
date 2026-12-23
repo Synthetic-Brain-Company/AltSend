@@ -9,5 +9,12 @@ coverage/
 !.env.example
 *.log
 .DS_Store
+# OpenTofu: its downloaded providers, its state, and files that hold real values.
+# Keep `.terraform.lock.hcl` and `*.tfvars.example` in the repo.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
 # Made by `wrangler types` (about 700 KB). The typecheck makes it.
 worker-configuration.d.ts
