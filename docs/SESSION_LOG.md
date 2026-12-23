@@ -4,6 +4,32 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 40: Where OpenTofu keeps its state (branch `feat/infra-state-r2`)
+
+**Date:** 2026-12-23
+**Scope:** Mridu answered D-038 question 1 with "Private S3 bucket", then asked whether the app is built for AWS or Cloudflare. Mridu then chose R2 in Cloudflare and said "yes" to adding the setting.
+**Done:**
+- `infra/versions.tf`: the `backend "s3"` block with the fixed R2 settings, and `required_version` raised to `>= 1.10.0` (the first version with `use_lockfile`).
+- `infra/backend.hcl.example`: made-up bucket, key and endpoint. `.gitignore` now ignores `backend.hcl`.
+- `infra/backend.test.ts`: 4 tests that check every setting of the block by exact name and value. I found with a fake S3 server on my machine that OpenTofu ignores a misspelled name in the block, so a typo would turn the state lock off with no error.
+- `infra/README.md`: the state, the keys and the startup command. D-038: a "The state" section, question 1 marked settled, and the CI question now names the two sets of secrets. Roadmap row updated.
+
+**Packages:** none.
+**Decisions:** D-038 question 1 settled: a private R2 bucket. Mridu's question showed that I had suggested S3 without explaining the choice. I should have said first that the app runs on Cloudflare.
+**Checked:**
+- `pnpm lint`, `pnpm typecheck`: clean. `pnpm test`: 561 passed (4 are new). `tofu fmt`, `tofu validate`: clean. `tofu test`: 14 passed.
+- OpenTofu accepts the settings and reaches the network step (the fake account address gave a network error, not a settings error).
+- With a fake S3 server: with the setting right, OpenTofu writes a lock file with `If-None-Match: *` and deletes it after. With the name misspelled, it takes no lock.
+- **Test strength:** 12 deliberate breaks of the `backend` block (a typo, lock off, a setting removed, path style off, the checksum check on, region changed, a bucket hard-coded, `encrypt` added, an old version allowed twice, the backend type changed). All 12 failed a test.
+- No old test changed. The JavaScript apps did not change.
+- **Not checked:** a real R2 bucket. I have no Cloudflare keys here. R2 is not the same as my fake server. I did not run CI-only commands.
+
+**Not done:** the R2 bucket and its keys (made by hand), the CI job, the edge Worker address.
+
+**Status:** Complete.
+
+---
+
 ## Session 39: The AWS setup for SES events (branch `feat/ses-events-infra`)
 
 **Date:** 2026-12-23

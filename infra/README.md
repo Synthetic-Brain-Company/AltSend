@@ -6,7 +6,7 @@ OpenTofu for our AWS setup. Today it holds one thing: the path that sends SES ev
 
 ## Check it
 
-You need OpenTofu 1.8 or newer. No AWS account is needed.
+You need OpenTofu 1.10 or newer. No AWS or Cloudflare account is needed.
 
 ```bash
 cd infra
@@ -16,7 +16,17 @@ tofu validate
 tofu test
 ```
 
-`tofu test` uses a fake AWS provider, so it makes no call and builds nothing.
+`tofu test` uses a fake AWS provider, so it makes no call and builds nothing. The `-backend=false` flag keeps OpenTofu from touching the real state.
+
+`pnpm test` also runs `infra/backend.test.ts`. It checks the state settings in `versions.tf`. Run it after any change to the `backend` block, because OpenTofu does not refuse a misspelled name there. It ignores it, and the state lock would be off.
+
+## The state
+
+The state is kept in a private Cloudflare R2 bucket (D-038). The bucket is made once, by hand, in the Cloudflare dashboard.
+
+- Copy `backend.hcl.example` to `backend.hcl` and fill in the bucket name, the state key and the endpoint. Git does not track `backend.hcl`.
+- Pass the R2 keys with the `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` environment variables. Scope the keys to this one bucket. Use a read-and-write key for the apply job only, and a read-only key for plans (a plan with the read-only key needs `-lock=false`).
+- Start OpenTofu with `tofu init -backend-config=backend.hcl`. Only CI should do this against the real bucket.
 
 ## Values
 

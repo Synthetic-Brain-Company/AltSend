@@ -16,5 +16,7 @@ coverage/
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
+# The real backend settings (bucket name and account ID). `backend.hcl.example` stays in the repo.
+backend.hcl
 # Made by `wrangler types` (about 700 KB). The typecheck makes it.
 worker-configuration.d.ts
