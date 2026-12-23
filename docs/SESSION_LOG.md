@@ -4,6 +4,32 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 45: The migration label check (branch `ci/migration-label-check`)
+
+**Date:** 2026-12-23
+**Scope:** Mridu chose "the label check" as the next piece, and answered one question with my recommendation: only check that the label is there, not who added it.
+**Done:**
+- `.github/workflows/migration-label.yml`: one job, "Migration label check", on `pull_request_target`. It reads the pull request's migration files with `git show` and runs none of them. No secret, no install, read-only rights, no path filter.
+- `packages/db/src/check-migration-label.ts`: the script. It uses `findDestructive` from the database job, so the two use one rule. It compares with the merge base and prints only file names and rule names.
+- 35 new tests in two files. 17 run the real script in small git repositories. 18 guard the workflow file.
+- `docs/DEPLOYMENT.md`: a new part, "The migration label check", with the setup that only Mridu can do (make it a required check). D-043. D-042 question 2 marked as answered.
+
+**Packages:** none. **Actions:** none new.
+**Guard notes:** the guard asks about the workflow path, as it should. I wrote the break script with the file tool.
+**Found on the way:** with `pull_request_target`, the new workflow does not check its own pull request, because GitHub uses the workflow from `main`. A required check that has a path filter would stay pending on other pull requests, so there is none. My first tests did not notice a switch to a two-dot compare, which blames a pull request for a file that only `main` changed. I added a test for it.
+**Decisions:** D-043 (Proposed). Three open questions: make it a required check, a check for edits to a migration that already ran, and the same check for `approved-test-change`.
+**Checked:**
+- `actionlint` clean. Lint and typecheck clean. All test groups pass (numbers in the PR text).
+- **Test strength:** 60 deliberate breaks. 56 failed a test at once. 4 survived or did not match: 3 real gaps (the merge base compare, other files in the migrations folder, `.sql` files elsewhere in `packages/db`), and one break text that did not match the formatted code. I added tests and fixed the text. Then all 60 failed a test.
+- No old test changed.
+- **Not checked:** a run on real GitHub (the event, the fetch of the pull request commits, the required check).
+
+**Not done:** making it a required check (only Mridu can), a check of who added the label, a check for edits to a migration that already ran, the `approved-test-change` check.
+
+**Status:** Complete. It does not stop a merge until Mridu makes it a required check.
+
+---
+
 ## Session 44: The CI job that updates the live database (branch `ci/production-database-job`)
 
 **Date:** 2026-12-23
