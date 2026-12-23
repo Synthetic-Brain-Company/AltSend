@@ -2,7 +2,9 @@
 
 OpenTofu for our AWS setup. Today it holds one thing: the path that sends SES events (delivered, bounced, complained) to the edge Worker. The reasons are in `docs/DECISIONS.md` (D-038).
 
-**Nobody applies this by hand.** CI applies it after a merge (CLAUDE.md, hard rule 1). On your own computer, only run the checks below.
+**Nobody applies this by hand.** CI applies it after a merge, and only after a person approves it in GitHub (CLAUDE.md, hard rule 1, and D-039). On your own computer, only run the checks below.
+
+The CI job is `.github/workflows/infra.yml`. It has three jobs: `check` (the checks below, no secret), `plan` and `apply`. `plan` and `apply` stay off until the repository variable `INFRA_ENABLED` is `true`. The setup that you must do by hand is in `docs/DEPLOYMENT.md`.
 
 ## Check it
 

@@ -2,6 +2,46 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-039: The CI job for `infra/`: check, plan, and apply with approval
+
+**Date:** 2026-12-23
+**Status:** Proposed. Mridu asked for "CI job for infra" as the next piece and then answered three questions with my recommendations: add two official helpers, a short-lived AWS login, and apply only after approval. The rest of the design is the agent's. **Only the `check` job has run anywhere. `plan` and `apply` have never run.** They need setup that only Mridu can do (see `docs/DEPLOYMENT.md`).
+
+**What it is.** One workflow, `.github/workflows/infra.yml`. It runs when a change touches `infra/`.
+1. **`check`**: `tofu fmt`, `validate` and `test`. It needs no secret and no account. It runs on every infra pull request and every push to `main` that touches `infra/`.
+2. **`plan`**: shows what would change in AWS, in the job summary. Read-only AWS role, read-only R2 key, no state lock (a read-only key cannot lock, and a plan changes nothing).
+3. **`apply`**: only on a push to `main`. It uses the `infra-production` GitHub environment, which has a required reviewer, so **the job waits until Mridu approves**. It runs once at a time and is never cancelled once started. It uses the read-and-write R2 key and the apply AWS role, with the state lock on.
+
+**Mridu's three answers**
+- **Two new helpers** (GitHub Actions): `opentofu/setup-opentofu` v2.0.2 and `aws-actions/configure-aws-credentials` v6.3.3. Both are official. I pinned each to a **full commit**, not a tag, because these jobs can hold AWS rights. I checked that the inputs I use exist at those commits (`tofu_version`, `tofu_wrapper`, `role-to-assume`, `aws-region`).
+- **A short-lived AWS login.** GitHub proves who it is to AWS (OpenID Connect), and AWS gives a login for about an hour. There is no AWS key in GitHub. There are two roles. The trust policy of each names one GitHub environment, so only a job that runs in `infra-plan` can use the plan role, and only an approved `infra-production` job can use the apply role.
+- **Apply waits for approval.**
+
+**Choices I made**
+- **`plan` and `apply` stay off until the repository variable `INFRA_ENABLED` is `true`.** Without this switch, every pull request that touches `infra/` would fail until Mridu finishes the setup, including the pull request that adds this file. `check` is never switched off.
+- **The R2 keys go into `backend.hcl`, which the job writes at run time, and not into `AWS_ACCESS_KEY_ID`.** The AWS provider reads that variable too, and it must keep the short-lived AWS login. The file is made on the runner with mode 600 and is deleted with the runner. The job stops with a clear message if a setting is empty.
+- **The apply plans again inside the apply.** It does not apply the plan that the `plan` job showed. A saved plan file holds the sensitive values in plain text, and a plan file in an artifact would give the key to anyone who can read the repository. The cost: if AWS changed between the merge and the approval, the apply can differ from the plan you read. The workflow says so in a comment, and `docs/DEPLOYMENT.md` says so.
+- **All names and values come from GitHub variables and secrets.** No account ID, role ARN, bucket, region or domain is in the repo.
+- **The new page `docs/DEPLOYMENT.md`** has every step that you must do by hand, with the trust policies and a first draft of the role permissions.
+
+**What was checked**
+- `actionlint` (the workflow linter): no problems, also for `ci.yml`.
+- I ran the "write the backend file" step on this machine with made-up values: OpenTofu accepts the file it makes (it stopped only at the network step), the file has mode 600, and an empty setting stops with a clear message.
+- `infra/workflow.test.ts`: 22 tests that read the workflow as text and check the safety rules: apply only on a push, only with the approval environment, only once at a time, only after the plan, never in `check` or `plan`; the plan environment never mixes with the production one; no secret or AWS login in `check`; the identity token only in `plan` and `apply`; read-only repository access; no role ARN in the file; no R2 key in an AWS variable; the helpers pinned to a commit; no `continue-on-error`; no printed secret; the backend file closed to others; the triggers. `pnpm test` runs them in CI.
+- 34 deliberate breaks of the workflow. All 34 failed a test. None survived.
+- No old test changed.
+- **Not checked:** a run in GitHub. `check` will run for the first time on the pull request that adds this file. `plan` and `apply` cannot run until Mridu does the setup. The role permissions in `docs/DEPLOYMENT.md` are a first draft that I could not test. The tests read text. They do not prove that GitHub runs the file as I expect.
+
+**Not done here**
+- The setup by hand: the R2 bucket and keys, the AWS identity provider and roles, the two GitHub environments, the secrets and variables. See `docs/DEPLOYMENT.md`.
+- A CI job that deploys the Workers. `docs/DEPLOYMENT.md` says so.
+- An alert when the apply fails or when the dead-letter queue is not empty.
+
+Open questions for Mridu:
+1. **Is "required reviewer = Mridu only" right for the apply?** I recommend yes for now. A second person can be added later in GitHub.
+2. **Should the next piece be the deploy job for the Workers?** I recommend yes. It is the other half of "production is CI-only". It needs its own Cloudflare key, and I would write `docs/DEPLOYMENT.md` steps for it in the same way.
+3. **Do you want to do the setup in `docs/DEPLOYMENT.md` now?** Until you do, `plan` and `apply` do nothing, and no AWS change can happen.
+
 ## D-038: The AWS setup for SES events, in OpenTofu
 
 **Date:** 2026-12-23
