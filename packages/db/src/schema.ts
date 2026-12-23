@@ -107,6 +107,35 @@ export const senderIdentities = pgTable(
   ],
 );
 
+// An API key. The secret is shown once, when the key is made, and is never saved. Only its
+// SHA-256 hash is kept, with the last 4 characters so a person can tell keys apart (D-034).
+// A key has scopes and no role. A revoked key stays as a row, so the activity log still points
+// at it.
+export const apiKeys = pgTable(
+  "api_keys",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId("key")),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    name: text("name").notNull(),
+    keyHash: text("key_hash").notNull(),
+    last4: text("last4").notNull(),
+    scopes: text("scopes").array().notNull(),
+    createdAt: createdAt(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("api_keys_key_hash_key").on(t.keyHash),
+    index("api_keys_account_id_idx").on(t.accountId),
+    check("api_keys_name_length", sql`char_length(${t.name}) between 1 and 100`),
+    check("api_keys_last4_length", sql`char_length(${t.last4}) = 4`),
+    check("api_keys_scopes_not_empty", sql`cardinality(${t.scopes}) > 0`),
+  ],
+);
+
 // The free-mailbox sites (such as gmail.com) that may never be a sender. One list for the whole
 // platform, so there is no account on a row. Edit the rows to change the list: no release is
 // needed. The first rows come from the migration that made this table. See D-025 and D-027.

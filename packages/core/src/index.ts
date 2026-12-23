@@ -1,4 +1,18 @@
 export {
+  API_KEY_SCOPES,
+  type ApiKeyScope,
+  type AuthenticateResult,
+  authenticateApiKey,
+  type CreateApiKeyInput,
+  type CreateApiKeyResult,
+  createApiKey,
+  generateKeySecret,
+  hashKeySecret,
+  type KeyCaller,
+  type RevokeApiKeyResult,
+  revokeApiKey,
+} from "./api-keys.js";
+export {
   type BodyBucket,
   type BodyRef,
   type BodyStore,
@@ -62,6 +76,7 @@ export {
   type ServiceError,
   sendTransactional,
 } from "./send-transactional.js";
+export { type SendAsInput, sendTransactionalAs } from "./send-transactional-as.js";
 export {
   type SuppressAddressInput,
   type SuppressAddressResult,
