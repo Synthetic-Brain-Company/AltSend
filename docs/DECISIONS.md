@@ -2,6 +2,48 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-040: The CI job that deploys the Workers
+
+**Date:** 2026-12-23
+**Status:** Proposed. Mridu asked for "Workers deploy job" as the next piece and answered two questions with my recommendations: deploy right after a merge, and keep the production database out of this job. The rest is the agent's choice. **Only the `build` job has run anywhere. `deploy` has never run.** It needs setup that only Mridu can do (see `docs/DEPLOYMENT.md`).
+
+**What it is.** One workflow, `.github/workflows/deploy.yml`. It runs when a change touches `apps/`, `packages/` or the lockfile.
+1. **`build`**: builds the three Workers without sending them anywhere (`wrangler deploy --dry-run`). No secret, no account. Every pull request and every push to `main`. Never switched off.
+2. **`deploy`**: only on a push to `main`. Sends the Workers to Cloudflare one at a time: `pipeline`, `edge`, `api`. It runs once at a time and is never cancelled once started.
+
+**Mridu's two answers**
+- **Deploy right after the merge, with no approve button.** This matches the branch rules in `CLAUDE.md` ("CI deploys after a merge"). Mridu reads and merges every pull request, so the merge is the approval. The infra job (D-039) is different on purpose: it changes AWS and waits for a person.
+- **The production database is a separate piece.** This job never runs migrations. It would need the real database password in GitHub and its own approval for dangerous changes.
+
+**Choices I made**
+- **No new helper and no new package.** The job runs `pnpm exec wrangler deploy`. Wrangler is already approved and pinned in the lockfile, so the version that runs is the one we tested. I did not use Cloudflare's own GitHub action.
+- **`deploy` stays off until the repository variable `DEPLOY_ENABLED` is `true`.** Without it, every merge would fail until Mridu finishes the setup. `build` is never switched off.
+- **The Cloudflare login goes only on the steps that need it.** It is on the check of the settings and on the three deploy steps. It is not on the whole job, and not on the install step, because installing runs code from other people's packages.
+- **The environment `cloudflare-production` holds the login and has no reviewer.** It only lets the `main` branch use it, so a pull request can never use the token.
+- **The order is pipeline, edge, api.** The pipeline Worker reads the queues. The Workers that fill the queues come after it. If one step fails, the next ones do not run, and those Workers keep their old version.
+- **All three Workers get `"workers_dev": false` and `"preview_urls": false`.** I found that without these lines Cloudflare gives a Worker with no route a public `workers.dev` address at its first deploy. The pipeline Worker has nothing to serve. For `edge` and `api`, nobody has chosen the real address yet (D-038, question 2), so they stay closed. A later pull request adds a `routes` entry when the domain is chosen.
+- **All three Workers get `"keep_vars": true`.** I found that without it, a deploy removes every plain setting that was typed in by hand in Cloudflare and is not written in the config file. The real numbers and keys are typed in by hand, so every deploy would have broken the Workers. Secrets are never removed by a deploy. The cost: a setting that someone deletes from a config file stays in Cloudflare until it is removed there by hand.
+- **I did not use `secrets.required`.** It would make a deploy fail early when a secret is missing, which is nice. But Cloudflare says it also changes how `wrangler types` finds the names of the settings, and that could break the typecheck. It is a possible later change.
+- **The new test folder `tests/deploy/`** is added to the repo map in `CLAUDE.md`.
+
+**What was checked**
+- A dry run of each of the three Workers builds here (before and after the config changes). The workflow linter `actionlint` finds no problems.
+- `tests/deploy/deploy-workflow.test.ts`: 28 tests. 25 read the workflow as text and check the safety rules: deploy only on a push, only with the switch, only once at a time, only after the build; exactly three deploy commands in the right order; no secret or environment in `build`; the login only on four steps and never on the install step; the token only from secrets and never written in the file; no new action; no `continue-on-error`; no database, no secret, rollback or remote command; the path filters. Three more read the three configs.
+- **44 deliberate breaks** (38 of the workflow, 6 of the configs). All 44 failed a test. None survived.
+- The Workers tests with a real database: 79 passed, after the config changes. `pnpm test`: 611 passed. No old test changed.
+- **Not checked:** a run in GitHub (`build` runs first on the pull request that adds this file), and a real deploy to Cloudflare. The token rights are a first draft. The tests read text. They do not prove that GitHub runs the file as I expect.
+
+**Not done here**
+- The setup by hand: the Cloudflare resources, the token, the GitHub environment and the Worker settings. See `docs/DEPLOYMENT.md`.
+- Changing the production database from CI.
+- The address of `edge` and `api`.
+- An alert when a deploy fails.
+
+Open questions for Mridu:
+1. **Is "deploy right after the merge, no button" still right once real customers use it?** I recommend yes for the beta. An approval environment can be added later by adding a reviewer in GitHub. No code change is needed.
+2. **Which domains do you want for the `api` and `edge` Workers?** Both stay closed until you choose. This is the same question as D-038, question 2.
+3. **Should the next piece be the Hyperdrive binding?** I recommend yes. The Workers cannot reach the database without it, so `DEPLOY_ENABLED` must wait for it. It needs an ID from Cloudflare that only you can make.
+
 ## D-039: The CI job for `infra/`: check, plan, and apply with approval
 
 **Date:** 2026-12-23
@@ -39,7 +81,7 @@
 
 Open questions for Mridu:
 1. **Is "required reviewer = Mridu only" right for the apply?** I recommend yes for now. A second person can be added later in GitHub.
-2. **Should the next piece be the deploy job for the Workers?** I recommend yes. It is the other half of "production is CI-only". It needs its own Cloudflare key, and I would write `docs/DEPLOYMENT.md` steps for it in the same way.
+2. **Should the next piece be the deploy job for the Workers?** Answered: yes. Mridu chose it, and it is built (D-040).
 3. **Do you want to do the setup in `docs/DEPLOYMENT.md` now?** Until you do, `plan` and `apply` do nothing, and no AWS change can happen.
 
 ## D-038: The AWS setup for SES events, in OpenTofu

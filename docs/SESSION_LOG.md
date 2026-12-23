@@ -4,6 +4,32 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 42: The CI job that deploys the Workers (branch `ci/deploy-workers`)
+
+**Date:** 2026-12-23
+**Scope:** Mridu chose "Workers deploy job" as the next piece. Mridu answered two questions with my recommendations: deploy right after a merge, and keep the production database out of this job.
+**Done:**
+- `.github/workflows/deploy.yml`: `build` (a dry run of the three Workers, no secret) and `deploy` (only after a merge to `main`, once `DEPLOY_ENABLED` is `true`).
+- The three `wrangler.jsonc` files: `workers_dev` and `preview_urls` closed, and `keep_vars` on. I found both problems while I read Cloudflare's docs. Without the first, a first deploy gives every Worker a public `workers.dev` address. Without the second, every deploy would remove the plain settings that Mridu types in by hand.
+- `docs/DEPLOYMENT.md`: a new part, "Deploying the Workers", with the setup by hand.
+- `tests/deploy/deploy-workflow.test.ts`: 28 tests. D-040. The repo map in `CLAUDE.md` gets `deploy` in the `tests/` line, as its own rule asks.
+
+**Packages:** none. The job runs `pnpm exec wrangler deploy`, and Wrangler was already approved. No new GitHub action.
+**Guard notes:** the guard asked about the `.github/workflows` path, as it should. I wrote the files that hold the deploy command with the file tool, because the guard blocks that command in shell text. I ran only dry runs.
+**Decisions:** D-040 (Proposed), with three open questions: whether "no button" stays right, the domains for `api` and `edge`, and the Hyperdrive binding as the next piece.
+**Checked:**
+- A dry run of each Worker builds. `actionlint`: no problems.
+- Lint, typecheck: clean. `pnpm test`: 611 passed. The Workers tests with a real throwaway database: 79 passed. I stopped that database.
+- **Test strength:** 44 deliberate breaks (38 of the workflow, 6 of the configs). All 44 failed a test. None survived.
+- No old test changed. Two of my own new test patterns were wrong at first and I fixed them. Both were faults in the test, not in the workflow.
+- **Not checked:** a run in GitHub (`build` runs first on this PR), a real deploy to Cloudflare, and the rights of the Cloudflare token (a first draft).
+
+**Not done:** the setup by hand, the production database job, the public address of `edge` and `api`, alerts.
+
+**Status:** Complete.
+
+---
+
 ## Session 41: The CI job for infra (branch `ci/infra-workflow`)
 
 **Date:** 2026-12-23
