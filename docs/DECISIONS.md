@@ -2,6 +2,57 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-036: The sweep for saved emails that no job has reached
+
+**Date:** 2026-12-23
+**Status:** Proposed. Mridu said "Yes, build the sweep", after I asked about a sweep for saved emails that have no queue job. The design is the agent's. Please review once. Four questions are open at the end.
+
+**The problem.** The door (D-035) saves an email and then queues a job. If the queue fails, or if the queue drops a job after its last try (it goes to the dead-letter queue, D-032), the email stays `queued` in Postgres and nothing ever sends it.
+
+**The hard part.** The queue cannot be asked what it holds. So the sweep cannot see "this message has no job". It can only see "this message is still `queued`, nobody has claimed it, and no job has reached it for a while". A held message (D-032) is in that state for a long time on purpose: its job puts itself back on the queue every minute or so. If the sweep added a job for every such message, each run would add one more job for every held message, and each of those would also be held and put back. The jobs would multiply.
+
+**The answer: one new column, `messages.last_queued_at`.** It is empty at first. Two things write it:
+- The queue Worker, each time it holds a job and sends a new delayed one.
+- The sweep, each time it queues a job for a message.
+
+A message is stale only when `created_at` and `last_queued_at` are both older than the cutoff. A held message is stamped every minute or so, so it is never stale. A message whose job is lost stops being stamped, and after the cutoff the sweep puts one job back and stamps it. Migration `0011`: one nullable column and one partial index (`status = 'queued'` and no claim). Nothing is removed.
+
+**Why the setting is checked.** `SWEEP_MIN_AGE_MS` must be larger than both `PAUSED_RETRY_AFTER_MS` and `SES_RETRY_AFTER_MS`. If it were not, a held message could look stale between two stamps, and the jobs would multiply. The Worker refuses the setting and throws before it touches the database, so a wrong number cannot cause it.
+
+**What the sweep does.**
+- It runs on a schedule (Cron Trigger) in the pipeline Worker. `wrangler.jsonc` has `*/5 * * * *` (every 5 minutes).
+- It finds up to `SWEEP_BATCH_SIZE` transactional messages that are `queued`, unclaimed, and stale. The oldest come first.
+- It sends them to the queue in groups of 100 (the queue's limit for one call), and stamps each group right after the queue took it. If the queue fails, that group is not stamped, so the next run tries it again, and the run stops with an error. If the stamp fails after the queue took the group, the next run queues a second job for those messages. That is safe: the queue job sends an email once (D-030). A third job is stopped by the stamp.
+- The job is the same two IDs as the door sends. The tests check that the queue Worker reads it.
+- The log line holds counts only.
+
+**What it leaves alone.** A message that was claimed (`sending_started_at` is set). The queue job never sends it again anyway (D-030). A message that is not `queued`. Marketing messages: they will go through Workflows.
+
+**Not logged per message.** A re-queue is an internal retry, not a customer action, and a long outage could make thousands of rows. The run logs counts. If you want every re-queue in the activity log, say so.
+
+**Code.** `findStaleQueuedMessages` and `markMessagesQueued` in `packages/core`. The run itself (`runSweep`) and the settings (`readSweepConfig`) in `apps/pipeline`, with no runtime imports, so they are tested with no database. The `scheduled()` handler is in `apps/pipeline/src/index.ts`.
+
+**Packages.** None added.
+
+**Tests.**
+- 16 database tests for the two core functions (every filter, both boundaries, the order, the limit, the account check).
+- 10 plain tests for `runSweep` (the order of queue then stamp, the groups of 100, a queue that fails, a stamp that fails, one clock read) and 7 for the settings (including the rule that the age must be larger than both waits).
+- 10 tests in the real Cloudflare runtime with a real Postgres. One of them is the one that matters most: an old message on a paused stream is held by the queue Worker, which stamps it. The sweep then leaves it alone. When the stamp gets old, the sweep puts a job back.
+- 27 deliberate breaks. All 27 failed a test at once. Two of them first failed for the wrong reason (a Date in raw SQL), so I redid them, and then each failed exactly the test written for it.
+- No old test changed. One test got one more assertion: a held job is stamped.
+
+**Not done here.**
+- **A message that stays claimed after a crash** (D-030 question 4). The sweep ignores claimed messages. A message whose worker died between the claim and the answer is stuck in `queued` for good. I recommend a second part: mark it `failed` with `outcome_unknown` after 15 minutes, so a person can see it. It is a different rule (a message is failed, not queued again), so I did not do it without your answer.
+- An alert when the sweep finds many messages. A large number means the queue or the door has a problem.
+- Anything for the marketing queue.
+- No deploy. The Hyperdrive binding is still missing, so the sweep cannot run in production yet.
+
+Open questions for Mridu:
+1. **How old before a message is stale?** I recommend `SWEEP_MIN_AGE_MS` of 900000 (15 minutes). A normal job finishes in seconds, and a held job is stamped every few minutes, so 15 minutes is far from both. A shorter time fixes a lost email sooner but risks a mistake if a wait setting grows.
+2. **How often does it run, and how many at a time?** I recommend every 5 minutes and `SWEEP_BATCH_SIZE` of 500. Worst case a lost email waits about 20 minutes. The cron time is in `wrangler.jsonc`. The batch size is a setting.
+3. **Should the second part (the stuck claims) be built?** I recommend yes, with `outcome_unknown` after 15 minutes. It also needs your answer to D-030 question 2: we do not send again when we cannot tell if SES took the email.
+4. **Should each re-queue go in the activity log?** I recommend no, counts only.
+
 ## D-034: API keys, and a send that checks who is calling
 
 **Date:** 2026-12-23

@@ -255,9 +255,17 @@ export const messages = pgTable(
     // A short code for why the message is "failed", for example recipient_suppressed.
     // It holds no address and no text from SES.
     failureCode: text("failure_code"),
+    // The last time a job for this message was put on the queue after the first one: when the
+    // queue Worker held it, or when the sweep found it with no job. Empty until then. The sweep
+    // treats a message as stale only when this and `created_at` are both old (D-036).
+    lastQueuedAt: timestamp("last_queued_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
+    // For the sweep: the messages that are still queued and that nobody has claimed.
+    index("messages_sweep_idx")
+      .on(t.createdAt)
+      .where(sql`${t.status} = 'queued' and ${t.sendingStartedAt} is null`),
     // The domain and the contact must belong to the same account as the message.
     foreignKey({
       name: "messages_domain_fk",

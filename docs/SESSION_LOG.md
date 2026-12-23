@@ -4,6 +4,33 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 37: The sweep for saved emails that no job has reached (branch `feat/sweep-unqueued`)
+
+**Date:** 2026-12-23
+**Scope:** Mridu said "Yes, build the sweep". This branch starts from `main`, so it does not include the API door (PR 38).
+**Done:**
+- Migration `0011`: `messages.last_queued_at` (nullable) and a partial index for the sweep.
+- `packages/core`: `findStaleQueuedMessages` and `markMessagesQueued`.
+- `apps/pipeline`: `runSweep`, `readSweepConfig` (the age must be larger than both waits), a `scheduled()` handler, and a Cron Trigger (every 5 minutes). The queue Worker now stamps a message each time it holds its job, so the sweep never adds a second job for a held message.
+- D-036, a glossary row, the roadmap line, example values for the two new settings.
+
+**Packages:** none added.
+**Decisions:** D-036 (Proposed), with four open questions: the age (15 minutes), the schedule and batch size (5 minutes, 500), the stuck claims, and logging.
+**Checked:**
+- `pnpm typecheck`: 15 of 15. `pnpm lint`: clean.
+- `pnpm test`: 346 (17 new). `pnpm test:safeguards`: 50. `pnpm test:db`: 310 (16 new). `pnpm db:check`: no drift.
+- `pnpm test:workers`: 37 (10 new), exit status 0. Real Postgres, R2 and the limiter object.
+- `wrangler deploy --dry-run` bundles the pipeline Worker (496 KiB, 111 KiB compressed). Nothing was deployed.
+- **Test change:** no old test changed. One test got one more assertion (a held job is stamped).
+- **Test strength:** 27 deliberate breaks, all 27 failed a test at once. Two failed first for the wrong reason, and I redid them.
+- Not run, because the scripts do not exist yet: `test:access`, `test:approval`, `size`.
+
+**Not done:** the stuck claims (a message claimed by a worker that died), an alert for a large sweep, the marketing queue, the Hyperdrive binding.
+
+**Status:** Complete. When PR 38 merges, `docs/DECISIONS.md`, `docs/SESSION_LOG.md` and `docs/ROADMAP.md` will have a small merge conflict. Keep both entries.
+
+---
+
 ## Session 35: API keys and a checked send (branch `feat/api-keys`)
 
 **Date:** 2026-12-23

@@ -83,3 +83,8 @@ export {
   type SuppressionReason,
   suppressAddress,
 } from "./suppress-address.js";
+export {
+  findStaleQueuedMessages,
+  markMessagesQueued,
+  type QueuedMessage,
+} from "./sweep-queued.js";
