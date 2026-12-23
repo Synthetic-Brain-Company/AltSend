@@ -1,0 +1,112 @@
+# Updates the live (production) database with the files in packages/db/migrations (D-042).
+#
+# review:  shows the new SQL in the run summary, so the person who approves can read it first.
+#          It has no secret and no environment.
+# migrate: runs after a merge to main, or when a person starts it by hand. It WAITS until a person
+#          approves it in GitHub (the "database-production" environment has a required reviewer).
+#          It lists what is pending, applies it, then checks that nothing is pending.
+#
+# A pending migration that deletes or changes data (drop, truncate, delete, rename, change a
+# column type) stops the job. Only a manual run with "allow_destructive" ticked lets it through.
+#
+# migrate stays off until the repository variable DATABASE_ENABLED is "true". Set it only when the
+# environment and the secret in docs/DEPLOYMENT.md are done.
+
+name: Database
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/db/migrations/**
+  workflow_dispatch:
+    inputs:
+      allow_destructive:
+        description: "Let a migration that deletes or changes data run. Read its SQL first."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One update at a time. An update that has started is never cancelled halfway.
+concurrency:
+  group: database-migrate
+  cancel-in-progress: false
+
+jobs:
+  review:
+    name: Show the new migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Write the new SQL to the run summary
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          {
+            printf '## New migrations in this change\n\n'
+            if [ "$EVENT" != "push" ]; then
+              printf 'This is a manual run. The next job lists every migration that is not run yet, before it changes anything.\n'
+            elif ! files=$(git diff --name-only --diff-filter=AM "$BEFORE" "$AFTER" -- 'packages/db/migrations/*.sql'); then
+              printf 'Could not compare the two commits. Read the migration files in the commit.\n'
+            elif [ -z "$files" ]; then
+              printf 'No new migration file in this change.\n'
+            else
+              for file in $files; do
+                printf '### %s\n\n```sql\n' "$file"
+                cat "$file"
+                printf '\n```\n\n'
+              done
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  migrate:
+    name: Update the live database
+    needs: review
+    if: ${{ github.ref == 'refs/heads/main' && vars.DATABASE_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # This environment holds the database address. It has a required reviewer and lets only the
+    # main branch use the secret.
+    environment: database-production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      # The install step gets no secret. Only the four steps that use the database get it.
+      - run: pnpm install --frozen-lockfile
+      - name: Check the database address
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          : "${DATABASE_URL:?The secret DATABASE_URL is empty. Set it in the database-production environment.}"
+      - name: List the migrations that are not run yet
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          ALLOW_DESTRUCTIVE: ${{ inputs.allow_destructive == true && 'true' || 'false' }}
+        run: |
+          if [ "$ALLOW_DESTRUCTIVE" = "true" ]; then
+            pnpm db:pending --allow-destructive
+          else
+            pnpm db:pending
+          fi
+      # All the pending migrations run in one transaction. If one fails, none of them is kept.
+      - name: Update the database
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: pnpm db:migrate:production
+      - name: Check that nothing is still pending
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: pnpm db:pending --expect-none
