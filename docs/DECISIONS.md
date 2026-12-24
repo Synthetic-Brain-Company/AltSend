@@ -2,6 +2,33 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-047: A deleted workflow file needs the `approved-test-change` label
+
+**Date:** 2026-12-24
+**Status:** Proposed. Mridu asked for "the workflow file delete check". This answers D-046, question 2. The rule is the agent's reading of the request, and it is stated below so Mridu can change it. **It has never run on real GitHub.** It is part of the "Test change check" (D-046), so it stops a merge only when that check is required.
+
+**Why.** A workflow file is what runs the tests, the lint, the deploy and the three pull request checks. If a pull request deletes one, a check disappears, and nothing says so. That is one of the largest ways to weaken the tests. It was not on the list in D-046.
+
+**What changed.** In `tests/deploy/test-change-rules.ts`, a file straight inside `.github/workflows` (`*.yml` or `*.yaml`) that is **deleted or renamed** now fails the "Test change check", unless the pull request has the label `approved-test-change`. A workflow file that is replaced by a link fails too (its type changed). A new or a changed workflow file is not reported by this rule (the `continue-on-error` rule from D-046 still applies to it). The stop message now says "tests, test settings or workflow files".
+
+**Choices I made**
+- **Any workflow file, not only the ones that run the tests.** A script cannot tell which file runs the tests, and deleting `migration-label.yml` or `deploy.yml` also removes a protection. The cost is a label for a harmless deletion, which a person reads anyway. If you want fewer labels, say so.
+- **Same label.** The new rule uses `approved-test-change`. A new label would need a new check, a new setting and a new name for you to remember.
+- **A rename is a delete.** Rename finding is off, so a renamed workflow file shows as a deleted one and an added one. Renaming a file also changes the name of its checks, which can break a required check, so a person should know.
+- **One old test changed on purpose.** In `test-change-rules.test.ts`, the test "passes a workflow change that does not add one" said at its end that a deleted workflow file gives no reasons. That is the opposite of this decision. I removed that one line from it, and wrote a new test that a deleted one is reported. The new rule is stricter, not weaker. No other old test changed.
+- No new package, no new action, and no change to the workflow file. The workflow runs the script from `main`, so the new rule works after this is merged.
+
+**What it does not catch** (the same net as D-046): a workflow file that stays but has its test steps taken out, a job that is made to do nothing, or a trigger that is changed so it no longer runs. A person who reads the pull request must see these. Files in `.github/actions` (composite actions) are not covered.
+
+**What was checked**
+- `actionlint`, lint (165 files), typecheck (15 of 15) and a hand type-check of the new files are clean. `pnpm test`: 885 tests in 33 files (878 on `main`, plus 7 new). I did not run `test:db` or `test:workers`, because nothing they use changed.
+- **7 new tests:** 3 for the rule (a deleted or changed-type workflow file, an added or changed one is not reported, a deleted file that is not a workflow file is not reported) and 4 that run the real script (a deleted, a renamed and a linked workflow file, and a deleted file that is not a workflow file).
+- **35 deliberate breaks** (9 new ones for this rule, plus the earlier breaks that touch workflow files, the changed-file kinds, the commit checks and git). 34 matched, and in the first run 33 were caught and 1 got through: the wording of the stop message was not tested. I added a check for it, and that break is now caught. One older break text no longer applies, because its code is gone.
+- **Not checked:** a run on real GitHub.
+
+Open question for Mridu:
+1. **Do you want a label only for workflow files that run the tests?** I recommend no. A script cannot tell, and the other workflow files protect the repo too.
+
 ## D-046: The pull request check for changes that can weaken the tests
 
 **Date:** 2026-12-23
@@ -31,7 +58,7 @@ Adding new tests never fails.
 **What it does not catch** (it is a net, not a proof)
 - A check that was made weaker without changing the count, for example a strict check turned into a loose one.
 - Rows removed from a table of cases (`it.each`), or a change inside an inline snapshot.
-- A change to a test script in `package.json`, a size or coverage file with a name that is not in the list, a deleted workflow file that ran the tests, and the size limits inside a file that is not a setting file.
+- A change to a test script in `package.json`, a size or coverage file with a name that is not in the list, and the size limits inside a file that is not a setting file. (A deleted workflow file is now caught, see D-047.)
 - A test or its text hidden in a way that the rough count does not see (for example inside a template literal). A person who reads the pull request would see it.
 
 **What was checked**
@@ -47,7 +74,7 @@ Adding new tests never fails.
 
 Open questions for Mridu:
 1. **Please make this a required check** after it has run once on a pull request (steps in `docs/DEPLOYMENT.md`), and make sure the label `approved-test-change` exists.
-2. **Should deleting a workflow file that runs the tests also need the label?** That is a big way to weaken CI, but it was not on your list. I recommend yes, as a small later change.
+2. **(Answered: yes, built as D-047.)** Should deleting a workflow file that runs the tests also need the label? That is a big way to weaken CI, but it was not on your list. I recommend yes, as a small later change.
 3. **Should the `tests/` folder get a type-check in CI?** Today no file in it is type-checked. I recommend yes, as a small separate piece.
 
 ## D-045: Safe file names in the migration check logs

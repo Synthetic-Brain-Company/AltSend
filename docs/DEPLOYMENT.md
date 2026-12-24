@@ -363,12 +363,13 @@ The workflow is `.github/workflows/test-change.yml` (D-046). It makes sure that 
 - A saved **snapshot** was changed or deleted.
 - A **test or lint setting file** was changed or deleted: `biome.json`, the `vitest` files, `playwright.config`, and the usual size-limit and coverage files.
 - A workflow file got more **`continue-on-error`** lines.
+- A workflow file in `.github/workflows` was **deleted, renamed or replaced by a link** (D-047). Any workflow file counts, not only the ones that run the tests, because each one protects the repo. Renaming one also changes the name of its checks.
 
-New tests, new snapshots and new setting files never fail. The check prints the file names and a short reason, never what is in a file. A file name with special characters is shown in quotes (D-045).
+New tests, new snapshots, new setting files and new or changed workflow files never fail (apart from the `continue-on-error` rule). The check prints the file names and a short reason, never what is in a file. A file name with special characters is shown in quotes (D-045).
 
 **The label.** Only you add `approved-test-change`, and I never do. `CLAUDE.md` says to add it only for a change that you named in the session. The check does not look at who added it. It runs again when a label is added or removed. It is a different label from the other two migration labels. A pull request can need more than one.
 
-**What it does not do.** A script cannot judge if a test is weaker. It counts. A check made looser without changing the count, rows removed from an `it.each` table, a change inside an inline snapshot, a changed test script in `package.json` and a deleted workflow file are not caught. A person who reads the pull request must see these. It is a net, not a proof.
+**What it does not do.** A script cannot judge if a test is weaker. It counts. A check made looser without changing the count, rows removed from an `it.each` table, a change inside an inline snapshot, a changed test script in `package.json`, and a workflow file that stays but has its test steps taken out or its trigger changed, are not caught. A person who reads the pull request must see these. It is a net, not a proof.
 
 **When a size or coverage file is made.** The check knows the common names (`.size-limit.json`, `size-limit.config.*`, `.c8rc`, `.nycrc`). If the real file has another name, add the name to `SETTINGS_FILE` in `tests/deploy/test-change-rules.ts` in the same pull request.
 

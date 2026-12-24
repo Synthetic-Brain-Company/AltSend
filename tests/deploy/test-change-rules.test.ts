@@ -398,7 +398,28 @@ describe("findTestProblems", () => {
     expect(
       reasonsOf(change("M", path, before, "jobs:\n  a:\n    continue-on-error: false\n")),
     ).toEqual([]);
-    expect(reasonsOf(change("D", path))).toEqual([]);
+  });
+
+  it("reports a deleted workflow file, and a workflow file that changed its type", () => {
+    const path = ".github/workflows/ci.yml";
+    expect(reasonsOf(change("D", path))).toEqual(["A workflow file was deleted or renamed."]);
+    expect(reasonsOf(change("T", path))).toEqual(["A workflow file changed its type."]);
+    expect(reasonsOf(change("D", ".github/workflows/other.yaml"))).toEqual([
+      "A workflow file was deleted or renamed.",
+    ]);
+  });
+
+  it("does not report a workflow file that was added or changed, when it adds no continue-on-error", () => {
+    const path = ".github/workflows/ci.yml";
+    expect(reasonsOf(change("A", path, null, "name: ci\n"))).toEqual([]);
+    expect(reasonsOf(change("M", path, "name: ci\n", "name: ci2\n"))).toEqual([]);
+  });
+
+  it("does not report a deleted file that is not a workflow file", () => {
+    expect(reasonsOf(change("D", ".github/workflows/sub/ci.yml"))).toEqual([]);
+    expect(reasonsOf(change("D", ".github/workflows/notes.md"))).toEqual([]);
+    expect(reasonsOf(change("D", "docs/ci.yml"))).toEqual([]);
+    expect(reasonsOf(change("D", ".github/dependabot.yml"))).toEqual([]);
   });
 
   it("keeps the order of the files, and names the file of each reason", () => {

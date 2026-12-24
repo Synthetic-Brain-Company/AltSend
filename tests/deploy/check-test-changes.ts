@@ -87,6 +87,6 @@ if (problems.length === 0) {
 } else {
   fail(
     1,
-    `Stopped. This pull request changes tests or test settings in a way that can weaken them (see above). If the change is right, ask Mridu to add the "${label}" label.`,
+    `Stopped. This pull request changes tests, test settings or workflow files in a way that can weaken them (see above). If the change is right, ask Mridu to add the "${label}" label.`,
   );
 }
