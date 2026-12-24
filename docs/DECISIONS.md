@@ -2,6 +2,39 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-048: CI type-checks the `tests` folder
+
+**Date:** 2026-12-24
+**Status:** Proposed. Mridu asked for "the tests folder type-check". This answers D-046, question 3. The rest is the agent's choice.
+
+**Why.** CI ran `turbo run typecheck`, which only runs the packages that have a `typecheck` script. The `tests` folder is not a package, so none of its files were type-checked. They were only run, and a test runner does not check types. That covered the workflow tests and the new check scripts and their tests in `tests/deploy`, and it will cover the access, approval, safeguard and fixture tests that are planned there. I had to type-check my own files by hand with a temporary config in the last three pieces.
+
+**What changed.**
+- `tests/tsconfig.json` is new. It extends the strict settings of `tsconfig.base.json` and adds only two settings: the Node types, and the right to import a file with its `.ts` ending (the scripts and tests do that). It includes every `.ts` file of the folder.
+- The root `package.json` has a new script, `typecheck:tests` (`tsc --noEmit -p tests/tsconfig.json`), and `typecheck` now runs the packages first and then this script: `turbo run typecheck && pnpm typecheck:tests`.
+- **The CI workflow file is not changed.** The job "Typecheck, lint, unit tests" already runs `pnpm typecheck`, so it now covers the folder. A failing type in a test fails that job.
+- **No new package.** The root already had `typescript`, `@types/node` and `vitest`. **No existing test file needed a fix.** The folder was already clean.
+
+**Choices I made**
+- **One script at the root, not a package.** Making `tests` a package would add a `package.json`, a lock file change and a Turborepo task. A script is smaller. The price is that Turborepo does not cache this step.
+- **Packages first, then the tests.** The tests import code from the packages, so a type error in a package shows up first.
+- **Strict, as everywhere.** The settings are not loosened. A test (below) fails if someone adds a setting here or turns `strict` off in the base file.
+- **Only `.ts` files.** There are no `.tsx` or `.js` files in `tests/` yet. When Playwright tests or other kinds are added, the include list may need a change, and Playwright may need its own types. A test fails if the include list changes, so that change is seen.
+- A Worker test that needs the Cloudflare types would need its own settings. Today no test of that kind is in `tests/`. Those live next to their app (`*.workers.test.ts`) and are type-checked with the app.
+
+**What was checked**
+- `pnpm typecheck` runs in the same way as in CI and passes: the 15 packages, then the tests folder. Lint (167 files) and `actionlint` are clean. `pnpm test` passes: 897 tests in 34 files (885 on `main`, plus 12 new). I did not run `test:db` or `test:workers`, because nothing they use changed.
+- I checked by hand that the compiler sees all 9 files of `tests/deploy`, and that a planted type mistake makes it fail.
+- **12 new tests** in `tests/deploy/tests-typecheck.test.ts`. Five read the wiring: the root script runs the tests step after the packages, the step runs the right config without writing files, CI runs `pnpm typecheck`, the settings are strict and add only the two settings, and the include list covers every `.ts` file. Seven run the real compiler on small sample files with the real settings: a correct file passes, and a wrong type, a parameter without a type, a list item that may be missing and an unknown name are caught. An import ending in `.ts` and a Node import are allowed.
+- **22 deliberate breaks** of the root script, the new settings, the CI step and the base settings. 21 were caught at once. 1 got through, and it was my mistake: I put `"strict": false` at the top of the file, where TypeScript ignores it. The real version of that break (`strict` off inside the settings) was caught.
+- **Not checked:** a run in CI on GitHub. (The CI step is the same command, but I have not seen it run there.)
+
+**Not done here**
+- A cache for this step, and a type-check for the Workers tests under `tests/` when they exist.
+
+Open question for Mridu:
+1. **Should the other checks and scripts under `.github` and `.claude/hooks` be type-checked too?** The hook script is plain JavaScript, so a type-check would not help much. I recommend no.
+
 ## D-047: A deleted workflow file needs the `approved-test-change` label
 
 **Date:** 2026-12-24
@@ -75,7 +108,7 @@ Adding new tests never fails.
 Open questions for Mridu:
 1. **Please make this a required check** after it has run once on a pull request (steps in `docs/DEPLOYMENT.md`), and make sure the label `approved-test-change` exists.
 2. **(Answered: yes, built as D-047.)** Should deleting a workflow file that runs the tests also need the label? That is a big way to weaken CI, but it was not on your list. I recommend yes, as a small later change.
-3. **Should the `tests/` folder get a type-check in CI?** Today no file in it is type-checked. I recommend yes, as a small separate piece.
+3. **(Answered: yes, built as D-048.)** Should the `tests/` folder get a type-check in CI? Today no file in it is type-checked. I recommend yes, as a small separate piece.
 
 ## D-045: Safe file names in the migration check logs
 
