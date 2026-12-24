@@ -4,6 +4,29 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 50: The tests folder type-check (branch `ci/tests-typecheck`)
+
+**Date:** 2026-12-24
+**Scope:** Mridu asked for "the tests folder type-check" (D-046, question 3). No question was needed: it has one clear reading, and no new package was needed.
+**Done:**
+- `tests/tsconfig.json` (new): the strict base settings, plus the Node types and the `.ts` import ending. It includes every `.ts` file in the folder.
+- Root `package.json`: a new script `typecheck:tests`, and `typecheck` now runs it after the packages. The CI job already runs `pnpm typecheck`, so **no workflow file changed**.
+- 12 new tests (`tests/deploy/tests-typecheck.test.ts`): 5 read the wiring, 7 run the real compiler on small sample files. D-048.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none changed.
+**Found on the way:** nothing broke. The 9 existing files in `tests/deploy` were already type-clean.
+**Decisions:** D-048 (Proposed). One open question: type-checking the other scripts (I recommend no).
+**Checked:**
+- `pnpm typecheck` (as CI runs it) passes. Lint clean (167 files). `actionlint` clean. `pnpm test`: 897 passed in 34 files (885 on `main`, plus 12 new). I did not run `test:db` or `test:workers`, because nothing they use changed.
+- **Test strength:** 22 deliberate breaks. 21 were caught at once. 1 got through, and it was my mistake (a setting in a place where TypeScript ignores it). The real version was caught. No old test changed.
+- **Not checked:** a run of the new step in CI on GitHub.
+
+**Not done:** a cache for the step, and a type-check for Workers tests under `tests/` (none exist). Making the three PR checks required (only Mridu can).
+
+**Status:** Complete.
+
+---
+
 ## Session 49: The workflow file delete check (branch `ci/workflow-delete-check`)
 
 **Date:** 2026-12-24
