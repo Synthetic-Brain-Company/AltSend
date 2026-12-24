@@ -161,6 +161,13 @@ function reasonsFor(change: FileChange): string[] {
     );
   }
 
+  // A workflow file runs checks on every pull request. Deleting or renaming one can remove a check,
+  // so a person must agree (D-047).
+  if (isWorkflowFile(path)) {
+    if (status === "D") reasons.push("A workflow file was deleted or renamed.");
+    if (status === "T") reasons.push("A workflow file changed its type.");
+  }
+
   if (isWorkflowFile(path) && (status === "M" || status === "A") && after !== null) {
     const oldCount = before === null ? 0 : countContinueOnError(before);
     const newCount = countContinueOnError(after);

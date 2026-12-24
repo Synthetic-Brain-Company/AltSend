@@ -4,6 +4,29 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 49: The workflow file delete check (branch `ci/workflow-delete-check`)
+
+**Date:** 2026-12-24
+**Scope:** Mridu asked for "the workflow file delete check" (D-046, question 2). I read it as: a pull request that deletes or renames a workflow file needs the label `approved-test-change`. I did not ask, because it has one clear reading. The one choice (any workflow file, not only the ones that run tests) is in D-047 so Mridu can change it.
+**Done:**
+- `tests/deploy/test-change-rules.ts`: a deleted, renamed or linked file in `.github/workflows` is now a reason. The stop message in `check-test-changes.ts` now says "tests, test settings or workflow files".
+- 7 new tests. One old test lost one line, because it said the opposite (D-047 explains). D-047.
+- `docs/DEPLOYMENT.md`: the "test change check" part now lists the new rule.
+
+**Packages:** none. **Actions:** none new. **Workflow files:** none changed.
+**A mistake of mine, fixed before the commit:** my first version of one new test had a leftover call and a line that could never fail. I rewrote it plainly before running the breaks.
+**Decisions:** D-047 (Proposed). One open question: a label only for workflow files that run the tests (I recommend no).
+**Checked:**
+- `actionlint` clean. Lint clean (165 files). Typecheck 15 of 15. Hand type-check of the new files clean. `pnpm test`: 885 passed in 33 files (878 on `main`, plus 7 new). I did not run `test:db` or `test:workers`, because nothing they use changed.
+- **Test strength:** 35 deliberate breaks. 34 matched. The first run caught 33, and 1 got through (the stop message was not tested). I added a check and it is caught now. No other old test changed.
+- **Not checked:** a run on real GitHub.
+
+**Not done:** making the checks required (only Mridu can). The `tests/` type-check in CI (D-046, question 3).
+
+**Status:** Complete. It does not stop a merge until Mridu makes "Test change check" a required check.
+
+---
+
 ## Session 48: The test change check (branch `ci/test-change-check`)
 
 **Date:** 2026-12-23

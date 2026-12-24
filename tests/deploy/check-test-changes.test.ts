@@ -123,6 +123,7 @@ function failsWith(change: (dir: string) => void, reason: string, path: string):
   const result = run(dir, base, head, "false");
   expect(result.code).toBe(1);
   expect(result.out).toContain(`  ${path}  ${reason}`);
+  expect(result.err).toContain("tests, test settings or workflow files");
   expect(result.err).toContain('"approved-test-change" label');
   // The same change passes when a person agreed.
   const withLabel = run(dir, base, head, "true");
@@ -180,6 +181,17 @@ describe("check-test-changes", () => {
         write(d, "docs/biome.md", "x\n");
         write(d, "package.json", "{}\n");
       });
+    });
+
+    it("passes a deleted file that is not a workflow file", () => {
+      const dir = newRepo();
+      write(dir, "docs/other.yml", "a: 1\n");
+      const base = commitAll(dir, "base");
+      rmSync(join(dir, "docs/other.yml"));
+      const head = commitAll(dir, "delete it");
+      const result = run(dir, base, head, "false");
+      expect(result.code, result.out + result.err).toBe(0);
+      expect(result.out).toContain("weaken the tests: 0");
     });
 
     it("passes a workflow change that adds no continue-on-error", () => {
@@ -310,6 +322,37 @@ describe("check-test-changes", () => {
         (d) =>
           write(d, ".github/workflows/ci.yml", `${WORKFLOW_TEXT}    continue-on-error: true\n`),
         "More `continue-on-error` lines: 0 before, 1 now.",
+        ".github/workflows/ci.yml",
+      );
+    });
+
+    it("fails a deleted workflow file", () => {
+      failsWith(
+        (d) => rmSync(join(d, ".github/workflows/ci.yml")),
+        "A workflow file was deleted or renamed.",
+        ".github/workflows/ci.yml",
+      );
+    });
+
+    it("fails a renamed workflow file, as a deleted one", () => {
+      const { dir, base, head } = pullRequest((d) =>
+        renameSync(join(d, ".github/workflows/ci.yml"), join(d, ".github/workflows/renamed.yml")),
+      );
+      const result = run(dir, base, head, "false");
+      expect(result.code).toBe(1);
+      expect(result.out).toContain(
+        "  .github/workflows/ci.yml  A workflow file was deleted or renamed.",
+      );
+      expect(result.out).not.toContain("renamed.yml  ");
+    });
+
+    it("fails a workflow file that was replaced by a link", () => {
+      failsWith(
+        (d) => {
+          rmSync(join(d, ".github/workflows/ci.yml"));
+          symlinkSync("../../README.md", join(d, ".github/workflows/ci.yml"));
+        },
+        "A workflow file changed its type.",
         ".github/workflows/ci.yml",
       );
     });
