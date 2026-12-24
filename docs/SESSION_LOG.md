@@ -4,6 +4,31 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 48: The test change check (branch `ci/test-change-check`)
+
+**Date:** 2026-12-23
+**Scope:** Mridu asked for "the approved-test-change check" (D-043 question 3, D-044 question 2). Mridu chose, from my options, that it covers removed tests and looser settings.
+**Done:**
+- `.github/workflows/test-change.yml`: one job, "Test change check", on `pull_request_target`. Same safe shape as the two migration checks.
+- `tests/deploy/check-test-changes.ts`: the script. `tests/deploy/test-change-rules.ts`: the rules (pure).
+- 94 new tests in three files. 30 run the real script in small git repositories. D-046.
+- `docs/DEPLOYMENT.md`: a new part, "The test change check".
+
+**Packages:** none. **Actions:** none new.
+**A hook blocked me, and I asked.** The guard hook stops the text of a skipped test from being written in any file under `tests/`. It first blocked a comment of mine in the rules file (I reworded it in plain words, which was a fair fix). My tests need that text as sample input. I asked Mridu, and Mridu agreed to build the samples from small parts. The hook is unchanged. This is in D-046 and in the pull request text.
+**Found on the way:** `tests/` has no type-check in CI, so the existing tests and my new files are only checked when they run. I type-checked mine by hand with a temporary config (deleted). This is D-046, question 3.
+**Decisions:** D-046 (Proposed). Three open questions: make it a required check, the label for a deleted workflow file, and a type-check for `tests/`.
+**Checked:**
+- `actionlint` clean. Lint clean (165 files). Typecheck 15 of 15. `pnpm test`: 878 passed in 33 files (784 on `main`, plus 94 new). I did not run `test:db` or `test:workers`, because nothing they use changed.
+- **Test strength:** 159 deliberate breaks. First run: 147 caught, 12 got through. I added tests for 9 real gaps and removed 2 pieces of code that could never matter. After that: 153 breaks matched, 152 were caught and 1 got through (it changes nothing). No old test changed.
+- **Not checked:** a run on real GitHub.
+
+**Not done:** making it a required check (only Mridu can), a check of who added the label, a weaker check that keeps the same counts.
+
+**Status:** Complete. It does not stop a merge until Mridu makes it a required check.
+
+---
+
 ## Session 47: Safe file names in the migration check logs (branch `fix/label-check-safe-names`)
 
 **Date:** 2026-12-23

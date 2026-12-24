@@ -2,6 +2,54 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-046: The pull request check for changes that can weaken the tests
+
+**Date:** 2026-12-23
+**Status:** Proposed. Mridu asked for "the approved-test-change check" and answered two questions: the check covers **removed tests and looser settings** (my recommendation), and I may **build the sample skip text from pieces** in the tests (see below). The rest is the agent's choice. **It has never run on real GitHub.** It does nothing to stop a merge until Mridu makes it a required check (see `docs/DEPLOYMENT.md`, "The test change check"). It answers D-043, question 3 and D-044, question 2.
+
+**Why.** `CLAUDE.md`, hard rule 7, says never to skip, delete or weaken a test, lower a size or coverage limit, update snapshots, loosen lint rules or add `continue-on-error`, unless a person agreed, and then the label `approved-test-change` goes on the pull request. Until now nothing checked that.
+
+**What it is.** A new workflow, `.github/workflows/test-change.yml`, with one job named **Test change check**. The script is `tests/deploy/check-test-changes.ts`, and the rules are in `tests/deploy/test-change-rules.ts`. It compares the pull request with the point where its branch left `main`. **A script cannot judge if a test is weaker.** It can see what a diff shows, so it fails the pull request, unless the label is there, for these things:
+- A **test file was deleted or renamed** (a rename shows as a delete and an add), or changed its type.
+- A changed test file has **fewer tests** or **fewer checks** (`expect` and `assert` calls) than before.
+- A changed test file has **more skip markers**, or a new test file has any. This covers the skip, todo, only, skipIf, runIf, fails and fixme forms, the old `x` prefix forms, and a skip call made while the test runs.
+- A **saved snapshot** was changed or deleted (a new one is fine).
+- A **test or lint setting file** was changed or deleted: `biome.json`, the `vitest` config, workspace and setup files, `playwright.config`, and the usual size-limit and coverage files (a new one is fine).
+- A workflow file got **more `continue-on-error` lines** (the value `false` does not count).
+
+Adding new tests never fails.
+
+**Choices I made**
+- **The same safe shape as the other two checks.** `pull_request_target`, so the workflow and the script come from `main`. It reads files with `git show` and runs nothing from the pull request. No secret, no install, read-only rights, only the `checkout` action, no path filter, four values from the event. File names are shown with `shownName` (D-045). Tests guard each rule. A change to this workflow only works after it is merged, so **this pull request is not checked by it.**
+- **Where the files are.** In `tests/deploy`, beside the other tests of CI files, so the repo map in `CLAUDE.md` does not change. The script imports `shownName` from `packages/db`.
+- **A rough count, on purpose.** The counts ignore comments and text in quotes. They are the same method on both sides of the diff, so the same mistake on both sides does not matter. A real refactor that removes checks needs the label, so you see it.
+- **A skipped test is still a test.** Deleting a skipped test counts as one test fewer.
+- **Only the label is checked**, not who added it (the same as D-043 and D-044). The rule in `CLAUDE.md` stays: add `approved-test-change` only for a change Mridu named.
+- **Sample skip text is built from pieces in the tests.** A safety hook (`.claude/hooks/guard.mjs`) stops the text of a skipped test from being written in any file of the `tests` folder. My tests need that text as sample input. I did not work around the hook silently. I asked Mridu, who agreed: each sample is joined from small parts when the test runs, for example the word `it`, a dot and the word `skip`. The hook is unchanged. The samples are text in a string or in a file of a temporary repository, and they never run.
+- No new package and no new action.
+
+**What it does not catch** (it is a net, not a proof)
+- A check that was made weaker without changing the count, for example a strict check turned into a loose one.
+- Rows removed from a table of cases (`it.each`), or a change inside an inline snapshot.
+- A change to a test script in `package.json`, a size or coverage file with a name that is not in the list, a deleted workflow file that ran the tests, and the size limits inside a file that is not a setting file.
+- A test or its text hidden in a way that the rough count does not see (for example inside a template literal). A person who reads the pull request would see it.
+
+**What was checked**
+- `actionlint`: no problems. Lint passes (165 files). Typecheck passes (15 of 15). `pnpm test` passes: 878 tests in 33 files (784 on `main`, plus 94 new). **`tests/` has no type-check in CI** (that was already so). I type-checked the new files with a temporary config, and it was clean. I did not run `test:db` or `test:workers`, because nothing they use changed.
+- **94 new tests.** 45 for the rules (`test-change-rules.test.ts`), 30 that **run the real script** in small git repositories (`check-test-changes.test.ts`), and 19 that guard the workflow file (`test-change-workflow.test.ts`). No old test changed.
+- **159 deliberate breaks** of the rules, the script and the workflow. In the first run 147 were caught and 12 got through. Nine were real gaps in my tests, and I added tests: a skip marker with `.each`, a `suite` marker, chained markers, a name that only ends in a test word, two words joined by a comment, a test file or setting file replaced by a link, a file that main changed after the branch point, a shortened head commit id, and a weak check of the label message. Two were code that could never matter (cleaning comments out of a line that must start with a key, and a filter for files of interest), and I removed that code. One reads more text than needed and gives the same result. After the fixes, **153 breaks matched the new code, 152 were caught at once and 1 got through** (the one that changes nothing). 6 break texts no longer apply, because the code they changed is gone.
+- **Not checked:** a run on real GitHub (the event, the fetch of the pull request commits, the label list, the required check).
+
+**Not done here**
+- Making it a required check. That is a setting in GitHub that only Mridu can change.
+- A check of who added a label.
+- Catching a weaker check that keeps the same counts (that needs a person).
+
+Open questions for Mridu:
+1. **Please make this a required check** after it has run once on a pull request (steps in `docs/DEPLOYMENT.md`), and make sure the label `approved-test-change` exists.
+2. **Should deleting a workflow file that runs the tests also need the label?** That is a big way to weaken CI, but it was not on your list. I recommend yes, as a small later change.
+3. **Should the `tests/` folder get a type-check in CI?** Today no file in it is type-checked. I recommend yes, as a small separate piece.
+
 ## D-045: Safe file names in the migration check logs
 
 **Date:** 2026-12-23
@@ -61,7 +109,7 @@ Open question for Mridu:
 
 Open questions for Mridu:
 1. **Please make this a required check** after it has run once on a pull request (steps in `docs/DEPLOYMENT.md`), and make sure the label `approved-migration-edit` exists.
-2. **Do you want the same check for the `approved-test-change` label?** `CLAUDE.md` names it. I recommend yes, later. It is harder, because it must find the changed tests.
+2. **(Answered: yes, built as D-046.)** Do you want the same check for the `approved-test-change` label? `CLAUDE.md` names it. I recommend yes, later. It is harder, because it must find the changed tests.
 3. **(Answered: yes, built as D-045.)** Should the label check script show odd file names in quotes too?
 
 ## D-043: The pull request check for the `destructive-migration` label
@@ -97,7 +145,7 @@ Open questions for Mridu:
 Open questions for Mridu:
 1. **Please make this a required check** after it has run once on a pull request (steps in `docs/DEPLOYMENT.md`).
 2. **(Answered: yes, built as D-044.)** Do you want a check that stops a change to a migration file that already ran? drizzle does not notice such a change, so the live database and the file would no longer agree. I recommend yes, as a small later piece.
-3. **Do you want the same check for the `approved-test-change` label?** `CLAUDE.md` names it. I recommend yes, later, because it is a harder check (it must find changed tests).
+3. **(Answered: yes, built as D-046.)** Do you want the same check for the `approved-test-change` label? `CLAUDE.md` names it. I recommend yes, later, because it is a harder check (it must find changed tests).
 
 ## D-042: The CI job that updates the live database
 

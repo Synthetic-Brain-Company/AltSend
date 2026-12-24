@@ -1,6 +1,6 @@
 # Deployment
 
-**Status: Proposed.** Mridu has not confirmed this page. It covers four CI jobs: the one for `infra/` (D-039, AWS), the one that deploys the Workers (D-040, Cloudflare), the one that updates the live database (D-042) and the check for the migration label on pull requests (D-043).
+**Status: Proposed.** Mridu has not confirmed this page. It covers four CI jobs: the one for `infra/` (D-039, AWS), the one that deploys the Workers (D-040, Cloudflare), the one that updates the live database (D-042) and the three checks on pull requests: the migration label (D-043), edits to a migration that is already in `main` (D-044) and changes that can weaken the tests (D-046).
 
 The infra job is first on this page. The Workers deploy job starts at "Deploying the Workers". The database job starts at "Updating the live database". The label check starts at "The migration label check".
 
@@ -349,4 +349,40 @@ It has no path filter on purpose. A required check that is skipped on some pull 
 **Risks to know (edit check)**
 - Anyone who can edit a pull request's labels can add the label. The check only sees that it is there. You read and merge every pull request, so you see it before the merge.
 - If you remove the check from the required list, nothing stops an edit to an old migration.
+- If GitHub does not send the event for a label change, run the check again from the pull request page.
+
+
+## The test change check
+
+The workflow is `.github/workflows/test-change.yml` (D-046). It makes sure that a pull request cannot weaken the tests without a person agreeing. `CLAUDE.md`, hard rule 7, says a person must agree to this. The check has one job, **Test change check**.
+
+**What it does.** On every pull request, it compares the files with the point where the pull request branch left `main`. It fails the pull request, unless the label **`approved-test-change`** is on it, when it finds one of these:
+- A test file was **deleted or renamed**.
+- A changed test file has **fewer tests** or **fewer checks** (`expect` and `assert` calls).
+- A changed test file has **more skip markers**, or a new test file has any (skip, todo, only, skipIf, runIf, fails, fixme and the old `x` forms).
+- A saved **snapshot** was changed or deleted.
+- A **test or lint setting file** was changed or deleted: `biome.json`, the `vitest` files, `playwright.config`, and the usual size-limit and coverage files.
+- A workflow file got more **`continue-on-error`** lines.
+
+New tests, new snapshots and new setting files never fail. The check prints the file names and a short reason, never what is in a file. A file name with special characters is shown in quotes (D-045).
+
+**The label.** Only you add `approved-test-change`, and I never do. `CLAUDE.md` says to add it only for a change that you named in the session. The check does not look at who added it. It runs again when a label is added or removed. It is a different label from the other two migration labels. A pull request can need more than one.
+
+**What it does not do.** A script cannot judge if a test is weaker. It counts. A check made looser without changing the count, rows removed from an `it.each` table, a change inside an inline snapshot, a changed test script in `package.json` and a deleted workflow file are not caught. A person who reads the pull request must see these. It is a net, not a proof.
+
+**When a size or coverage file is made.** The check knows the common names (`.size-limit.json`, `size-limit.config.*`, `.c8rc`, `.nycrc`). If the real file has another name, add the name to `SETTINGS_FILE` in `tests/deploy/test-change-rules.ts` in the same pull request.
+
+**Why it can not be weakened by a pull request.** It runs on `pull_request_target`, so GitHub uses the workflow and the script from `main`. It reads the pull request's files with `git show` and runs none of them. It has no secret, no install step and read-only rights. A change to this workflow only takes effect after it is merged. For the same reason, the pull request that adds the workflow is not checked by it.
+
+**Setup (once, by you).** The check does nothing to stop a merge until it is **required**.
+1. Merge the pull request that adds the check. Open any pull request, and wait for the check named **Test change check** to run once.
+2. Under Settings, Branches (or Rulesets), edit the rule for `main`, and add **Test change check** to the required checks.
+3. Make sure the label `approved-test-change` exists. If it does not, make it under Issues, Labels.
+
+It has no path filter on purpose. A required check that is skipped on some pull requests stays "pending", and those pull requests could never be merged.
+
+**Risks to know (test change check)**
+- Anyone who can edit a pull request's labels can add the label. The check only sees that it is there. You read and merge every pull request, so you see it before the merge.
+- If you remove the check from the required list, nothing stops a pull request that weakens the tests.
+- A real refactor that removes checks will fail the check. That is on purpose. Add the label after you have read the change.
 - If GitHub does not send the event for a label change, run the check again from the pull request page.
