@@ -53,8 +53,11 @@
   // The Worker tells the two queues apart by name. This must be the same name as the second
   // consumer above.
   "vars": { "SES_EVENTS_QUEUE_NAME": "altsend-ses-events" },
-  // The sweep (D-036). It runs every 5 minutes and puts a job back for a saved email that no job
-  // has reached. The interval is my recommendation and is not confirmed by Mridu.
+  // The timer. Every 5 minutes it runs two jobs, one after the other: the auto-pause check (D-049),
+  // which pauses a stream with too many bounces or complaints, and the sweep (D-036), which puts a
+  // job back for a saved email that no job has reached. The auto-pause interval is Mridu's (D-018).
+  // The sweep interval is my recommendation and is not confirmed by Mridu. The auto-pause lookback
+  // (AUTO_PAUSE_LOOKBACK_MS) must be longer than this interval.
   "triggers": { "crons": ["*/5 * * * *"] },
   // The database, through Hyperdrive (D-041). The same Hyperdrive config as the api Worker. Mridu
   // makes it by hand in Cloudflare, with query caching OFF. The `id` below is a PLACEHOLDER of all
@@ -70,6 +73,6 @@
   // These settings are not here, because they
   // are secrets or Mridu's call: SES_REGION, SES_ACCESS_KEY_ID, SES_SECRET_ACCESS_KEY,
   // SES_SESSION_TOKEN (optional), SES_CONFIGURATION_SET, PAUSED_RETRY_AFTER_MS,
-  // SES_RETRY_AFTER_MS, SWEEP_MIN_AGE_MS, SWEEP_BATCH_SIZE and STUCK_CLAIM_MIN_AGE_MS. See
-  // `.dev.vars.example`, D-032 and D-036.
+  // SES_RETRY_AFTER_MS, SWEEP_MIN_AGE_MS, SWEEP_BATCH_SIZE, STUCK_CLAIM_MIN_AGE_MS and
+  // AUTO_PAUSE_LOOKBACK_MS. See `.dev.vars.example`, D-032, D-036 and D-049.
 }

@@ -2,6 +2,53 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-049: The auto-pause job
+
+**Date:** 2026-12-25
+**Status:** Proposed. Mridu chose it as the next piece ("Auto-pause job"). It builds D-018 item 13, which Mridu confirmed: the job runs every 5 minutes, and only for streams that have news. The details below are the agent's choices.
+
+**Why.** `checkAutoPause` (D-013, D-019) could already judge a stream and pause it. Nothing called it. So bounces and complaints were saved but nothing acted on them. This is the job that calls it.
+
+**What it does.** The timer of the `altsend-pipeline` Worker already ran every 5 minutes for the sweep (D-036). It now runs two jobs, one after the other: the auto-pause check first, then the sweep. Each runs even if the other fails. For each stream that had news, the job calls `checkAutoPause`, which pauses the stream when the rules say so. The pause is saved with the reason, the activity log gets `stream.paused.<stream>` with the system as actor, and the queue Worker holds that stream's mail (D-014, D-032).
+
+**A stream has news when,** in the last `AUTO_PAUSE_LOOKBACK_MS`:
+- SES took an email of that stream, or
+- a hard bounce or a complaint for that stream was **saved by us**. This uses the time we saved the event, not the time SES says it happened, because a complaint can come days after the email. Soft bounces and "delivered" events are not news, because they cannot cause a pause.
+
+A stream that is already paused is looked at again. That is safe: the first pause stays.
+
+**What changed**
+- `packages/core`: new `findActiveStreams` (finds the streams with news).
+- `apps/pipeline`: new `auto-pause.ts` (`runAutoPause`, `reportAutoPause` and the rules), a new setting reader, and the timer handler runs both jobs.
+- **One new setting:** `AUTO_PAUSE_LOOKBACK_MS`, no default. I recommend `900000` (15 minutes), three times the 5 minute timer, so a missed run is covered. Checking a stream twice costs only some reads.
+- **The rates and sample sizes are not settings.** They are the numbers in `packages/safeguards`: 4% hard bounces, 0.08% complaints, minimums of 1,000 and 200 emails, and the latest 500 emails. A Worker setting could loosen them without a decision, and `CLAUDE.md` (hard rule 4) says loosening needs a decision approved by Mridu. A test checks the job uses exactly those numbers.
+- **No migration, no API change, no new package, no new queue.** The Worker's cron line is unchanged.
+
+**If one stream cannot be checked,** the others are still checked. The failed stream is logged by its account and stream IDs and the name of the error (never the error text, which can hold data), and the run fails at the end so it is seen. If both jobs fail, both messages are in the error.
+
+**If `AUTO_PAUSE_LOOKBACK_MS` is not set,** the auto-pause job throws before it opens the database, and every run fails in plain sight until it is set. **Streams are not judged while this happens.** The sweep still runs. So the setting must be added in Cloudflare before or at the first deploy.
+
+**One test setting changed** (`apps/pipeline/vitest.config.ts`, a protected file): the Workers test files now run one at a time (`fileParallelism: false`). The timer jobs look at every account in the shared test database, so two files at once judged and swept each other's data. This does not skip, loosen or remove any test. It only changes the order. The existing sweep tests failed without it once the new file was added.
+
+**What it does not do**
+- **No one is told.** The email to owners and admins and the dashboard banner (D-018 item 3) are not built. A paused stream is only visible in the database, the activity log and the send refusals.
+- **Lifting a pause is not built.** After a lift, the same old mail would pause the stream again at once (D-018 item 11). Fix that when lifting is built.
+- **Marketing bounces are not judged** (they are judged per send, and broadcasts do not exist). Marketing complaints are judged.
+- **An SES account block is not turned into a `ses_block` pause** yet.
+- **A stream with no new news is not judged.** A stream that stays quiet keeps its state.
+
+**What was checked**
+- Lint (172 files) and typecheck (15 of 15) are clean. `pnpm test`: 917 passed in 35 files (897 on `main`, plus 20). `pnpm test:db`: 360 passed in 16 files (343 on `main`, plus 17). `pnpm test:workers`: all 8 files pass (6 in the pipeline Worker, 1 in the API Worker, 1 in the edge Worker).
+- **Tests:** 17 for `findActiveStreams` against a real Postgres (the cutoff to the millisecond, the kinds of event, the two streams, accounts kept apart, a late complaint). 16 plain tests for the job and its report. 4 for the setting. 15 in the real Cloudflare runtime with a real Postgres: the pause at exactly 8 in 200 emails, 7 in 200 does not pause, a small stream does not pause, marketing complaints pause only marketing, one account, a second run, the lookback, and how it runs beside the sweep (order, one failing, both failing).
+- **One old test file changed:** `sweep.workers.test.ts` got the new setting in its list, because the timer now needs it. No test was removed or weakened.
+- **48 deliberate breaks** of the new code. 47 were caught. 1 got through, and it changes nothing: joining events to messages without the account check gives the same rows, because a message ID is unique by itself and the event table already ties each event to its message's account. In the first run, 3 breaks of the Worker's report step got through, because only the unit-level job was tested in detail. I moved that step into `auto-pause.ts` as `reportAutoPause`, tested it, and those breaks are caught.
+- **Not checked:** a real run in Cloudflare.
+
+Open questions for Mridu:
+1. **Is a lookback of 15 minutes right?** (`AUTO_PAUSE_LOOKBACK_MS=900000`.) I recommend yes.
+2. **Should a stream that stays quiet also be re-judged now and then?** Today a stream is judged only when it has news. A quiet stream that is already bad was judged when it went bad. I recommend no.
+3. **Should a failed run alert someone?** Today it only fails in the Cloudflare log. The dead letter alarm piece is the place for that. I recommend adding it there.
+
 ## D-048: CI type-checks the `tests` folder
 
 **Date:** 2026-12-24
@@ -1092,7 +1139,7 @@ These answers close open questions in D-009, D-010, D-011, D-015 and D-017, and 
    - **The bounce check has its own minimum of 200 emails.** It looks at the last 500 emails of a stream. At 4%, 8 hard bounces pause the stream.
    - Both minimums are settings. The bounce window is a setting.
    - This covers the transactional stream. Marketing is judged per send, and that waits for broadcasts.
-13. **The auto-pause job runs every 5 minutes,** and only for streams that sent mail since the last check. The time is a setting. (Not built.) (D-015 question 2)
+13. **The auto-pause job runs every 5 minutes,** and only for streams that sent mail since the last check. The time is a setting. **Built:** see D-049. (D-015 question 2)
 14. **Next piece to build:** the auto-pause settings and the bounce check (item 12). That is the next PR.
 
 **Still open**

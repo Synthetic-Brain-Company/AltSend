@@ -20,3 +20,9 @@ SWEEP_BATCH_SIZE=500
 # How long a claimed email may stay unfinished before the sweep marks it failed (outcome_unknown),
 # in milliseconds (D-036).
 STUCK_CLAIM_MIN_AGE_MS=900000
+
+# The auto-pause job (D-049). It looks at each stream that had new mail, a hard bounce or a
+# complaint within this time, in milliseconds. It must be longer than the time between runs (the
+# cron in `wrangler.jsonc`, 5 minutes). 15 minutes covers a missed run. The bounce and complaint
+# limits are not settings. They are in `packages/safeguards`.
+AUTO_PAUSE_LOOKBACK_MS=900000

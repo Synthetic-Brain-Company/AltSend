@@ -38,5 +38,9 @@ export default defineConfig({
   ],
   test: {
     include: ["src/**/*.workers.test.ts"],
+    // The files share one Postgres, and the timer jobs (the sweep and the auto-pause check) look at
+    // every account in it. Two files at the same time would sweep and judge each other's test data
+    // (D-049). One file at a time keeps each file's data its own.
+    fileParallelism: false,
   },
 });

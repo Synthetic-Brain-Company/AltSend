@@ -222,6 +222,7 @@ If a queue is missing, the deploy fails with a clear error. The names come from 
 | | `SES_RATE_PER_SECOND`, `SES_BURST`, `MARKETING_DAILY_CAP` | Plain | Your numbers (D-029) |
 | | `PAUSED_RETRY_AFTER_MS`, `SES_RETRY_AFTER_MS` | Plain | How long a held job waits (D-032) |
 | | `SWEEP_MIN_AGE_MS`, `SWEEP_BATCH_SIZE`, `STUCK_CLAIM_MIN_AGE_MS` | Plain | The sweep (D-036) |
+| | `AUTO_PAUSE_LOOKBACK_MS` | Plain | How far back the auto-pause job looks for news, in milliseconds. I recommend `900000` (D-049). **Add it before the first deploy.** Without it, no stream is judged |
 | `altsend-edge` | `SES_EVENTS_SECRET` | Secret | The same value as the GitHub secret `SES_EVENTS_SECRET` of the infra job |
 | | `SES_EVENTS_MAX_BYTES` | Plain | The largest body it accepts (D-037) |
 | `altsend-api` | `MAX_REQUEST_BYTES` | Plain | The largest request body (D-035) |

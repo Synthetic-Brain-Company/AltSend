@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type PipelineSettings,
+  readAutoPauseJobConfig,
   readDeliverConfig,
   readSesConfig,
   readSweepConfig,
@@ -231,5 +232,46 @@ describe("readSweepConfig", () => {
     ).toThrow(message);
     // One millisecond larger is enough.
     expect(readSweepConfig({ ...withSweep, SWEEP_MIN_AGE_MS: "60001" }).minAgeMs).toBe(60001);
+  });
+});
+
+describe("readAutoPauseJobConfig", () => {
+  // A setting that is missing is left out. A missing one is not the same as one set to undefined.
+  const lookback = (value: string | undefined): PipelineSettings =>
+    value === undefined ? {} : { AUTO_PAUSE_LOOKBACK_MS: value };
+
+  it("reads the lookback time", () => {
+    expect(readAutoPauseJobConfig({ AUTO_PAUSE_LOOKBACK_MS: "900000" })).toEqual({
+      lookbackMs: 900000,
+    });
+  });
+
+  it("needs no other setting, so a bad SES or sweep setting cannot stop it", () => {
+    expect(readAutoPauseJobConfig({ AUTO_PAUSE_LOOKBACK_MS: "1" })).toEqual({ lookbackMs: 1 });
+  });
+
+  it("has no default: a missing or empty setting is an error that names it", () => {
+    for (const value of [undefined, ""]) {
+      expect(() => readAutoPauseJobConfig(lookback(value))).toThrow(
+        "The setting AUTO_PAUSE_LOOKBACK_MS is not set.",
+      );
+    }
+    expect(() => readAutoPauseJobConfig({})).toThrow(
+      "The setting AUTO_PAUSE_LOOKBACK_MS is not set.",
+    );
+  });
+
+  it("refuses a bad lookback, and does not show the value", () => {
+    for (const value of ["0", "-5", "1.5", "1e6", "12abc", " 10", "9007199254740993"]) {
+      try {
+        readAutoPauseJobConfig(lookback(value));
+        throw new Error("This should be refused.");
+      } catch (error) {
+        expect(String(error)).toContain(
+          "The setting AUTO_PAUSE_LOOKBACK_MS must be a whole number",
+        );
+        expect(String(error)).not.toContain(`(${value})`);
+      }
+    }
   });
 });

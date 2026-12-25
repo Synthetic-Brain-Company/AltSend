@@ -1,15 +1,19 @@
 import {
+  checkAutoPause,
   createR2BodyStore,
   deliverMessage,
   failStuckClaims,
+  findActiveStreams,
   findStaleQueuedMessages,
   markMessagesQueued,
   recordEmailEventByMessageId,
 } from "@altsend/core";
 import { createDb } from "@altsend/db";
 import { sendRawEmail } from "@altsend/email";
+import { AUTO_PAUSE_RULES, reportAutoPause, runAutoPause } from "./auto-pause.js";
 import {
   type PipelineSettings,
+  readAutoPauseJobConfig,
   readDeliverConfig,
   readSesConfig,
   readSweepConfig,
@@ -45,6 +49,61 @@ async function saveSesEvents(batch: MessageBatch<unknown>, env: PipelineEnv): Pr
     });
     // Counts only. Nothing here names a message, an account or an address.
     console.log(JSON.stringify({ event: "ses_events_batch", ...summary }));
+  } finally {
+    await close();
+  }
+}
+
+// Checks each stream that had news lately, and pauses the ones that went bad (D-049). A bad
+// setting throws before the database is opened. A stream that cannot be checked is logged and
+// does not stop the others, and the run fails after all of them were tried.
+async function runAutoPauseJob(env: PipelineEnv): Promise<void> {
+  const config = readAutoPauseJobConfig(env);
+  const connectionString = env.HYPERDRIVE?.connectionString;
+  if (typeof connectionString !== "string" || connectionString === "") {
+    throw new Error("The HYPERDRIVE binding is not set. Add it in the Worker settings and retry.");
+  }
+  const { db, close } = createDb(connectionString);
+  try {
+    const summary = await runAutoPause(
+      {
+        now: () => new Date(),
+        find: (input) => findActiveStreams(db, input),
+        check: (input) => checkAutoPause(db, AUTO_PAUSE_RULES, input),
+      },
+      config,
+    );
+    reportAutoPause(summary);
+  } finally {
+    await close();
+  }
+}
+
+// Fails each claim that nobody finished, and puts a job back for each saved transactional message
+// that no job has reached for a while (D-036). A bad setting throws before the database is
+// opened.
+async function runSweepJob(env: PipelineEnv): Promise<void> {
+  const config = readSweepConfig(env);
+  const connectionString = env.HYPERDRIVE?.connectionString;
+  if (typeof connectionString !== "string" || connectionString === "") {
+    throw new Error("The HYPERDRIVE binding is not set. Add it in the Worker settings and retry.");
+  }
+  const { db, close } = createDb(connectionString);
+  try {
+    const summary = await runSweep(
+      {
+        now: () => new Date(),
+        failStuck: (input) => failStuckClaims(db, input),
+        find: (input) => findStaleQueuedMessages(db, input),
+        enqueue: async (jobs) => {
+          await env.TRANSACTIONAL_QUEUE.sendBatch(jobs.map((job) => ({ body: job })));
+        },
+        mark: (jobs, at) => markMessagesQueued(db, jobs, at),
+      },
+      config,
+    );
+    // Counts only. Nothing here names a message, an account or an address.
+    console.log(JSON.stringify({ event: "sweep", ...summary }));
   } finally {
     await close();
   }
@@ -101,35 +160,27 @@ export default {
     }
   },
 
-  // Runs on a schedule. Fails each claim that nobody finished, and puts a job back for each saved
-  // transactional message that no job has reached for a while (D-036). A bad setting throws before the database is opened, so the run
-  // fails in plain sight and the next one tries again.
+  // Runs on a schedule. It does two jobs, one after the other: the auto-pause check (D-049) and the
+  // sweep (D-036). Each runs even if the other fails, because a bad setting for one must not stop
+  // the other. Auto-pause goes first, because it protects the mail of every account. A failure
+  // is thrown at the end, so the run fails in plain sight and the next one tries again.
   async scheduled(_controller: ScheduledController, env: PipelineEnv): Promise<void> {
-    const config = readSweepConfig(env);
-    const connectionString = env.HYPERDRIVE?.connectionString;
-    if (typeof connectionString !== "string" || connectionString === "") {
-      throw new Error(
-        "The HYPERDRIVE binding is not set. Add it in the Worker settings and retry.",
-      );
+    const failures: unknown[] = [];
+    for (const job of [runAutoPauseJob, runSweepJob]) {
+      try {
+        await job(env);
+      } catch (error) {
+        failures.push(error);
+      }
     }
-    const { db, close } = createDb(connectionString);
-    try {
-      const summary = await runSweep(
-        {
-          now: () => new Date(),
-          failStuck: (input) => failStuckClaims(db, input),
-          find: (input) => findStaleQueuedMessages(db, input),
-          enqueue: async (jobs) => {
-            await env.TRANSACTIONAL_QUEUE.sendBatch(jobs.map((job) => ({ body: job })));
-          },
-          mark: (jobs, at) => markMessagesQueued(db, jobs, at),
-        },
-        config,
+    // One failure is thrown as it is. Two are joined, so neither is lost.
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) {
+      throw new Error(
+        `Both scheduled jobs failed. ${failures
+          .map((error) => (error instanceof Error ? error.message : "Unknown error."))
+          .join(" ")}`,
       );
-      // Counts only. Nothing here names a message, an account or an address.
-      console.log(JSON.stringify({ event: "sweep", ...summary }));
-    } finally {
-      await close();
     }
   },
 };

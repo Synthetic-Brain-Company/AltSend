@@ -25,6 +25,9 @@ export type PipelineSettings = {
   // How long a claimed message may stay `queued` before the sweep fails it with
   // `outcome_unknown`, in milliseconds (D-036).
   STUCK_CLAIM_MIN_AGE_MS?: string;
+  // The auto-pause job (D-049). It looks at each stream that had new mail, a hard bounce or a
+  // complaint within this time, in milliseconds. It must be longer than the time between runs.
+  AUTO_PAUSE_LOOKBACK_MS?: string;
 };
 
 type SettingName = keyof PipelineSettings;
@@ -97,4 +100,15 @@ export function readSweepConfig(settings: PipelineSettings): SweepConfig {
     batchSize: wholeNumber(settings, "SWEEP_BATCH_SIZE"),
     stuckClaimMinAgeMs: wholeNumber(settings, "STUCK_CLAIM_MIN_AGE_MS"),
   };
+}
+
+export type AutoPauseJobConfig = { lookbackMs: number };
+
+// The job looks back this far at each run, so a stream is never missed between two runs, and a run
+// that fails or starts late is covered by the next one. Checking a stream twice is safe, so a
+// long time costs only some extra reads. The time between runs is the cron in `wrangler.jsonc`,
+// which the Worker cannot read, so this only checks that the number is a whole number above 0.
+// The rules (rates and sample sizes) are not settings. They are in `packages/safeguards` (D-049).
+export function readAutoPauseJobConfig(settings: PipelineSettings): AutoPauseJobConfig {
+  return { lookbackMs: wholeNumber(settings, "AUTO_PAUSE_LOOKBACK_MS") };
 }

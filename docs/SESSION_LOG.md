@@ -4,6 +4,34 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 51: The auto-pause job (branch `feat/auto-pause-job`)
+
+**Date:** 2026-12-25
+**Scope:** I suggested four next pieces and Mridu chose "Auto-pause job" (D-018 item 13).
+**Done:**
+- `packages/core`: `findActiveStreams` (the streams with new mail, or a new hard bounce or complaint).
+- `apps/pipeline`: `auto-pause.ts` (`runAutoPause`, `reportAutoPause`, the rules), `readAutoPauseJobConfig`, and the timer now runs the auto-pause job and then the sweep. Each runs even if the other fails.
+- New setting `AUTO_PAUSE_LOOKBACK_MS` (no default; I recommend 900000). The rates and sample sizes stay in `packages/safeguards` and are not settings. D-049.
+- `docs/DEPLOYMENT.md`: the setting is in the table. D-018 item 13 now says built.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Protected file changed:** `apps/pipeline/vitest.config.ts` now runs the Workers test files one at a time (`fileParallelism: false`). The timer jobs look at every account in the shared test database, so two files at once judged each other's data. No test was skipped, removed or loosened. D-049 explains.
+**Mistakes of mine, fixed before the commit:**
+- My throwaway Postgres stopped when the worker restarted, and the Workers tests failed with "connection attempt failed". I restarted it and reran everything.
+- One new type error in the settings test (a setting set to `undefined` is not the same as a missing one). Fixed.
+- The first break run left 3 gaps in the Worker's report step. I moved that step into `auto-pause.ts`, tested it, and the breaks are caught.
+**Decisions:** D-049 (Proposed). Three open questions: the 15 minute lookback, re-judging quiet streams, and an alert on a failed run.
+**Checked:**
+- Lint clean (172 files). Typecheck 15 of 15. `pnpm test`: 917 passed in 35 files (897 on `main`, plus 20: 16 for the job and its report, 4 for the setting). `pnpm test:db`: 360 passed (343 plus 17). `pnpm test:workers`: all 8 files pass, 15 of them new tests in the pipeline Worker.
+- **Test strength:** 48 deliberate breaks. 47 caught. 1 changes nothing (the account check in a join that a unique ID already covers).
+- **Not checked:** a real run in Cloudflare.
+
+**Not done:** telling an owner or admin when a stream pauses (D-018 item 3), lifting a pause and counting from the lift (D-018 item 11), an alert when the job fails, turning an SES account block into a pause.
+
+**Status:** Complete. **Before the first deploy, Mridu must add `AUTO_PAUSE_LOOKBACK_MS` in the Cloudflare settings of `altsend-pipeline`.** Without it the auto-pause job fails on every run and no stream is judged.
+
+---
+
 ## Session 50: The tests folder type-check (branch `ci/tests-typecheck`)
 
 **Date:** 2026-12-24
