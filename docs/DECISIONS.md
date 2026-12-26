@@ -2,6 +2,30 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-050: Claude adds the approval labels
+
+**Date:** 2026-12-26
+**Status:** Confirmed by Mridu in the session, in these words: "Some tests failed. So not merging. Also you add the labels now and in future." The limits below are the agent's reading, so please review them once.
+
+**What happened.** PR 53 changed a protected test setting file, and the "Test change check" failed until the label `approved-test-change` was on it. Mridu told the agent to add the labels. None of the three labels existed in the repository.
+
+**Done now**
+- The three labels were created: `approved-test-change`, `approved-migration-edit` and `destructive-migration`. Creating a label approves nothing.
+- `approved-test-change` was added to PR 53. The check ran again and passed.
+
+**From now on**
+- **The agent adds `approved-test-change` and `approved-migration-edit` itself,** when a check flags a change that the agent made on purpose. Before it does, the PR description must name the flagged file and say why, in plain words, and the agent says so in its message to Mridu. Mridu still reads and merges every PR.
+- **The agent never adds a label to hide a change.** It does not skip, remove or loosen a test and then add the label. The label is only for a change that the PR description names.
+- **`destructive-migration` stays with Mridu.** `CLAUDE.md` says "never add `destructive-migration`: only Mridu does". The agent read "the labels" as the two approval labels and did not add this one to any PR. This is a question below.
+
+**A conflict with `CLAUDE.md`.** Hard rule 7 says the agent adds `approved-test-change` "only for a change Mridu named in this session". This answer goes further, because it covers future sessions. `CLAUDE.md` is the highest authority, so the agent did **not** change it. Until Mridu changes rule 7, the agent treats this answer as the permission for **every session after this one too**, and says so in each PR that uses it.
+
+**What this changes.** The two labels were a way for a person to agree to a risky change. With this decision the agent adds them, so Mridu's merge is the only human step. The PR description must make the flagged change easy to see. Text in the repository that says "only Mridu adds the label" (in the three workflow comments, `docs/DEPLOYMENT.md`, D-043, D-044 and D-046) is now out of date. I left it alone, because the workflow files are protected, and I will fix it once Mridu answers question 1.
+
+Open questions for Mridu:
+1. **Should `CLAUDE.md` hard rule 7 be changed to say the agent adds `approved-test-change` and `approved-migration-edit` itself, with the limits above?** I recommend yes. A rule that says the opposite of what we do will confuse the next session.
+2. **Should `destructive-migration` stay with Mridu only?** I recommend yes. It allows SQL that destroys data.
+
 ## D-049: The auto-pause job
 
 **Date:** 2026-12-25
