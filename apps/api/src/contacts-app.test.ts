@@ -67,6 +67,9 @@ function makeFakes(
     getDomain: async () => {
       throw new Error("The add route must not read a domain.");
     },
+    getStats: async () => {
+      throw new Error("The add route must not read stats.");
+    },
     upsertContact: async (caller, input) => {
       fakes.calls.push({ caller, input });
       return options.result ?? { ok: true, contact, created: true };

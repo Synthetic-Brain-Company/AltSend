@@ -1,6 +1,6 @@
 # API
 
-**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Nine `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054), `GET /v1/events` (D-060), `GET /v1/domains` (D-061), `GET /v1/domains/{id}` (D-061), `GET /v1/contacts` (D-059), `GET /v1/contacts/{id}` (D-059) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
+**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Ten `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054), `GET /v1/events` (D-060), `GET /v1/stats` (D-062), `GET /v1/domains` (D-061), `GET /v1/domains/{id}` (D-061), `GET /v1/contacts` (D-059), `GET /v1/contacts/{id}` (D-059) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
 
 ## Rules for every route
 
@@ -266,6 +266,60 @@ Reads one contact of your account by its ID. Scope: `contacts:read` (D-059).
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 Another method on this path gets `404 not_found`, as before. Changing and deleting a contact will use this path later.
+
+## `GET /v1/stats`
+
+Counts your emails and what SES told us about them, in a time that you choose. Scope: `emails:read` (D-062). A key without it gets `403 missing_scope`.
+
+**Query.** Both fields are needed. A name we do not know is refused, and so is a name that comes twice.
+
+| Field | Meaning |
+|---|---|
+| `since` | The start of the time. It is included. |
+| `until` | The end of the time. It is not included. |
+
+A time is in UTC, to the second, with up to three digits after it: `2026-12-10T00:00:00Z` or `2026-12-10T00:00:00.123Z`. The same shape as for `GET /v1/events`. There is no default time, so an answer never depends on the day that you asked. The time must not be empty and must not be longer than 92 days.
+
+**Answer: `200 OK`.**
+
+```json
+{
+  "since": "2026-12-10T00:00:00.000Z",
+  "until": "2026-12-20T00:00:00.000Z",
+  "emails": {
+    "total": 7,
+    "byStatus": { "queued": 1, "sent": 1, "delivered": 2, "bounced": 1, "complained": 1, "failed": 1 }
+  },
+  "events": {
+    "total": 7,
+    "byType": {
+      "delivered": 2,
+      "hard_bounce": 1,
+      "soft_bounce": 1,
+      "complaint": 1,
+      "reject": 1,
+      "delivery_delay": 1
+    }
+  }
+}
+```
+
+- `emails` counts the emails that we accepted in the time, by when we accepted them. `byStatus` says where each one stands **now**, not where it stood in the time.
+- `events` counts what SES told us in the time, by when it happened (the same as `GET /v1/events`).
+- Every status and every type is always there, with `0` when there is none.
+- The two counts are separate on purpose. An email from the start of the time can have an event after the end of it.
+- The numbers are counted from the stored emails and events each time. Reading is not written to the activity log.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `emails:read` scope. |
+| 400 | `invalid_request` | A missing time, a query name that we do not know, a name that comes twice, or a time in a wrong shape. The `field` names it. |
+| 400 | `invalid_window` | The `since` time is not before the `until` time, or the time is longer than 92 days. The `field` is `since`. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `GET /v1/domains`
 

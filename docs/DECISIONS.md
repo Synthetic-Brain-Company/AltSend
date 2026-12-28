@@ -2,6 +2,35 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-062: Counting emails and events, `GET /v1/stats`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "Pick next five". This is the last of the five. It is the core of the MCP tool `get_stats`. Please review once.
+
+**What it does.** A customer, or an agent with a key, can ask "how many emails did I send, and how did they go?" for a time that they choose. The answer has the emails by status and the SES events by type. The contract is in `docs/API.md`. The core function is `getStatsAs` in `packages/core`.
+
+**The choices**
+- **Scope `emails:read`, no new scope.** These are numbers about emails, and they show less than the emails themselves.
+- **The two counts are separate.** `emails` counts the emails that we accepted in the time. `events` counts what SES told us in the time. They are not the same set: an email from the start of the time can bounce after the end of it. I could join them, but then a number would depend on the time of two things, and a customer could not tell why two numbers differ. Two simple counts are easy to explain.
+- **`byStatus` is where each email stands now.** Not where it stood on the last day of the time. We store the current status only. The doc says so.
+- **Both times are needed, and there is no default.** A default such as "the last 7 days" gives a different answer each day, and a program that asks twice gets two answers. An agent can compute a time as well as we can.
+- **A time can be at most 92 days.** One call counts stored rows, so a long time is a long scan. 92 days is three months, enough for a quarter. The number is a constant, `MAX_STATS_WINDOW_DAYS`, next to the code that uses it. It is a limit of ours and not a plan limit (CLAUDE.md, rule 9). If it ever becomes a setting, it moves to settings.
+- **Every status and every type is always in the answer, with `0` when there is none.** A program never has to guess if a name is missing.
+- **Counted from stored rows each time.** Not from a counter that could drift (CLAUDE.md, architecture invariants).
+- **No new index and no migration.** The count uses the indexes that D-058 and D-060 added: `messages (account_id, created_at, id)` and `email_events (account_id, occurred_at, id)`.
+- Reading is not written to the activity log, as for D-054.
+
+**What this does not do yet**
+- No split by stream (transactional or marketing). Events do not store a stream. To split them, the query must join to the email. I left it out to keep the first version simple.
+- No split by day, and no opens or clicks (D-016).
+- No billing numbers. Active contacts and plan limits come with billing.
+- No MCP tool.
+
+Open questions for Mridu:
+1. **Is 92 days the right longest time?** It is easy to make longer later. It is not easy to make shorter later without breaking a customer.
+2. **Should the numbers be split by stream?** A customer with both streams may want it. The cost is a join for the events.
+3. **Should a day-by-day split come next?** A chart in the dashboard needs it. It is a separate piece.
+
 ## D-061: Reading sending domains, `GET /v1/domains` and `GET /v1/domains/{id}`
 
 **Date:** 2026-12-28
