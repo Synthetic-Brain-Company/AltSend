@@ -82,7 +82,10 @@ describe("POST /v1/contacts in the Worker", () => {
     if (!result.ok) throw new Error("Setup failed.");
     return { id: result.key.id, secret: result.key.secret };
   };
-  const address = () => `person${++counter}@example.org`;
+  // The tag keeps these addresses apart from the ones other test files make in the same
+  // database, so a check by address alone cannot see a contact from another account.
+  const tag = Math.random().toString(36).slice(2, 10);
+  const address = () => `contact-${tag}-${++counter}@example.org`;
 
   beforeAll(async () => {
     const rows = await db
