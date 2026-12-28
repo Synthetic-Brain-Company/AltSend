@@ -98,6 +98,9 @@ function makeFakes(
         fakes.lists.push({ caller: who, input });
         return { ok: true, domains: [domain], nextCursor: "next-cursor_1" };
       }),
+    getStats: async () => {
+      throw new Error("The domain reads must not read stats.");
+    },
     getDomain:
       options.getDomain ??
       (async (who, input): Promise<GetDomainResult> => {

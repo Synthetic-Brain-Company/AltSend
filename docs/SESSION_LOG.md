@@ -4,6 +4,24 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 63: Counting emails and events (branch `feat/read-stats`)
+
+**Date:** 2026-12-28
+**Scope:** The fifth and last of the stacked pieces ("Pick next five"). It starts from `feat/read-domains` (PR 64). Merge PRs 61, 62, 63, 64, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/read-stats.ts`: `getStatsAs` counts the emails by status and the SES events by type in a time. Scope `emails:read`. The time must be real, not empty and at most 92 days. New error code `invalid_window` (400).
+- `apps/api`: `GET /v1/stats`. Both times are needed. There is no default time.
+- Docs: the route in `docs/API.md`, D-062, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. The counts use the indexes from D-058 and D-060.
+**Existing tests:** none removed, skipped, loosened or changed. Seven test files got one more fake dependency (`getStats`), which only adds.
+**Decisions:** D-062 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1286 passed, `pnpm test:db` 614 passed, `pnpm test:workers` all pass (api 126), `pnpm db:check` no drift.
+**Test strength:** 37 deliberate breaks, all caught. One break used a column that does not exist, so it failed for the wrong reason. I rewrote it with a real column, and it is caught.
+**Not checked:** a large table. The counts use the existing indexes, but I did not measure them.
+
+---
+
 ## Session 62: Reading sending domains (branch `feat/read-domains`)
 
 **Date:** 2026-12-28

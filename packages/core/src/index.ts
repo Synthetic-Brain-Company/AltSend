@@ -88,6 +88,15 @@ export {
   listDomainsAs,
 } from "./read-domains.js";
 export {
+  type EventType,
+  type GetStatsInput,
+  type GetStatsResult,
+  getStatsAs,
+  MAX_STATS_WINDOW_DAYS,
+  type MessageStatus,
+  type StatsView,
+} from "./read-stats.js";
+export {
   type EmailEventType,
   type RecordEmailEventInput,
   type RecordEmailEventResult,

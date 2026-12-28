@@ -3,6 +3,8 @@ import type {
   GetContactResult,
   GetDomainResult,
   GetMessageResult,
+  GetStatsInput,
+  GetStatsResult,
   KeyCaller,
   ListContactsInput,
   ListContactsResult,
@@ -37,6 +39,7 @@ export type AppDeps = {
   searchEvents: (caller: KeyCaller, input: SearchEventsInput) => Promise<SearchEventsResult>;
   listDomains: (caller: KeyCaller, input: ListDomainsInput) => Promise<ListDomainsResult>;
   getDomain: (caller: KeyCaller, input: { domainId: string }) => Promise<GetDomainResult>;
+  getStats: (caller: KeyCaller, input: GetStatsInput) => Promise<GetStatsResult>;
   enqueue: (job: Job) => Promise<void>;
   upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
 };
@@ -96,6 +99,13 @@ const queryTime = z
     const ms = Date.parse(value);
     return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 19) === value.slice(0, 19);
   }, "must be a real time");
+
+// The query of GET /v1/stats (D-062). Both times are needed: there is no default time, so an
+// answer never depends on the day that the question was asked.
+const getStatsQuery = z.strictObject({
+  since: queryTime,
+  until: queryTime,
+});
 
 // The query of GET /v1/domains (D-061). The same rules as the other lists.
 const listDomainsQuery = z.strictObject({
@@ -570,6 +580,35 @@ export function createApp(deps: AppDeps) {
     const found = await deps.getDomain(auth.caller, { domainId: id });
     if (!found.ok) return reply(c, found.error);
     return c.json(found.domain, 200);
+  });
+
+  // Counts the emails and the SES events of the account in a time (D-062).
+  app.get("/v1/stats", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    // The scope is checked before the query. Core checks it again. A door cannot skip it.
+    if (!auth.caller.scopes.includes("emails:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot read emails. Use a key with the emails:read scope.",
+      });
+    }
+    const query = readQuery(new URL(c.req.url).searchParams, getStatsQuery);
+    if (!query.ok) return reply(c, query.error);
+    const result = await deps.getStats(auth.caller, {
+      since: new Date(query.data.since),
+      until: new Date(query.data.until),
+    });
+    if (!result.ok) return reply(c, result.error);
+    return c.json(result.stats, 200);
+  });
+
+  app.all("/v1/stats", (c) => {
+    c.header("Allow", "GET");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET for this route.",
+    });
   });
 
   app.all("/v1/domains", (c) => {

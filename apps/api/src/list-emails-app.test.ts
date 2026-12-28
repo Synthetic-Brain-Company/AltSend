@@ -75,6 +75,9 @@ function makeFakes(options: { caller?: KeyCaller; list?: AppDeps["list"] } = {})
     getDomain: async () => {
       throw new Error("The list route must not read a domain.");
     },
+    getStats: async () => {
+      throw new Error("The list route must not read stats.");
+    },
     list:
       options.list ??
       (async (who, input): Promise<ListMessagesResult> => {

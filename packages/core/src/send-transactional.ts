@@ -50,6 +50,7 @@ export type ServiceError = {
     | "invalid_from_name"
     | "invalid_cursor"
     | "invalid_limit"
+    | "invalid_window"
     | "invalid_sender"
     | "sender_not_found"
     | "sender_not_on_domain"

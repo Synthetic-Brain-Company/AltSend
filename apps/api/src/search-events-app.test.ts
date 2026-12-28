@@ -72,6 +72,9 @@ function makeFakes(
     getDomain: async () => {
       throw new Error("The event search must not read a domain.");
     },
+    getStats: async () => {
+      throw new Error("The event search must not read stats.");
+    },
     searchEvents:
       options.searchEvents ??
       (async (who, input): Promise<SearchEventsResult> => {

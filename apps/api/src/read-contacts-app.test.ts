@@ -80,6 +80,9 @@ function makeFakes(
     getDomain: async () => {
       throw new Error("The contact reads must not read a domain.");
     },
+    getStats: async () => {
+      throw new Error("The contact reads must not read stats.");
+    },
     listContacts:
       options.listContacts ??
       (async (who, input): Promise<ListContactsResult> => {
