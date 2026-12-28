@@ -95,6 +95,92 @@ describe("handleSesEvent", () => {
       expect(reports).toEqual([{ outcome: "queued", type }]);
     });
 
+    // D-055: a reject and a delay are news we keep.
+    it.each([
+      ["a reject", sesEvent("Reject", { reject: { reason: "Bad content" } }), "reject"],
+      [
+        "a delivery delay",
+        sesEvent("DeliveryDelay", { deliveryDelay: { delayType: "MailboxFull" } }),
+        "delivery_delay",
+      ],
+    ])("queues %s as one job and answers at once", async (_name, event, type) => {
+      const { deps, queued, reports } = setup();
+      const response = await handleSesEvent(post(event), deps);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ status: "queued" });
+      expect(queued).toEqual([
+        {
+          messageId: MESSAGE_ID,
+          type,
+          sourceEventId: `ses:${type}:${MESSAGE_ID}`,
+          occurredAt: TIME,
+        },
+      ]);
+      expect(reports).toEqual([{ outcome: "queued", type }]);
+      expect(parseSesEventJob(queued[0])).toEqual(queued[0]);
+    });
+
+    it("puts no reason and no SES text from a reject or a delay on the queue", async () => {
+      for (const event of [
+        sesEvent("Reject", { reject: { reason: "Bad content, a virus was found" } }),
+        sesEvent("DeliveryDelay", {
+          deliveryDelay: {
+            delayType: "MailboxFull",
+            delayedRecipients: [{ emailAddress: "recipient@example.org", status: "4.2.2" }],
+          },
+        }),
+      ]) {
+        const { deps, queued } = setup();
+        await handleSesEvent(post(event), deps);
+        const text = JSON.stringify(queued);
+        expect(text).not.toContain("virus");
+        expect(text).not.toContain("MailboxFull");
+        expect(text).not.toContain("recipient@example.org");
+        expect(Object.keys(queued[0] ?? {}).sort()).toEqual([
+          "messageId",
+          "occurredAt",
+          "sourceEventId",
+          "type",
+        ]);
+      }
+    });
+
+    it.each(["Reject", "DeliveryDelay"])(
+      "ignores a %s for mail that has no message_id tag, as for any other news",
+      async (eventType) => {
+        const { deps, queued, reports } = setup();
+        const response = await handleSesEvent(
+          post(sesEvent(eventType, { mail: { tags: {} } })),
+          deps,
+        );
+        expect(await response.json()).toEqual({ status: "ignored" });
+        expect(queued).toEqual([]);
+        expect(reports).toEqual([{ outcome: "ignored", reason: "no_message_id" }]);
+      },
+    );
+
+    it.each(["Reject", "DeliveryDelay"])(
+      "answers 503 for a %s when the queue is down, so EventBridge sends it again",
+      async (eventType) => {
+        const { deps, reports } = setup({
+          enqueue: async () => {
+            throw new Error("queue down");
+          },
+        });
+        const response = await handleSesEvent(post(sesEvent(eventType)), deps);
+        expect(response.status).toBe(503);
+        expect(reports).toEqual([{ outcome: "rejected", code: "queue_unavailable" }]);
+      },
+    );
+
+    it("gives a reject the same key under another EventBridge ID", async () => {
+      const first = setup();
+      const second = setup();
+      await handleSesEvent(post(sesEvent("Reject")), first.deps);
+      await handleSesEvent(post(sesEvent("Reject", {}, { id: "another-id-0002" })), second.deps);
+      expect(first.queued[0]?.sourceEventId).toBe(second.queued[0]?.sourceEventId);
+    });
+
     it("makes a job that the pipeline Worker accepts", async () => {
       for (const event of [delivery(), complaint(), bounce("Permanent"), bounce("Transient")]) {
         const { deps, queued } = setup();
@@ -154,23 +240,17 @@ describe("handleSesEvent", () => {
   });
 
   describe("news that is answered and dropped", () => {
-    it.each([
-      "Send",
-      "Open",
-      "Click",
-      "Reject",
-      "DeliveryDelay",
-      "Subscription",
-      "Rendering Failure",
-      "",
-    ])("ignores the event type %j", async (eventType) => {
-      const { deps, queued, reports } = setup();
-      const response = await handleSesEvent(post(sesEvent(eventType)), deps);
-      expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ status: "ignored" });
-      expect(queued).toEqual([]);
-      expect(reports).toEqual([{ outcome: "ignored", reason: "event_type" }]);
-    });
+    it.each(["Send", "Open", "Click", "Subscription", "Rendering Failure", ""])(
+      "ignores the event type %j",
+      async (eventType) => {
+        const { deps, queued, reports } = setup();
+        const response = await handleSesEvent(post(sesEvent(eventType)), deps);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toEqual({ status: "ignored" });
+        expect(queued).toEqual([]);
+        expect(reports).toEqual([{ outcome: "ignored", reason: "event_type" }]);
+      },
+    );
 
     it("ignores mail that has no message_id tag", async () => {
       const event = delivery();

@@ -28,6 +28,7 @@ const settings = {
   SES_CONFIGURATION_SET: "example-config-set",
   PAUSED_RETRY_AFTER_MS: "60000",
   SES_RETRY_AFTER_MS: "5000",
+  SES_BLOCK_ERROR_TYPES: "AccountSuspendedException,SendingPausedException",
 };
 
 type Requeued = { job: Job; options: { delaySeconds?: number } | undefined };

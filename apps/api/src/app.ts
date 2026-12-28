@@ -1,8 +1,11 @@
 import type {
   AuthenticateResult,
+  GetMessageResult,
   KeyCaller,
   SendAsInput,
   SendTransactionalResult,
+  UpsertContactInput,
+  UpsertContactResult,
 } from "@altsend/core";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -17,7 +20,9 @@ export type AppDeps = {
   maxRequestBytes: number;
   authenticate: (secret: string) => Promise<AuthenticateResult>;
   send: (caller: KeyCaller, input: SendAsInput) => Promise<SendTransactionalResult>;
+  get: (caller: KeyCaller, input: { messageId: string }) => Promise<GetMessageResult>;
   enqueue: (job: Job) => Promise<void>;
+  upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
 };
 
 // The body of POST /v1/emails. Unknown fields are refused, so a typo is not ignored in silence.
@@ -31,7 +36,18 @@ const sendEmailSchema = z.strictObject({
   html: z.string().optional(),
 });
 
+// The body of POST /v1/contacts (D-056). Unknown fields are refused. Core checks the address, the
+// note and the scopes.
+const upsertContactSchema = z.strictObject({
+  email: z.string(),
+  subscribe: z.boolean().optional(),
+  consentNote: z.string().optional(),
+});
+
 // Visible ASCII, 1 to 255 characters.
+// An email ID is "msg_" and 24 letters or digits. Anything else cannot be one of ours, so it gets
+// the same answer as an email that does not exist, without a database call.
+const MESSAGE_ID = /^msg_[0-9A-Za-z]{24}$/;
 const IDEMPOTENCY_KEY = /^[\x21-\x7E]{1,255}$/;
 const BEARER = /^Bearer ([^\s]+)$/i;
 
@@ -70,6 +86,46 @@ const invalidRequest = (message: string, field?: string): ApiError => ({
   message,
   field,
 });
+
+type BodyResult<T> = { ok: true; data: T } | { ok: false; error: ApiError };
+
+// Reads a JSON body with a size limit, and checks it against a schema. The first problem is
+// named, with its field.
+async function readJsonBody<T>(
+  request: Request,
+  limit: number,
+  schema: z.ZodType<T>,
+  tooLarge: string,
+): Promise<BodyResult<T>> {
+  const read = await readLimitedText(request, limit);
+  if (!read.ok) return { ok: false, error: { code: "request_too_large", message: tooLarge } };
+  let json: unknown;
+  try {
+    json = JSON.parse(read.text);
+  } catch {
+    return {
+      ok: false,
+      error: invalidRequest("The request body is not valid JSON. Fix it and try again."),
+    };
+  }
+  const parsed = schema.safeParse(json);
+  if (parsed.success) return { ok: true, data: parsed.data };
+  const issue = parsed.error.issues[0];
+  const field =
+    issue?.code === "unrecognized_keys"
+      ? String(issue.keys[0] ?? "")
+      : (issue?.path ?? []).join(".");
+  return {
+    ok: false,
+    error:
+      field === ""
+        ? invalidRequest("The request body must be a JSON object. Fix it and try again.")
+        : invalidRequest(
+            `The field ${field} is not valid: ${issue?.message ?? "wrong value"}. Fix it and try again.`,
+            field,
+          ),
+  };
+}
 
 export function createApp(deps: AppDeps) {
   const app = new Hono();
@@ -160,6 +216,94 @@ export function createApp(deps: AppDeps) {
       });
     }
     return c.json({ id: saved.messageId, status: "queued", duplicate: saved.duplicate }, 202);
+  });
+
+  // Adds a contact, or finds the one we have (D-056). Safe to repeat, so it does not need an
+  // Idempotency-Key and does not read one.
+  app.post("/v1/contacts", async (c) => {
+    const secret = BEARER.exec(c.req.header("authorization") ?? "")?.[1];
+    if (secret === undefined) {
+      return reply(c, {
+        code: "invalid_key",
+        message: "Send your API key in the Authorization header, as: Bearer <key>.",
+        field: "Authorization",
+      });
+    }
+    const auth = await deps.authenticate(secret);
+    if (!auth.ok) return reply(c, auth.error);
+
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      upsertContactSchema,
+      "The request body is too big. Send a smaller request.",
+    );
+    if (!body.ok) return reply(c, body.error);
+
+    // Core checks the scopes, the address, the note and the suppression list.
+    const saved = await deps.upsertContact(auth.caller, {
+      email: body.data.email,
+      ...(body.data.subscribe === undefined ? {} : { subscribe: body.data.subscribe }),
+      ...(body.data.consentNote === undefined ? {} : { consentNote: body.data.consentNote }),
+    });
+    if (!saved.ok) return reply(c, saved.error);
+    return c.json({ ...saved.contact, created: saved.created }, saved.created ? 201 : 200);
+  });
+
+  app.all("/v1/contacts", (c) => {
+    c.header("Allow", "POST");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use POST for this route.",
+    });
+  });
+
+  // Who is calling, for a route that reads. The same checks as the send route, in the same order.
+  const callerOf = async (header: string | undefined) => {
+    const secret = BEARER.exec(header ?? "")?.[1];
+    if (secret === undefined) {
+      return {
+        ok: false as const,
+        error: {
+          code: "invalid_key" as const,
+          message: "Send your API key in the Authorization header, as: Bearer <key>.",
+          field: "Authorization",
+        },
+      };
+    }
+    return deps.authenticate(secret);
+  };
+
+  app.get("/v1/emails/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    const id = c.req.param("id");
+    const notFound: ApiError = {
+      code: "message_not_found",
+      message: "No email with this ID. Check the ID and try again.",
+      field: "id",
+    };
+    // The scope is checked before the ID, so a key that may not read learns nothing about IDs.
+    // Core checks the scope again. A door cannot skip it.
+    if (!MESSAGE_ID.test(id)) {
+      return auth.caller.scopes.includes("emails:read")
+        ? reply(c, notFound)
+        : reply(c, {
+            code: "missing_scope",
+            message: "This API key cannot read emails. Use a key with the emails:read scope.",
+          });
+    }
+    const found = await deps.get(auth.caller, { messageId: id });
+    if (!found.ok) return reply(c, found.error);
+    return c.json(found.message, 200);
+  });
+
+  app.all("/v1/emails/:id", (c) => {
+    c.header("Allow", "GET");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET for this route.",
+    });
   });
 
   app.all("/v1/emails", (c) => {

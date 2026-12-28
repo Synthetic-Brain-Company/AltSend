@@ -32,6 +32,123 @@ Open questions for Mridu:
 2. **Do you want an alert when the dead-letter queue is not empty?** I think yes, but it needs a place to send it: e-mail, chat, or the dashboard.
 3. **Is it right to leave the transactional dead-letter queue unread?** I think yes, for the reason above.
 
+## D-056: Adding a contact, `POST /v1/contacts`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "You say. Pick the next 5 PRs and build". This is the fourth of the five. It is the base of the MCP tool `upsert_contact`. The route, the two scopes and the consent rule are the agent's design. **This one touches consent, so please read the questions.**
+
+Until now a contact could be made only by a transactional send, and a person could be subscribed only by code in core. A customer had no way to add a contact, or to record that a person agreed to marketing mail.
+
+- **The route:** `POST /v1/contacts`, with an email, and optionally `subscribe` and `consentNote`. The contract is in `docs/API.md`. It is additive.
+- **Two new scopes.** `contacts:write` adds or finds a contact. `contacts:subscribe` is needed on top of it to record consent. A key made only to add contacts, such as one for an agent, **cannot subscribe anyone**. The customer chooses which keys get `contacts:subscribe`.
+- **A new contact is `never_subscribed`,** the same as one that a transactional send makes. Marketing goes only to a contact with a stored opt-in (CLAUDE.md, rule 4).
+- **`subscribe: true` uses `recordOptIn`** (D-008) with the source `api`. It saves one consent row, with the note, and logs `contact.subscribed` by the key. A note is **required**, so every opt-in made through the API says how the person agreed. This is stricter than `recordOptIn`, where a note is optional.
+- **All checks come first.** A key without the scope, a bad address or a missing note changes nothing. No contact is made by a refused call.
+- **A suppressed address can be added as a plain contact but cannot be subscribed.** The answer is `recipient_suppressed`. This keeps "nothing re-adds a suppressed address". A person who unsubscribed stays out.
+- **The route never unsubscribes and never deletes.** `subscribe: false` leaves the status alone. Unsubscribing and deleting have their own paths (D-007, and the approval gate for deleting).
+- **It is safe to repeat.** The same call twice gives one contact and one consent row. Five at once do too. The route does not read an `Idempotency-Key`, because it needs none.
+- **A new contact is logged as `contact.created`** by the key, with the contact's ID. The log holds no address.
+- **The address is stored in lower case,** and the answer shows it that way.
+
+**What this does not do yet**
+- No list, no read of one contact, no change of other fields, and no delete. A contact has only an address and a status today.
+- No limit on how many contacts one key may add, and no approval for an import of more than 1,000 (CLAUDE.md, rule 2). This route adds one contact per call. The import is its own piece, and it needs the approval gate.
+- No MCP tool. The MCP server needs a new package, which needs your approval.
+- No way to make a key with these scopes through the API.
+
+Open questions for Mridu:
+1. **Should an API key be able to record consent at all?** The customer's own sign-up form needs it, and the source `api` was made for it (D-008). But a key that says "this person agreed" is a claim that we cannot check. I made it a separate scope with a required note, so it is easy to give to a back end and hard to give to an agent by mistake. I think this is right. If you prefer, we can remove `subscribe` for now, and subscribe only from a hosted form, which is not built.
+2. **Should agent keys ever get `contacts:subscribe`?** CLAUDE.md says text from outside is untrusted, and an agent may read a list from a web page. I think the dashboard should refuse to give this scope to an agent key, and the MCP tool `upsert_contact` should not offer `subscribe`. That belongs to the piece that makes keys and the MCP server.
+3. **Is a note enough proof?** Same as D-008 question 2. Double opt-in is not built.
+4. **The route does not read an `Idempotency-Key`.** The rule says every create route accepts one. This route repeats safely without it. Do you want it to read one anyway?
+
+## D-055: A reject and a delivery delay are kept
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "You say. Pick the next 5 PRs and build". This is the third of the five. D-037 listed these two SES events as "not built". How they are handled is the agent's design. Please review once.
+
+**The problem.** Two kinds of SES news were thrown away:
+- **Reject.** SES took the email, then refused to send it, for example because it found a virus. The email stayed `sent` for ever. Nobody could see that it never went out.
+- **Delivery delay.** SES could not deliver yet and will try again. A customer could not see that.
+
+**What happens now**
+- The edge Worker queues both. The job holds only our message ID, the type and the time. The reason that SES gives is **not kept**, so no text from outside enters our data.
+- **A reject** moves an email that is still `queued` or `sent` to `failed`, with the failure code `ses_reject_event`. This is the one place where a status goes down, and it is safe: SES never rejects and delivers the same email. An email that is already `delivered`, `bounced` or `complained` is not touched, and an email that already failed keeps its first failure code.
+- **A reject does not suppress the address.** The address did nothing wrong. The fault is in our content or on our side.
+- **A delivery delay** is saved as an event and changes nothing else. The email stays `sent`. A later delivery or bounce still moves it as before.
+- Both are written to the activity log as `email.reject` and `email.delivery_delay`, by ID only, as the other events are.
+- Both can be repeated safely. A second news item of the same type for the same email is one event. This means **only the first delay of an email is kept**, even if SES delays it twice. I think this is enough: the first delay says "this is slow", and the final delivery or bounce says what happened.
+- **A migration** adds the two values `reject` and `delivery_delay` to the event type list. It only adds values, so it is safe to run on live data.
+
+**What did not change**
+- `Rendering Failure` is still dropped. It comes only from SES templates, and we never use them: we send our own finished mail.
+- Opens, clicks, sends and subscription news are still dropped (D-012).
+- The auto-pause counts. A reject is not a bounce and not a complaint. It counts as neither.
+
+**One side effect.** A rejected email is no longer `sent`, so it leaves the count of sent mail that the bounce rate divides by. The rate rises a little, never falls. I think this is right: the email never went out.
+
+**What this does not do yet**
+- No one is told about a rejected email (D-018 item 3). It shows in `GET /v1/emails/{id}` (D-054).
+- No retry of a rejected email. A person decides.
+
+Open questions for Mridu:
+1. **Should a rejected email be marked `failed`?** I think yes. The other option is a new status, `rejected`. A new status would change every list of statuses, so I kept `failed` and gave it its own code.
+2. **Should only the first delay be kept?** I think yes. Keeping each delay needs a different key for each one.
+3. **Should we tell the customer when SES rejects their mail?** A reject on a customer's mail is rare and may mean our own content scanner flagged it. I think we should, but it needs the "tell an owner" piece (D-018 item 3).
+
+## D-054: Reading one email, `GET /v1/emails/{id}`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "You say. Pick the next 5 PRs and build". This is the second of the five. It is the read half of the MCP tool `get_email`, and it is the first `/v1` route that reads. The route, the scope and the answer are the agent's design. Please review once.
+
+A customer, or an agent working for one, can now ask what happened to an email. Until now the API could send an email and say "queued", and there was no way to learn that it was delivered, bounced or failed.
+
+- **The route:** `GET /v1/emails/{id}`. The contract is in `docs/API.md`. It is additive: no existing route, field or code changed.
+- **A new scope, `emails:read`.** A key that only sends cannot read, and a key that only reads cannot send. A key with both works for both. The new scope is added to the list in the code, and a key can be made with it. Keys that already exist keep what they have.
+- **`getMessageAs` in `packages/core`** checks the scope and takes the account from the key, as the send does (D-034). The route checks the key first, then the ID, then calls core. Core checks the scope again, so no door can skip it.
+- **What the answer holds:** the ID, the stream, the status, the from address and name, the recipient address, the subject, the created and sent times, the failure code, and the events SES told us about (type and time only, oldest first, at most 100). **It holds no body and no SES ID.** The body is in R2 and is not given back (D-031).
+- **The recipient address is in the answer.** It is the customer's own data and the customer needs it to match the email to a person. It is not logged anywhere (CLAUDE.md, rule 6).
+- **Another account's email is `404`, never `403`** (tenant isolation). It gets the same answer as an email that does not exist. An ID that is not shaped like ours (`msg_` and 24 letters or digits) also gets the same 404 without a database call.
+- **A key without the scope gets `403 missing_scope` even for a bad ID**, so it learns nothing about IDs.
+- **Reading is not written to the activity log.** The log holds changes, and a read changes nothing. This is question 1.
+
+**What this does not do yet**
+- No list of emails and no search. A list needs a cursor and an order, and `search_events` is its own tool.
+- No MCP tool. The MCP server needs a new package, which needs your approval.
+- No way to make a key with this scope through the API. Keys are made in core only, until sign-in exists.
+
+Open questions for Mridu:
+1. **Should reads go in the activity log?** I think no for now. A log row for every read would be large and would hide the changes. If a customer needs to know who read what, a separate access log can come later.
+2. **Is the recipient address right in the answer?** I think yes. Without it a customer cannot tell which person an email went to.
+3. **Is 100 events enough?** One email has a handful. The cap only stops a long run of soft bounces from making a huge answer.
+
+## D-053: An SES account block pauses the stream
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "You say. Pick the next 5 PRs and build". This is the first of the five. The rule comes from D-018 item 7, which Mridu confirmed: only errors that say the whole account cannot send pause a stream, the list is a setting, and the reason is `ses_block`. How it is built is the agent's design. Please review once.
+
+**The problem.** When SES says that the whole sending account cannot send, for example `AccountSuspendedException`, SES answers with a plain "refused" (HTTP 400). Until now the queue job read that as "this email is bad" and marked it **failed for good**. So while an account was blocked, every email would have been lost, one by one.
+
+**What happens now**
+- The setting `SES_BLOCK_ERROR_TYPES` lists the SES error names that mean "the whole account cannot send", separated by commas. I recommend `AccountSuspendedException,SendingPausedException` (the two names in D-018). The list can grow without a code change.
+- When SES answers with a name on the list, the email was not taken. So the job **gives the claim back, pauses the transactional stream with the reason `ses_block`, and holds the email** like any email on a paused stream. Nothing is failed and nothing is lost.
+- The next emails are held without a call to SES. New sends are refused at the door with `stream_paused` (D-014). This is the one way that CLAUDE.md allows to stop transactional mail ("an SES block").
+- The pause is lifted by an owner or an admin (D-052). The held emails go out when their jobs retry.
+- Five emails that hit the block at once make one pause. The log has one `stream.paused.transactional` entry by the system, naming the pause by ID.
+- An error that may have come after SES took the email still fails with `outcome_unknown`. It is never read as a block, so an email is never sent twice.
+- A name must be plain letters. A list entry that is not is refused when the Worker starts, and the message does not show the value.
+- The setting is **required in the queue Worker**, with no default. A missing one makes the Worker stop at the first batch, so a forgotten setting is found at once. The sweep and the auto-pause job do not need it. A message that is not on the list changes nothing: it fails or is held as before.
+
+**What this does not do yet**
+- **Marketing.** Only the transactional queue exists. The same rule must be added when the marketing queue exists.
+- **No one is told** that a stream paused (D-018 item 3).
+- **No check that the account is working again.** A person lifts the pause.
+
+Open questions for Mridu:
+1. **Our SES account is shared by all customers.** If SES blocks our whole account, each customer's stream pauses when its first email hits the block, and an owner or admin of each customer has to lift the pause. Is that acceptable? I think yes for now: a block of the whole account is rare, and the pause stops the losses at once. A later piece could add one switch for the whole platform that we lift ourselves.
+2. **Is the list of two names right?** `AccountSuspendedException` and `SendingPausedException`, from D-018. Tell me if SES gives other names for this case.
+3. **Should the stream lift itself when SES works again?** I think no. D-016 says a person lifts a pause, and a block that clears for a minute and comes back would flip the stream on and off.
+
 ## D-052: Lifting a pause, and counting from the lift
 
 **Date:** 2026-12-28
@@ -159,7 +276,7 @@ A stream that is already paused is looked at again. That is safe: the first paus
 - **No one is told.** The email to owners and admins and the dashboard banner (D-018 item 3) are not built. A paused stream is only visible in the database, the activity log and the send refusals.
 - **Lifting a pause was not built here.** It is built now, with the count from the lift (D-052).
 - **Marketing bounces are not judged** (they are judged per send, and broadcasts do not exist). Marketing complaints are judged.
-- **An SES account block is not turned into a `ses_block` pause** yet.
+- **An SES account block was not turned into a `ses_block` pause here.** It is now (D-053).
 - **A stream with no new news is not judged.** A stream that stays quiet keeps its state.
 
 **What was checked**
@@ -602,7 +719,7 @@ Open questions for Mridu:
 - `Bounce` with `bounceType` `Permanent` → `hard_bounce` (suppresses the address).
 - `Bounce` with `Transient` → `soft_bounce` (does not suppress, D-012).
 - `Bounce` with `Undetermined` → `soft_bounce`. I chose this because a block on an address needs a clear reason. This is question 1.
-- Anything else (`Send`, `Open`, `Click`, `Reject`, `DeliveryDelay`, `Subscription`, `Rendering Failure`) is answered 200 and dropped. Opens and clicks need their own rule (D-012 question 3).
+- Anything else (`Send`, `Open`, `Click`, `Subscription`) is answered 200 and dropped. (`Reject` and `DeliveryDelay` were dropped here too, until D-055. `Rendering Failure` is still dropped.) Opens and clicks need their own rule (D-012 question 3).
 - Mail that has no `message_id` tag, or an ID that is not valid, is answered 200 and dropped. It was not sent by us.
 
 **The key of an event.** `recordEmailEvent` saves the same key once. I use `ses:<type>:<our message ID>`, and not the EventBridge ID, because I could not confirm that EventBridge keeps the same ID when it sends the same news again. With this key, a repeat is one event whatever ID it carries. The cost: a second complaint for the same message is not saved. It would add nothing, because the address is already suppressed.
@@ -630,7 +747,7 @@ Open questions for Mridu:
 **Not done here.**
 - The EventBridge rule, its connection and API destination, the SES configuration set and its event destination, and the route or domain of the edge Worker. These belong in `infra/` (OpenTofu), which is not started. The two settings `SES_EVENTS_SECRET` and `SES_EVENTS_MAX_BYTES` are not in `wrangler.jsonc` on purpose.
 - The 5-minute check that pauses a stream after too many bounces or complaints (`checkAutoPause` exists, the job that calls it does not).
-- `Reject`, `Rendering Failure` and `DeliveryDelay`. A message that SES rejects stays `sent`. A person cannot see why.
+- `Reject`, `Rendering Failure` and `DeliveryDelay`. A message that SES rejects stays `sent`. A person cannot see why. (`Reject` and `DeliveryDelay` are built in D-055. `Rendering Failure` is not needed: we use no SES templates.)
 - An alert for the dead-letter queue.
 - A test that sends news through the real queue from the edge Worker to the pipeline Worker. Each side is tested against the same job checker.
 - No deploy.
@@ -1247,7 +1364,7 @@ These answers close open questions in D-009, D-010, D-011, D-015 and D-017, and 
 4. **Transactional goes first** when both streams wait for the send rate. (Not built.) (D-011 question 1)
 5. **One limiter for our whole SES account, plus a cap for each account.** The caps are settings. (Not built.) (D-011 question 2)
 6. **The warm-up cap comes from a table of daily limits in settings.** The code holds no numbers. The agent proposes a safe starting list in the PR that builds it. (D-011 question 3)
-7. **Only errors that say the whole account cannot send pause a stream:** `AccountSuspendedException` and `SendingPausedException`. A throttle or a bad address does not. The list is a setting and can grow. They become the pause reason `ses_block`. (Not built.) (D-010 question 2)
+7. **Only errors that say the whole account cannot send pause a stream:** `AccountSuspendedException` and `SendingPausedException`. A throttle or a bad address does not. The list is a setting and can grow. They become the pause reason `ses_block`. (Built for the transactional queue: D-053.) (D-010 question 2)
 8. **Sender identity has three parts: the from domain, the from email and the from name.** Mridu said they live "in settings or wherever you think".
    - The agent's design (Proposed): a table of sender identities for each account. Each one belongs to a verified domain. The from email must be on that domain. The from name is the display name.
    - So display names are in the first release. The email builder needs a quoting rule for names with commas, quotes and accents, and it must refuse line breaks. (Not built.) (D-009 question 1)
@@ -1409,7 +1526,7 @@ Open questions for Mridu:
 `recordEmailEvent` in `packages/core` saves what happened to one email after we sent it. It is the base for the SES events path. The edge Worker will verify an SES event and call this. Verifying is not done here. (Built in D-037.)
 
 - **A new table, `email_events`** (`evt_` IDs). One row per event: the message, the type, a key from the source, the time the source gave, and the time we saved it. The same key twice in one account is one event, enforced by the database. The message must be in the same account, also enforced by the database. The migration is additive. It adds one type, one table and one unique key on `messages (account_id, id)`, which cannot fail because `id` is already unique. Drizzle wrote the new foreign key before the unique key it needs, so I moved that one line by hand. The migration test caught it.
-- **Types:** `delivered`, `hard_bounce`, `soft_bounce`, `complaint`.
+- **Types:** `delivered`, `hard_bounce`, `soft_bounce`, `complaint`. (`reject` and `delivery_delay` were added in D-055.)
 - **Hard bounces and complaints suppress the address at once**, with the reason `bounce` or `complaint`. The address comes from our own contact row, never from the event. The first suppression reason stays.
 - **A soft bounce does not suppress.** It is saved and the status stays. A full mailbox is not a reason to block an address forever. This is my answer to D-007 question 2. Please confirm.
 - **The status only moves up:** queued, sent, delivered, bounced, complained. SES events can arrive late or out of order, so a late "delivered" cannot undo a bounce. A complaint is the last word. The rule is in one SQL statement, so two events at once cannot undo each other.

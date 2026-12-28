@@ -44,6 +44,8 @@ export const emailEventType = pgEnum("email_event_type", [
   "hard_bounce",
   "soft_bounce",
   "complaint",
+  "reject",
+  "delivery_delay",
 ]);
 export const actorType = pgEnum("actor_type", ["person", "agent", "key", "system"]);
 export const consentSource = pgEnum("consent_source", ["api", "form", "import", "dashboard"]);

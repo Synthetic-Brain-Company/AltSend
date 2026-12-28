@@ -11,7 +11,15 @@ import {
 import type { ServiceError } from "./send-transactional.js";
 import { suppressAddress } from "./suppress-address.js";
 
-export type EmailEventType = "delivered" | "hard_bounce" | "soft_bounce" | "complaint";
+export type EmailEventType =
+  | "delivered"
+  | "hard_bounce"
+  | "soft_bounce"
+  | "complaint"
+  // SES took the email, then refused to send it (for example, it found a virus). D-055.
+  | "reject"
+  // SES could not deliver yet and will try again. It is news only. D-055.
+  | "delivery_delay";
 
 export type RecordEmailEventInput = {
   accountId: string;
@@ -45,14 +53,23 @@ const STATUS_FOR_EVENT: Partial<Record<EmailEventType, MessageStatus>> = {
   complaint: "complained",
 };
 
+// What an email says when SES took it and then refused to send it (D-055). It is not the code for
+// an SES answer at send time (`ses_rejected`), so the two can be told apart.
+export const REJECT_FAILURE_CODE = "ses_reject_event";
+
 const MAX_SOURCE_EVENT_ID_LENGTH = 200;
 
-// Saves one delivery, bounce or complaint event. Safe to call again with the same event.
+// Saves one delivery, bounce, complaint, reject or delay event. Safe to call again with the same
+// event.
 //
 // - A hard bounce or a complaint suppresses the address at once. A soft bounce does not
 //   (D-012). The suppression runs first and runs again on a repeat, so an event that
 //   was cut off half way still ends with the address suppressed.
-// - The message status only moves up (see STATUS_RANK).
+// - The message status only moves up (see STATUS_RANK). One case goes the other way: a reject
+//   moves an email that is still `queued` or `sent` to `failed`, with the failure code
+//   `ses_reject_event`. SES never rejects and delivers the same email, so nothing real is undone.
+//   A reject does not suppress the address: the address did nothing wrong (D-055).
+// - A delay is saved and changes nothing else.
 // - The event is saved once per `sourceEventId`, also when five arrive at once.
 // - The activity log names rows by ID and never holds an address.
 //
@@ -126,6 +143,19 @@ export async function recordEmailEvent(
         );
       if (!existing) throw new Error("Event was not saved.");
       return { ok: true, eventId: existing.id, duplicate: true };
+    }
+
+    if (type === "reject") {
+      await tx
+        .update(messages)
+        .set({ status: "failed", failureCode: REJECT_FAILURE_CODE })
+        .where(
+          and(
+            eq(messages.accountId, accountId),
+            eq(messages.id, messageId),
+            inArray(messages.status, ["queued", "sent"]),
+          ),
+        );
     }
 
     const status = STATUS_FOR_EVENT[type];

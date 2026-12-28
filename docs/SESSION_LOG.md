@@ -23,6 +23,84 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 57: Adding a contact (branch `feat/contacts-upsert`)
+
+**Date:** 2026-12-28
+**Scope:** The fourth of the five pieces that Mridu told me to pick ("You say. Pick the next 5 PRs and build"). It does not need the others, so it starts from `main`. The log, decision and API doc files will clash with the other pieces when they merge. I fix that by merging `main` into the branch.
+**Done:**
+- `packages/core`: `upsertContactAs`. It checks the scope, makes the contact as "never subscribed" or finds it, and logs `contact.created`. With `subscribe: true` it also records the opt-in through `recordOptIn` (source `api`), and it needs a second scope and a note. All checks come first, so a refused call changes nothing.
+- `API_KEY_SCOPES` has two more scopes: `contacts:write` and `contacts:subscribe`. The old scope and old keys are untouched.
+- `apps/api`: the route `POST /v1/contacts`. 201 when the contact is new, 200 when it was there. A small helper reads and checks a JSON body for the new route. The send route was not changed.
+- Docs: D-056, the route in `docs/API.md`, the glossary entry for scope, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests:** none removed, skipped or loosened. `apps/api/src/app.test.ts` gets one more fake dependency (`upsertContact`), because the app now needs it. Nothing else in it changed.
+**Decisions:** D-056 (Proposed). It touches consent, so it has four open questions: whether a key may record consent at all, whether agent keys should ever get that scope, whether a note is enough proof, and the missing `Idempotency-Key`.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 998 passed, `pnpm test:db` 437 passed, `pnpm test:workers` all pass (api 43), `pnpm db:check` no drift.
+**Test strength:** 42 deliberate breaks. 40 were caught at first. Two showed real gaps (an empty note without `subscribe`, and the exact text of the 413 answer). I added tests, and all 42 are caught now.
+**Not checked:** a real call from outside.
+
+---
+
+## Session 56: A reject and a delivery delay (branch `feat/ses-reject-events`)
+
+**Date:** 2026-12-28
+**Scope:** The third of the five pieces that Mridu told me to pick ("You say. Pick the next 5 PRs and build"). It does not need the others, so it starts from `main`. The log and decision files will clash with the other pieces when they merge. I fix that by merging `main` into the branch.
+**Done:**
+- A migration (`0013`) adds two values to the event type list: `reject` and `delivery_delay`. It only adds values. I read the SQL.
+- `apps/edge`: `Reject` and `DeliveryDelay` are queued, with no text from SES. `Rendering Failure` stays dropped.
+- `packages/core`: `recordEmailEvent` moves a `queued` or `sent` email to `failed` (code `ses_reject_event`) on a reject, and does not suppress the address. A delay is saved and changes nothing else. `parseSesEventJob` accepts both types.
+- Docs: D-055, and three lines in D-037 and D-038 that said these were not built.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none.
+**Migrations:** one, additive.
+**Existing tests:** none removed, skipped or loosened. In `apps/edge/src/ses-events.test.ts` the list of ignored news lost two names (`Reject`, `DeliveryDelay`), because they are not ignored now. The same file has new tests for both, with the same checks and more. Nothing else in it changed.
+**Decisions:** D-055 (Proposed). Three open questions: `failed` or a new status, only the first delay, and telling the customer.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 975 passed, `pnpm test:db` 434 passed, `pnpm test:workers` all pass (pipeline 72), `pnpm db:check` no drift.
+**Test strength:** 21 deliberate breaks. All 21 caught.
+**Not checked:** a real SES news item. The shapes of the two events come from the SES documentation.
+
+---
+
+## Session 55: Reading one email (branch `feat/get-email`)
+
+**Date:** 2026-12-28
+**Scope:** The second of the five pieces that Mridu told me to pick ("You say. Pick the next 5 PRs and build"). It does not need the first piece (PR 56), so it starts from `main`. The session numbers 54 and 55 follow the order I build in. The log and decision files will clash when the pieces merge. I fix that by merging `main` into the branch.
+**Done:**
+- `packages/core`: `getMessageAs`. It checks the new scope `emails:read`, takes the account from the key, and gives back one email with its events. No body and no SES ID. Another account's email gives `message_not_found`, the same as an email that does not exist.
+- `API_KEY_SCOPES` has a second scope, `emails:read`. The old scope and old keys are untouched.
+- `apps/api`: the route `GET /v1/emails/{id}`. It checks the key, then the ID shape, then asks core. `POST` and the other methods on that path get 405 with `Allow: GET`. The send route did not change.
+- `packages/db` exports `asc`.
+- Docs: D-054, the route in `docs/API.md`, the glossary entry for scope, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests:** none removed, skipped or loosened. `apps/api/src/app.test.ts` gets one more fake dependency (`get`), because the app now needs it. Nothing else in it changed.
+**Decisions:** D-054 (Proposed). Three open questions: reads in the activity log, the recipient address in the answer, and the cap of 100 events.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 992 passed, `pnpm test:db` 427 passed, `pnpm test:workers` all pass (api 39), `pnpm db:check` no drift. **Test strength:** 35 deliberate breaks. 32 caught at first. One was a real gap (an ID with text in front of it passed the shape check), and I added a test for it. Two are equivalent: the database already forces an event and a contact to belong to the same account as the email, so the extra account filters in two places change nothing today. I kept them as a second guard.
+**Not checked:** a real call from outside.
+
+---
+
+## Session 54: An SES account block pauses the stream (branch `feat/ses-block-pause`)
+
+**Date:** 2026-12-28
+**Scope:** Mridu said "You say. Pick the next 5 PRs and build". I picked five pieces that do not need each other, so each one starts from `main`. This is the first. It builds D-018 item 7.
+**Done:**
+- `deliverMessage`: when SES answers with an error name on a list, the email is not failed. The claim is given back, the transactional stream is paused with the reason `ses_block`, and the email is held until a person lifts the pause (D-052). Before this, such an error would have failed every email for good.
+- `apps/pipeline`: the new setting `SES_BLOCK_ERROR_TYPES` (required in the queue Worker, no default), read by `readSesBlockErrorTypes`. I recommend `AccountSuspendedException,SendingPausedException`.
+- `assertDeliverMessageConfig` now checks the two waits by name, and checks the list of names.
+- Docs: D-053, `docs/DEPLOYMENT.md` (the setting), D-018 item 7, roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests:** none removed, skipped or loosened. Two Workers test files (`queue-worker.workers.test.ts`, `sweep.workers.test.ts`) run the queue Worker, so I added the new setting to their settings. Nothing else in them changed.
+**Decisions:** D-053 (Proposed). Three open questions: one shared SES account means each customer lifts its own pause, the list of two names, and no automatic lift.
+**Checked:**
+- Lint clean (187 files). Typecheck 15 of 15. `pnpm test`: 975 passed in 38 files (962 plus 13). `pnpm test:db`: 432 passed in 20 files (412 plus 20). `pnpm test:workers`: all pass, 71 in the pipeline Worker (3 new, in a new file).
+- **Test strength:** 25 deliberate breaks. All 25 caught.
+- **Not checked:** a real SES answer. The error name and the answer shape come from the SES documentation and D-018, not from a live call.
+
+---
+
 ## Session 53: Lifting a pause (branch `feat/lift-pause`)
 
 **Date:** 2026-12-28
