@@ -709,8 +709,12 @@ The log holds IDs and action names. It never holds an email address, a message b
 | `action` | Only entries with exactly this action, for example `api_key.created`. |
 | `targetType` | Only entries about this kind of thing, for example `message` or `api_key`. |
 | `targetId` | Only entries about this one thing, for example an email ID. |
+| `since` | Only entries made at or after this time. |
+| `until` | Only entries made before this time. |
 
 `action`, `targetType` and `targetId` take 1 to 100 letters, digits, dots, dashes and underscores.
+
+A time is in UTC, to the second, with up to three digits after it: `2026-12-22T09:00:00Z` or `2026-12-22T09:00:00.123Z`. No other zone and no other shape. A day that does not exist, such as 30 February, is refused. `since` is in the window and `until` is not. If `since` is after `until`, the page is empty. The time filters work with every other filter and with `cursor` (D-076).
 
 **Answer: `200 OK`.**
 
@@ -742,7 +746,7 @@ The log holds IDs and action names. It never holds an email address, a message b
 |---|---|---|
 | 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
 | 403 | `missing_scope` | The key has no `activity:read` scope. |
-| 400 | `invalid_request` | A query name that we do not know, a name that comes twice, a `limit` that is not digits, an `actorType` that we do not know, an `action`, `targetType` or `targetId` in a wrong shape, or a `cursor` that is too long. The `field` names it. |
+| 400 | `invalid_request` | A query name that we do not know, a name that comes twice, a `limit` that is not digits, an `actorType` that we do not know, an `action`, `targetType` or `targetId` in a wrong shape, a time in a wrong shape, or a `cursor` that is too long. The `field` names it. |
 | 400 | `invalid_limit` | The `limit` is below 1 or above 100. The `field` is `limit`. |
 | 400 | `invalid_cursor` | The `cursor` is not one that we gave you. The `field` is `cursor`. |
 | 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |

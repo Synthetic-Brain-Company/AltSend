@@ -186,6 +186,8 @@ const readActivityQuery = z.strictObject({
   action: z.string().regex(ACTIVITY_TEXT, "must be an action name").optional(),
   targetType: z.string().regex(ACTIVITY_TEXT, "must be a target type").optional(),
   targetId: z.string().regex(ACTIVITY_TEXT, "must be a target ID").optional(),
+  since: queryTime.optional(),
+  until: queryTime.optional(),
 });
 
 // The query of GET /v1/senders (D-065). The same rules as the other lists.
@@ -870,7 +872,7 @@ export function createApp(deps: AppDeps) {
     }
     const query = readQuery(new URL(c.req.url).searchParams, readActivityQuery);
     if (!query.ok) return reply(c, query.error);
-    const { limit, cursor, actorType, action, targetType, targetId } = query.data;
+    const { limit, cursor, actorType, action, targetType, targetId, since, until } = query.data;
     const page = await deps.readActivity(auth.caller, {
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
@@ -878,6 +880,8 @@ export function createApp(deps: AppDeps) {
       ...(action === undefined ? {} : { action }),
       ...(targetType === undefined ? {} : { targetType }),
       ...(targetId === undefined ? {} : { targetId }),
+      ...(since === undefined ? {} : { since: new Date(since) }),
+      ...(until === undefined ? {} : { until: new Date(until) }),
     });
     if (!page.ok) return reply(c, page.error);
     return c.json({ data: page.entries, nextCursor: page.nextCursor }, 200);

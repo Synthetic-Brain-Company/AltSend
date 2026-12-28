@@ -1,4 +1,4 @@
-import { activityLogEntries, and, type Db, desc, eq, sql } from "@altsend/db";
+import { activityLogEntries, and, type Db, desc, eq, gte, lt, sql } from "@altsend/db";
 import type { KeyCaller } from "./api-keys.js";
 import { encodeCursor, readPage, timeText } from "./cursor.js";
 import type { ServiceError } from "./send-transactional.js";
@@ -29,6 +29,10 @@ export type ReadActivityInput = {
   action?: string;
   targetType?: string;
   targetId?: string;
+  // Only entries made at or after this time (D-076).
+  since?: Date;
+  // Only entries made before this time (D-076).
+  until?: Date;
 };
 
 export type ReadActivityResult =
@@ -81,6 +85,8 @@ export async function readActivityAs(
           ? undefined
           : eq(activityLogEntries.targetType, input.targetType),
         input.targetId === undefined ? undefined : eq(activityLogEntries.targetId, input.targetId),
+        input.since === undefined ? undefined : gte(activityLogEntries.createdAt, input.since),
+        input.until === undefined ? undefined : lt(activityLogEntries.createdAt, input.until),
         after === null
           ? undefined
           : sql`(${activityLogEntries.createdAt}, ${activityLogEntries.id}) < (${after.time}::timestamptz, ${after.id})`,
