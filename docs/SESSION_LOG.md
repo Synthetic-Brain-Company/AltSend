@@ -4,6 +4,25 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 58: Dead-letter news is read again (branch `feat/dead-letter-replay`)
+
+**Date:** 2026-12-28
+**Scope:** The fifth of the five pieces that Mridu told me to pick ("You say. Pick the next 5 PRs and build"). It does not need the others, so it starts from `main`. The log and decision files will clash with the other pieces when they merge. I fix that by merging `main` into the branch.
+**Done:**
+- `apps/pipeline/wrangler.jsonc`: the pipeline Worker now reads `altsend-ses-events-dlq`, with 100 tries, 10 minutes apart. A new setting `SES_EVENTS_DEAD_LETTER_QUEUE_NAME` names it.
+- `apps/pipeline/src/index.ts`: news from that queue is saved the same way as ordinary news, and its log line carries `deadLetter: true`.
+- The transactional dead-letter queue stays unread on purpose: the sweep covers it (D-036).
+- Docs: D-057, the queue line in `docs/DEPLOYMENT.md`, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests:** none removed, skipped or loosened, and none changed.
+**Decisions:** D-057 (Proposed). Three open questions: the retry numbers, an alert, and the unread transactional queue.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 970 passed, `pnpm test:db` 412 passed, `pnpm test:workers` all pass (pipeline 78), `pnpm db:check` no drift.
+**Test strength:** 17 deliberate breaks. All 17 caught.
+**Not checked:** a real Cloudflare queue. The 100 tries and the 4 day rule come from the Cloudflare documentation.
+
+---
+
 ## Session 53: Lifting a pause (branch `feat/lift-pause`)
 
 **Date:** 2026-12-28

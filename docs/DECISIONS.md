@@ -2,6 +2,36 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-057: Dead-letter news is read again
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "You say. Pick the next 5 PRs and build". This is the fifth of the five. The queues and their names are in `wrangler.jsonc` since D-037. What happens to news that fails is the agent's design. Please review once.
+
+**The problem.** The queue that holds SES news retries a failed item 5 times, 30 seconds apart. That is about 2.5 minutes. After that the item goes to the dead-letter queue, `altsend-ses-events-dlq`. **Nothing read that queue.** Cloudflare deletes unread dead-letter news after 4 days. So a database outage of only 3 minutes would lose every bounce, complaint, delivery and reject in that window. SES cannot send the same news again. A lost hard bounce or complaint means that we keep mailing a bad address, and that hurts the sender's reputation (D-012, D-018).
+
+**What happens now**
+- The pipeline Worker also reads `altsend-ses-events-dlq`. It saves the news the same way as for the main news queue. Saving is safe to repeat (D-037), so news that was saved before is simply acknowledged.
+- A failed item is tried again every 10 minutes, up to 100 times. That is about 16 hours, which covers a long outage.
+- The queue is named in a new setting, `SES_EVENTS_DEAD_LETTER_QUEUE_NAME`, in the `vars` of `wrangler.jsonc`. It works like `SES_EVENTS_QUEUE_NAME`: a missing or empty setting never matches, so a batch with no name is not read as news.
+- The log line of such a batch carries `"deadLetter": true`, so it shows when news came back late. It holds counts only, as before.
+- **The dead-letter queue has no dead-letter queue of its own.** After the 100th failure the news is deleted. I did not chain a second queue, because it would only move the same problem further out.
+- A test reads `wrangler.jsonc` and fails if a name drifts, if the reader is removed, or if the retry numbers become too small.
+
+**What did not change**
+- **The transactional dead-letter queue has no reader, on purpose.** A job there left its email `queued` in Postgres, and the sweep puts a new job back after a while (D-036). Nothing is lost, so a reader would only add a second way to send the same email.
+- No new package, and no migration.
+
+**What this does not do yet**
+- No alert when news reaches the dead-letter queue, or when it is finally deleted. Cloudflare shows queue sizes in its dashboard. A real alert needs a place to send it to (D-018 item 3).
+- News that fails for 16 hours is still lost.
+
+**Before the first deploy.** Nothing to set by hand. The deploy job makes the consumer, and the dead-letter queue is already in the list of queues to create (`docs/DEPLOYMENT.md`). The new setting is in the file.
+
+Open questions for Mridu:
+1. **Are 100 tries, 10 minutes apart, right?** That is the most tries that Cloudflare allows. A longer outage than 16 hours needs a person.
+2. **Do you want an alert when the dead-letter queue is not empty?** I think yes, but it needs a place to send it: e-mail, chat, or the dashboard.
+3. **Is it right to leave the transactional dead-letter queue unread?** I think yes, for the reason above.
+
 ## D-052: Lifting a pause, and counting from the lift
 
 **Date:** 2026-12-28

@@ -29,15 +29,23 @@ export { SendLimiter } from "./send-limiter.js";
 // Hyperdrive config in Cloudflare. The Worker still checks for the binding (D-032).
 // `SES_EVENTS_QUEUE_NAME` comes from `vars` in `wrangler.jsonc`. It is typed as plain text here,
 // because the Worker must also work when it is missing or empty (it then means "no SES queue").
-type PipelineEnv = Omit<Env, "SES_EVENTS_QUEUE_NAME"> &
+// `SES_EVENTS_DEAD_LETTER_QUEUE_NAME` is the same, for the queue that holds news that failed
+// (D-057).
+type PipelineEnv = Omit<Env, "SES_EVENTS_QUEUE_NAME" | "SES_EVENTS_DEAD_LETTER_QUEUE_NAME"> &
   PipelineSettings & {
     HYPERDRIVE?: { connectionString: string };
     SES_EVENTS_QUEUE_NAME?: string | undefined;
+    SES_EVENTS_DEAD_LETTER_QUEUE_NAME?: string | undefined;
   };
 
 // Saves the news that the edge Worker queued. It needs only the database, so a missing SES
-// setting cannot hold back a bounce or a complaint.
-async function saveSesEvents(batch: MessageBatch<unknown>, env: PipelineEnv): Promise<void> {
+// setting cannot hold back a bounce or a complaint. News that failed before comes back here from
+// the dead-letter queue (D-057). It is saved the same way, and the log line says so.
+async function saveSesEvents(
+  batch: MessageBatch<unknown>,
+  env: PipelineEnv,
+  deadLetter: boolean,
+): Promise<void> {
   const connectionString = env.HYPERDRIVE?.connectionString;
   if (typeof connectionString !== "string" || connectionString === "") {
     throw new Error("The HYPERDRIVE binding is not set. Add it in the Worker settings and retry.");
@@ -48,7 +56,13 @@ async function saveSesEvents(batch: MessageBatch<unknown>, env: PipelineEnv): Pr
       record: (job) => recordEmailEventByMessageId(db, job),
     });
     // Counts only. Nothing here names a message, an account or an address.
-    console.log(JSON.stringify({ event: "ses_events_batch", ...summary }));
+    console.log(
+      JSON.stringify({
+        event: "ses_events_batch",
+        ...summary,
+        ...(deadLetter ? { deadLetter: true } : {}),
+      }),
+    );
   } finally {
     await close();
   }
@@ -110,13 +124,15 @@ async function runSweepJob(env: PipelineEnv): Promise<void> {
 }
 
 export default {
-  // Runs both queues. The SES news queue is saved by `saveSesEvents` (D-037). Every other batch is
+  // Runs the queues. The SES news queue and its dead-letter queue are saved by `saveSesEvents`
+  // (D-037, D-057). Every other batch is
   // the transactional queue (D-030, D-032): one batch of jobs, one at a time.
   async queue(batch: MessageBatch<unknown>, env: PipelineEnv): Promise<void> {
-    const eventsQueue = env.SES_EVENTS_QUEUE_NAME;
-    if (typeof eventsQueue === "string" && eventsQueue !== "" && batch.queue === eventsQueue) {
-      return saveSesEvents(batch, env);
-    }
+    // A setting that is missing or empty never matches, so a batch with no name is not news.
+    const isNamed = (name: string | undefined) =>
+      typeof name === "string" && name !== "" && batch.queue === name;
+    if (isNamed(env.SES_EVENTS_QUEUE_NAME)) return saveSesEvents(batch, env, false);
+    if (isNamed(env.SES_EVENTS_DEAD_LETTER_QUEUE_NAME)) return saveSesEvents(batch, env, true);
 
     // Settings first. A missing or bad one throws before the database is opened or a message is
     // claimed, so the queue tries the whole batch again later and nothing is lost.
