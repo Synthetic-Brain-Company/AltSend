@@ -85,6 +85,9 @@ function makeFakes(
     listKeys: async () => {
       throw new Error("The add route must not list keys.");
     },
+    listConsents: async () => {
+      throw new Error("The add route must not list consent records.");
+    },
     upsertContact: async (caller, input) => {
       fakes.calls.push({ caller, input });
       return options.result ?? { ok: true, contact, created: true };

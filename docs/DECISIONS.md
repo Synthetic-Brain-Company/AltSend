@@ -2,6 +2,32 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-068: Reading the consent records of a contact, `GET /v1/contacts/{id}/consents`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "Pick next five". This is the first of the third round of five stacked pieces. Please review once.
+
+**What it does.** A customer, or an agent with a key, can see when a contact agreed to marketing mail and how we learned of it. CLAUDE.md says marketing goes only to contacts with a stored opt-in. Until now nobody could read the proof back. If a person says "I never signed up", this is the answer. The contract is in `docs/API.md`. The core function is `listConsentsAs` in `packages/core`.
+
+**The choices**
+- **Scope `contacts:read`, no new scope.** A consent record is part of a contact.
+- **A record shows `id`, `source`, `note` and `createdAt`.** The contact is in the path, so it is not repeated.
+- **The note is shown as the customer wrote it.** It is short text (up to 500 characters) and never a message body.
+- **A contact of another account, or one that does not exist, gives `404 contact_not_found`, the same answer for both.** A contact with no record gives an empty page, because that is a true answer.
+- **The limit and the cursor are checked before the contact is looked up,** so a bad page request is always a `400`.
+- **No new index and no migration.** The table has an index on the account and the contact, and one contact has few records.
+- **Reading only.** Records are only added by `recordOptIn`, as before.
+- Reading is not written to the activity log, as for D-054.
+
+**What this does not do yet**
+- No list of consent records for the whole account, and no filter by source.
+- No MCP tool.
+
+Open questions for Mridu:
+1. **Should the list show the address of the contact?** I left it out. The contact ID is in the path, and `GET /v1/contacts/{id}` gives the address.
+2. **Should a record show who made it** (a person, an agent or a key)? The table has no such column today. The activity log may hold it.
+3. **Should the note be shown to agent keys?** A customer could put a personal detail in a note. I show it, because the same key can read the contact.
+
 ## D-067: Listing API keys, `GET /v1/keys`
 
 **Date:** 2026-12-28
