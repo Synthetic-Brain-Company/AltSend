@@ -2,6 +2,32 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-054: Reading one email, `GET /v1/emails/{id}`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "You say. Pick the next 5 PRs and build". This is the second of the five. It is the read half of the MCP tool `get_email`, and it is the first `/v1` route that reads. The route, the scope and the answer are the agent's design. Please review once.
+
+A customer, or an agent working for one, can now ask what happened to an email. Until now the API could send an email and say "queued", and there was no way to learn that it was delivered, bounced or failed.
+
+- **The route:** `GET /v1/emails/{id}`. The contract is in `docs/API.md`. It is additive: no existing route, field or code changed.
+- **A new scope, `emails:read`.** A key that only sends cannot read, and a key that only reads cannot send. A key with both works for both. The new scope is added to the list in the code, and a key can be made with it. Keys that already exist keep what they have.
+- **`getMessageAs` in `packages/core`** checks the scope and takes the account from the key, as the send does (D-034). The route checks the key first, then the ID, then calls core. Core checks the scope again, so no door can skip it.
+- **What the answer holds:** the ID, the stream, the status, the from address and name, the recipient address, the subject, the created and sent times, the failure code, and the events SES told us about (type and time only, oldest first, at most 100). **It holds no body and no SES ID.** The body is in R2 and is not given back (D-031).
+- **The recipient address is in the answer.** It is the customer's own data and the customer needs it to match the email to a person. It is not logged anywhere (CLAUDE.md, rule 6).
+- **Another account's email is `404`, never `403`** (tenant isolation). It gets the same answer as an email that does not exist. An ID that is not shaped like ours (`msg_` and 24 letters or digits) also gets the same 404 without a database call.
+- **A key without the scope gets `403 missing_scope` even for a bad ID**, so it learns nothing about IDs.
+- **Reading is not written to the activity log.** The log holds changes, and a read changes nothing. This is question 1.
+
+**What this does not do yet**
+- No list of emails and no search. A list needs a cursor and an order, and `search_events` is its own tool.
+- No MCP tool. The MCP server needs a new package, which needs your approval.
+- No way to make a key with this scope through the API. Keys are made in core only, until sign-in exists.
+
+Open questions for Mridu:
+1. **Should reads go in the activity log?** I think no for now. A log row for every read would be large and would hide the changes. If a customer needs to know who read what, a separate access log can come later.
+2. **Is the recipient address right in the answer?** I think yes. Without it a customer cannot tell which person an email went to.
+3. **Is 100 events enough?** One email has a handful. The cap only stops a long run of soft bounces from making a huge answer.
+
 ## D-052: Lifting a pause, and counting from the lift
 
 **Date:** 2026-12-28

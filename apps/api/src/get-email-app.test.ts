@@ -1,0 +1,261 @@
+import type { AuthenticateResult, GetMessageResult, KeyCaller, MessageView } from "@altsend/core";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { type AppDeps, createApp } from "./app.js";
+
+// The GET /v1/emails/{id} route, with every dependency faked (D-054).
+const SECRET = `sk_${"A".repeat(43)}`;
+const READER: KeyCaller = {
+  kind: "key",
+  accountId: "acc_example",
+  keyId: "key_example",
+  scopes: ["emails:read"],
+};
+const SENDER_ONLY: KeyCaller = { ...READER, scopes: ["emails:send"] };
+const GOOD_ID = "msg_abcdefghijklmnopqrstuvwx";
+
+const view: MessageView = {
+  id: GOOD_ID,
+  stream: "transactional",
+  status: "delivered",
+  from: "hello@verified.example.com",
+  fromName: "Example Team",
+  to: "person@example.org",
+  subject: "Example subject",
+  createdAt: new Date("2026-12-22T09:00:00.000Z"),
+  sentAt: new Date("2026-12-22T09:00:05.000Z"),
+  failureCode: null,
+  events: [{ type: "delivered", occurredAt: new Date("2026-12-22T09:00:09.000Z") }],
+};
+
+type Fakes = {
+  deps: AppDeps;
+  authenticated: string[];
+  gets: { caller: KeyCaller; messageId: string }[];
+};
+
+function makeFakes(options: { caller?: KeyCaller; get?: AppDeps["get"] } = {}): Fakes {
+  const fakes: Fakes = { deps: undefined as unknown as AppDeps, authenticated: [], gets: [] };
+  const caller = options.caller ?? READER;
+  fakes.deps = {
+    maxRequestBytes: 2000,
+    authenticate: async (secret): Promise<AuthenticateResult> => {
+      fakes.authenticated.push(secret);
+      return secret === SECRET
+        ? { ok: true, caller }
+        : { ok: false, error: { code: "invalid_key", message: "The API key is not valid." } };
+    },
+    send: async () => {
+      throw new Error("The read route must not send.");
+    },
+    enqueue: async () => {
+      throw new Error("The read route must not queue.");
+    },
+    get:
+      options.get ??
+      (async (who, input): Promise<GetMessageResult> => {
+        fakes.gets.push({ caller: who, messageId: input.messageId });
+        return { ok: true, message: view };
+      }),
+  };
+  return fakes;
+}
+
+const call = (fakes: Fakes, path: string, init: { method?: string; auth?: string | null } = {}) =>
+  createApp(fakes.deps).request(path, {
+    method: init.method ?? "GET",
+    headers: init.auth === null ? {} : { authorization: init.auth ?? `Bearer ${SECRET}` },
+  });
+
+describe("GET /v1/emails/{id}", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("answers 200 with the email, with dates as ISO text and no store header", async () => {
+    const fakes = makeFakes();
+    const response = await call(fakes, `/v1/emails/${GOOD_ID}`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({
+      id: GOOD_ID,
+      stream: "transactional",
+      status: "delivered",
+      from: "hello@verified.example.com",
+      fromName: "Example Team",
+      to: "person@example.org",
+      subject: "Example subject",
+      createdAt: "2026-12-22T09:00:00.000Z",
+      sentAt: "2026-12-22T09:00:05.000Z",
+      failureCode: null,
+      events: [{ type: "delivered", occurredAt: "2026-12-22T09:00:09.000Z" }],
+    });
+  });
+
+  it("gives core the caller from the key and the ID from the path", async () => {
+    const fakes = makeFakes();
+    await call(fakes, `/v1/emails/${GOOD_ID}`);
+    expect(fakes.gets).toEqual([{ caller: READER, messageId: GOOD_ID }]);
+    expect(fakes.authenticated).toEqual([SECRET]);
+  });
+
+  describe("who is calling", () => {
+    it("answers 401 invalid_key with no Authorization header, and asks for no key check", async () => {
+      const fakes = makeFakes();
+      const response = await call(fakes, `/v1/emails/${GOOD_ID}`, { auth: null });
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({
+        error: {
+          code: "invalid_key",
+          message: "Send your API key in the Authorization header, as: Bearer <key>.",
+          field: "Authorization",
+        },
+      });
+      expect(fakes.authenticated).toEqual([]);
+      expect(fakes.gets).toEqual([]);
+    });
+
+    it.each(["Basic abc", "Bearer", "Bearer a b", SECRET])(
+      "answers 401 for the header %j",
+      async (header) => {
+        const fakes = makeFakes();
+        const response = await call(fakes, `/v1/emails/${GOOD_ID}`, { auth: header });
+        expect(response.status).toBe(401);
+        expect(fakes.gets).toEqual([]);
+      },
+    );
+
+    it("answers 401 for a key we do not know, and never looks at the email", async () => {
+      const fakes = makeFakes();
+      const response = await call(fakes, `/v1/emails/${GOOD_ID}`, {
+        auth: `Bearer sk_${"B".repeat(43)}`,
+      });
+      expect(response.status).toBe(401);
+      expect(fakes.gets).toEqual([]);
+    });
+
+    it("checks the key before the ID: a bad key with a bad ID gets 401, not 404", async () => {
+      const fakes = makeFakes();
+      const response = await call(fakes, "/v1/emails/not-an-id", {
+        auth: `Bearer sk_${"B".repeat(43)}`,
+      });
+      expect(response.status).toBe(401);
+    });
+  });
+
+  describe("the scope", () => {
+    it("answers 403 missing_scope when core says the key may not read", async () => {
+      const fakes = makeFakes({
+        caller: SENDER_ONLY,
+        get: async () => ({
+          ok: false,
+          error: { code: "missing_scope", message: "This API key cannot read emails." },
+        }),
+      });
+      const response = await call(fakes, `/v1/emails/${GOOD_ID}`);
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({
+        error: { code: "missing_scope", message: "This API key cannot read emails." },
+      });
+    });
+
+    it("answers 403 for a key without the scope even when the ID is bad, and does not call core", async () => {
+      const fakes = makeFakes({ caller: SENDER_ONLY });
+      const response = await call(fakes, "/v1/emails/not-an-id");
+      expect(response.status).toBe(403);
+      expect(((await response.json()) as { error: { code: string } }).error.code).toBe(
+        "missing_scope",
+      );
+      expect(fakes.gets).toEqual([]);
+    });
+  });
+
+  describe("the ID", () => {
+    it.each([
+      ["a short one", "msg_abc"],
+      ["one that is too long", `${GOOD_ID}x`],
+      ["one with another prefix", "txt_abcdefghijklmnopqrstuvwx"],
+      ["one in capital letters for the prefix", "MSG_abcdefghijklmnopqrstuvwx"],
+      ["one with a dash", "msg_abcdefghijklmnopqrstuv-x"],
+      ["one with an underscore inside", "msg_abcdefghijklmnopqrstuv_x"],
+      ["one with a dot", "msg_abcdefghijklmnopqrstuvw."],
+      ["one with text in front of it", "xmsg_abcdefghijklmnopqrstuvwx"],
+      ["a plain word", "latest"],
+      ["a path trick", "..%2Fkeys"],
+    ])("answers 404 message_not_found for %s, without asking core", async (_name, id) => {
+      const fakes = makeFakes();
+      const response = await call(fakes, `/v1/emails/${id}`);
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({
+        error: {
+          code: "message_not_found",
+          message: "No email with this ID. Check the ID and try again.",
+          field: "id",
+        },
+      });
+      expect(fakes.gets).toEqual([]);
+    });
+
+    it("accepts an ID of letters and digits in both cases", async () => {
+      const fakes = makeFakes();
+      const id = "msg_Abc123XYZ789abcdefghijkl";
+      expect(id).toHaveLength(28);
+      const response = await call(fakes, `/v1/emails/${id}`);
+      expect(response.status).toBe(200);
+      expect(fakes.gets[0]?.messageId).toBe(id);
+    });
+
+    it("answers 404 message_not_found when core finds no such email", async () => {
+      const fakes = makeFakes({
+        get: async () => ({
+          ok: false,
+          error: { code: "message_not_found", message: "No email with this ID.", field: "id" },
+        }),
+      });
+      const response = await call(fakes, `/v1/emails/${GOOD_ID}`);
+      expect(response.status).toBe(404);
+      expect(((await response.json()) as { error: { code: string } }).error.code).toBe(
+        "message_not_found",
+      );
+    });
+  });
+
+  describe("other methods and paths", () => {
+    it.each(["POST", "PUT", "DELETE", "PATCH"])(
+      "answers 405 for %s and names GET",
+      async (method) => {
+        const fakes = makeFakes();
+        const response = await call(fakes, `/v1/emails/${GOOD_ID}`, { method });
+        expect(response.status).toBe(405);
+        expect(response.headers.get("allow")).toBe("GET");
+        expect(fakes.gets).toEqual([]);
+      },
+    );
+
+    it("keeps the send route as it was: GET /v1/emails is still 405 with Allow: POST", async () => {
+      const fakes = makeFakes();
+      const response = await call(fakes, "/v1/emails");
+      expect(response.status).toBe(405);
+      expect(response.headers.get("allow")).toBe("POST");
+    });
+
+    it("answers 404 not_found for a deeper path", async () => {
+      const fakes = makeFakes();
+      const response = await call(fakes, `/v1/emails/${GOOD_ID}/events`);
+      expect(response.status).toBe(404);
+      expect(((await response.json()) as { error: { code: string } }).error.code).toBe("not_found");
+    });
+  });
+
+  it("answers 500 internal_error when core throws, and the answer and the log hold no text from the error", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fakes = makeFakes({
+      get: async () => {
+        throw new Error("database said no for person@example.org");
+      },
+    });
+    const response = await call(fakes, `/v1/emails/${GOOD_ID}`);
+    expect(response.status).toBe(500);
+    const text = await response.text();
+    expect(text).toContain("internal_error");
+    expect(text).not.toContain("person@example.org");
+    expect(String(log.mock.calls[0]?.[0])).not.toContain("person@example.org");
+  });
+});
