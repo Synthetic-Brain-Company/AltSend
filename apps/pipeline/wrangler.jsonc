@@ -47,12 +47,26 @@
         "max_retries": 5,
         "retry_delay": 30,
         "dead_letter_queue": "altsend-ses-events-dlq"
+      },
+      // The SES news dead-letter queue (D-057). News lands here after 5 failed tries, which is
+      // about 2.5 minutes of trouble. A lost bounce or complaint would mean a bad address is
+      // never blocked, and SES news cannot be asked for again. So this queue has a reader. It
+      // tries again every 10 minutes, up to 100 times (about 16 hours), and saving is safe to
+      // repeat. It has no dead-letter queue of its own: after the last try the news is deleted.
+      // The transactional dead-letter queue has no reader on purpose. The message stays `queued`
+      // in Postgres, and the sweep puts a new job back (D-036).
+      {
+        "queue": "altsend-ses-events-dlq",
+        "max_retries": 100,
+        "retry_delay": 600
       }
     ]
   },
-  // The Worker tells the two queues apart by name. This must be the same name as the second
-  // consumer above.
-  "vars": { "SES_EVENTS_QUEUE_NAME": "altsend-ses-events" },
+  // The Worker tells the queues apart by name. Each name must be the same as its consumer above.
+  "vars": {
+    "SES_EVENTS_QUEUE_NAME": "altsend-ses-events",
+    "SES_EVENTS_DEAD_LETTER_QUEUE_NAME": "altsend-ses-events-dlq"
+  },
   // The timer. Every 5 minutes it runs two jobs, one after the other: the auto-pause check (D-049),
   // which pauses a stream with too many bounces or complaints, and the sweep (D-036), which puts a
   // job back for a saved email that no job has reached. The auto-pause interval is Mridu's (D-018).
