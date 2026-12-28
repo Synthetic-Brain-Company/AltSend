@@ -50,6 +50,9 @@ function makeFakes(overrides: Partial<AppDeps> = {}): Fakes {
     enqueue: async (job) => {
       fakes.jobs.push(job);
     },
+    upsertContact: async () => {
+      throw new Error("This test does not use the contacts route.");
+    },
     ...overrides,
   };
   return fakes;

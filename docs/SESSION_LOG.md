@@ -4,6 +4,25 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 57: Adding a contact (branch `feat/contacts-upsert`)
+
+**Date:** 2026-12-28
+**Scope:** The fourth of the five pieces that Mridu told me to pick ("You say. Pick the next 5 PRs and build"). It does not need the others, so it starts from `main`. The log, decision and API doc files will clash with the other pieces when they merge. I fix that by merging `main` into the branch.
+**Done:**
+- `packages/core`: `upsertContactAs`. It checks the scope, makes the contact as "never subscribed" or finds it, and logs `contact.created`. With `subscribe: true` it also records the opt-in through `recordOptIn` (source `api`), and it needs a second scope and a note. All checks come first, so a refused call changes nothing.
+- `API_KEY_SCOPES` has two more scopes: `contacts:write` and `contacts:subscribe`. The old scope and old keys are untouched.
+- `apps/api`: the route `POST /v1/contacts`. 201 when the contact is new, 200 when it was there. A small helper reads and checks a JSON body for the new route. The send route was not changed.
+- Docs: D-056, the route in `docs/API.md`, the glossary entry for scope, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests:** none removed, skipped or loosened. `apps/api/src/app.test.ts` gets one more fake dependency (`upsertContact`), because the app now needs it. Nothing else in it changed.
+**Decisions:** D-056 (Proposed). It touches consent, so it has four open questions: whether a key may record consent at all, whether agent keys should ever get that scope, whether a note is enough proof, and the missing `Idempotency-Key`.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 998 passed, `pnpm test:db` 437 passed, `pnpm test:workers` all pass (api 43), `pnpm db:check` no drift.
+**Test strength:** 42 deliberate breaks. 40 were caught at first. Two showed real gaps (an empty note without `subscribe`, and the exact text of the 413 answer). I added tests, and all 42 are caught now.
+**Not checked:** a real call from outside.
+
+---
+
 ## Session 53: Lifting a pause (branch `feat/lift-pause`)
 
 **Date:** 2026-12-28

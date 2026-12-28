@@ -1,6 +1,6 @@
 # API
 
-**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Only one `/v1` route exists so far. It is built in D-035. The unsubscribe page is below it (D-051). Mridu has not confirmed the details.
+**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Two `/v1` routes exist so far: `POST /v1/emails` (D-035) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
 
 ## Rules for every route
 
@@ -55,6 +55,44 @@ Sends one transactional email. Scope: `emails:send`.
 | 405 | `method_not_allowed` | Another method on a known route. The `Allow` header names the right one. |
 
 Plans, contact limits and marketing rules never stop this route.
+
+## `POST /v1/contacts`
+
+Adds a contact, or finds the one you already have (D-056). Scope: `contacts:write`. Recording that a person agreed to marketing mail needs a second scope, `contacts:subscribe`.
+
+**Body** (JSON object). A field that is not in this list is refused.
+
+| Field | Type | Notes |
+|---|---|---|
+| `email` | string | Required. Stored trimmed and in lower case. |
+| `subscribe` | boolean | `true` records that this person agreed to marketing mail. It needs the `contacts:subscribe` scope and a `consentNote`. `false` or missing leaves the status as it is. This route never unsubscribes. |
+| `consentNote` | string | How the person agreed, in 1 to 500 characters, such as "ticked the box on the sign-up page". Required with `subscribe: true`. Refused without it. |
+
+**Answer: `201 Created`** when the contact is new, `200 OK` when you already had it.
+
+```json
+{ "id": "ctc_...", "email": "person@example.org", "subscriptionStatus": "never_subscribed", "created": true }
+```
+
+`subscriptionStatus` is `never_subscribed`, `subscribed` or `unsubscribed`. A new contact starts as `never_subscribed`, the same as a contact that a transactional email makes. Marketing goes only to a `subscribed` contact.
+
+- It is safe to repeat. The same call twice gives one contact and, with `subscribe: true`, one consent record. It does not read an `Idempotency-Key`.
+- A call that is refused changes nothing. The checks come first.
+- A suppressed address can be added as a contact, but not subscribed (`recipient_suppressed`). Nothing re-adds a suppressed address.
+- Stored contacts are free. Only an address that you email counts as an active contact.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `contacts:write` scope, or `subscribe` is `true` and the key has no `contacts:subscribe` scope. |
+| 400 | `invalid_request` | The body is not a JSON object, a field has the wrong type or is not known. The `field` names it. |
+| 413 | `request_too_large` | The body is over the limit. |
+| 400 | `invalid_email` | The address is not valid. |
+| 400 | `invalid_note` | `subscribe` is `true` and `consentNote` is missing, empty or over 500 characters, or `consentNote` is given without `subscribe: true`. |
+| 422 | `recipient_suppressed` | `subscribe` is `true` and the address is suppressed. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `POST`. |
 
 ## `GET` and `POST /unsubscribe/<token>`
 

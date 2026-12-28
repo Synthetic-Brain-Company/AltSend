@@ -104,3 +104,9 @@ export {
   type UnsubscribeTarget,
   unsubscribeByMessage,
 } from "./unsubscribe-by-message.js";
+export {
+  type ContactView,
+  type UpsertContactInput,
+  type UpsertContactResult,
+  upsertContactAs,
+} from "./upsert-contact.js";
