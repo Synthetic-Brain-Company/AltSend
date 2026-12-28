@@ -87,6 +87,9 @@ function makeFakes(
     readActivity: async () => {
       throw new Error("The event search must not read the activity log.");
     },
+    listKeys: async () => {
+      throw new Error("The event search must not list keys.");
+    },
     searchEvents:
       options.searchEvents ??
       (async (who, input): Promise<SearchEventsResult> => {

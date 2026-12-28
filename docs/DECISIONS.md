@@ -2,6 +2,32 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-067: Listing API keys, `GET /v1/keys`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "Pick next five". This is the fifth of the next five stacked pieces. Please review once.
+
+**What it does.** A customer, or an agent with a key, can see which API keys the account has: the name, the last 4 characters, what each key may do, and whether it was revoked. This is how a person finds an old key that should go. The contract is in `docs/API.md`. The core function is `listKeysAs` in `packages/core`.
+
+**The choices**
+- **A new scope, `keys:read`.** Keys are the most sensitive thing an account holds. A key that only reads emails should not see which other keys exist and what they may do. A new scope is additive, and no key has it until someone asks for it.
+- **The list shows `id`, `name`, `last4`, `scopes`, `createdAt` and `revokedAt`.** The query names each column. The hash is never read from the database, so no later change to the table can leak a new column through this list. The secret is not saved anywhere, so it cannot be shown. CLAUDE.md rule 5 says the dashboard shows only the last 4 characters. The API does the same.
+- **A filter `status`** (`active` or `revoked`), with the same cursor and page rules as the other lists.
+- **A revoked key stays in the list,** with its `revokedAt`. The activity log (D-066) points at keys by ID, and each ID should still lead somewhere.
+- **No new index and no migration.** The table already has an index on the account (`api_keys_account_id_idx`), and an account has few keys.
+- **Reading only.** Making and revoking keys exist in `packages/core` (D-034), but they have no route. A key that makes keys needs limits, an approval mode and a kill switch first (CLAUDE.md rule 2).
+- Reading is not written to the activity log, as for D-054.
+
+**What this does not do yet**
+- No read of one key by ID.
+- No route to make or revoke a key.
+- No MCP tool.
+
+Open questions for Mridu:
+1. **Should an agent key ever hold `keys:read`?** An agent that can list keys can see how much power the other keys have. I would keep this scope for keys that a person makes for a dashboard.
+2. **Should the list show when a key was last used?** It helps to find keys that nobody uses. The table has no such column today, and adding it means a write on every request, so I left it out.
+3. **Should the key name be shown as it is?** The name is text that the customer chose. It is not a secret, but a customer could put one in it by mistake.
+
 ## D-066: Reading the activity log, `GET /v1/activity`
 
 **Date:** 2026-12-28
