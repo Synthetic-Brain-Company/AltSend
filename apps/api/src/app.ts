@@ -2,6 +2,7 @@ import type {
   AuthenticateResult,
   GetContactResult,
   GetDomainResult,
+  GetKeyResult,
   GetMessageResult,
   GetSenderResult,
   GetStatsInput,
@@ -66,6 +67,7 @@ export type AppDeps = {
   listConsents: (caller: KeyCaller, input: ListConsentsInput) => Promise<ListConsentsResult>;
   listPauses: (caller: KeyCaller, input: ListPausesInput) => Promise<ListPausesResult>;
   getSender: (caller: KeyCaller, input: { senderId: string }) => Promise<GetSenderResult>;
+  getKey: (caller: KeyCaller, input: { keyId: string }) => Promise<GetKeyResult>;
   getSuppression: (
     caller: KeyCaller,
     input: { suppressionId: string },
@@ -247,6 +249,7 @@ const CONTACT_ID = /^ctc_[0-9A-Za-z]{24}$/;
 const DOMAIN_ID = /^dom_[0-9A-Za-z]{24}$/;
 const SENDER_ID = /^snd_[0-9A-Za-z]{24}$/;
 const SUPPRESSION_ID = /^sup_[0-9A-Za-z]{24}$/;
+const KEY_ID = /^key_[0-9A-Za-z]{24}$/;
 const IDEMPOTENCY_KEY = /^[\x21-\x7E]{1,255}$/;
 const BEARER = /^Bearer ([^\s]+)$/i;
 
@@ -864,6 +867,32 @@ export function createApp(deps: AppDeps) {
     });
     if (!page.ok) return reply(c, page.error);
     return c.json({ data: page.keys, nextCursor: page.nextCursor }, 200);
+  });
+
+  // Reads one API key by its ID (D-072). Only GET is on this path for now. Another method gets the
+  // "no such route" answer, because the next pieces (make, revoke) will take it.
+  app.get("/v1/keys/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("keys:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot read API keys. Use a key with the keys:read scope.",
+      });
+    }
+    const id = c.req.param("id");
+    // An ID that cannot be one of ours gets the same answer as a key that does not exist, without
+    // a database call.
+    if (!KEY_ID.test(id)) {
+      return reply(c, {
+        code: "key_not_found",
+        message: "No API key with this ID. Check the ID and try again.",
+        field: "id",
+      });
+    }
+    const found = await deps.getKey(auth.caller, { keyId: id });
+    if (!found.ok) return reply(c, found.error);
+    return c.json(found.key, 200);
   });
 
   app.all("/v1/keys", (c) => {

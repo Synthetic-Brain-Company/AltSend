@@ -2,6 +2,31 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-072: Reading one API key, `GET /v1/keys/{id}`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "Pick next five". This is the fifth and last of the third round of five stacked pieces. Please review once.
+
+**What it does.** `GET /v1/keys` (D-067) lists the keys. This reads one by its ID. The activity log points at keys by ID, so a program that reads the log can look up the key behind an entry. It follows the pattern of `GET /v1/domains/{id}` (D-061). The contract is in `docs/API.md`. The core function is `getKeyAs` in `packages/core`.
+
+**The choices**
+- **Scope `keys:read`, no new scope.** The same as the list.
+- **The answer is the same as one entry of the list.** It is not wrapped in `data`. It shows `id`, `name`, `last4`, `scopes`, `createdAt` and `revokedAt`. The query names each column, so the hash is never read. The secret is not saved anywhere, so it cannot be shown.
+- **A revoked key can be read.** The activity log still points at it, and `revokedAt` tells the reader that it no longer works.
+- **A key of another account, one that does not exist and an ID of the wrong shape all give `404 key_not_found`.** The wrong shape is answered without a database call. The scope is checked first, so a key without the scope cannot learn anything about IDs.
+- **No new error code and no migration.** `key_not_found` already exists (D-034).
+- **Only GET is on this path for now.** Another method gets the "no such route" answer, because later pieces (make, revoke) will take this path.
+- Reading is not written to the activity log, as for D-054.
+
+**What this does not do yet**
+- No route to make or revoke a key. A key that makes keys needs limits, an approval mode and a kill switch first (CLAUDE.md, rule 2).
+- No MCP tool.
+
+Open questions for Mridu:
+1. **Should the answer say who made the key?** The table has no such column. The activity log has an entry for each key made (D-034), so a program with `activity:read` can find it.
+2. **Should the answer show when the key was last used?** It helps to find keys that nobody uses. It means a write on every request, so I left it out (the same as D-067 q2).
+3. **Should a key be able to read itself without `keys:read`?** A program may want to ask "what can I do?" That would be a useful call for an agent, and it shows nothing that the key does not already have. I left it out, because it is a different route (for example `GET /v1/key`).
+
 ## D-071: Reading one suppression, `GET /v1/suppressions/{id}`
 
 **Date:** 2026-12-28

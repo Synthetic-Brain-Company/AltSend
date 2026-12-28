@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 73: Reading one API key (branch `feat/read-key`)
+
+**Date:** 2026-12-28
+**Scope:** The fifth and last of five stacked pieces (third round). It starts from `feat/read-suppression` (PR 74). Merge PRs 71, 72, 73 and 74 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/list-keys.ts`: `getKeyAs`, next to the list. Scope `keys:read`. The query names each column, so the hash is never read.
+- `apps/api`: `GET /v1/keys/{id}`.
+- Docs: the route in `docs/API.md`, D-072, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. No new error code: `key_not_found` already exists.
+**Existing tests:** none removed, skipped, loosened or changed. Fourteen test files got one more fake dependency (`getKey`), which only adds.
+**Decisions:** D-072 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1576 passed, `pnpm test:db` 798 passed, `pnpm test:workers` all pass (api 238), `pnpm db:check` no drift.
+**Test strength:** 20 deliberate breaks, all caught.
+
+---
+
 ## Session 72: Reading one suppression (branch `feat/read-suppression`)
 
 **Date:** 2026-12-28

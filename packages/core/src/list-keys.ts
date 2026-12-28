@@ -94,3 +94,47 @@ export async function listKeysAs(
     nextCursor,
   };
 }
+
+export type GetKeyResult = { ok: true; key: KeyRead } | { ok: false; error: ServiceError };
+
+// Reads one API key of the caller's account by its ID (D-072). A key of another account gets the
+// same answer as a key that does not exist: `key_not_found`. A revoked key can be read, with its
+// `revokedAt`. The secret is not saved and the hash is never read, so neither can be shown.
+export async function getKeyAs(
+  db: Db,
+  caller: KeyCaller,
+  input: { keyId: string },
+): Promise<GetKeyResult> {
+  if (!caller.scopes.includes("keys:read")) {
+    return {
+      ok: false,
+      error: {
+        code: "missing_scope",
+        message: "This API key cannot read API keys. Use a key with the keys:read scope.",
+      },
+    };
+  }
+  const [row] = await db
+    // Each column is named, so the hash is never read.
+    .select({
+      id: apiKeys.id,
+      name: apiKeys.name,
+      last4: apiKeys.last4,
+      scopes: apiKeys.scopes,
+      createdAt: apiKeys.createdAt,
+      revokedAt: apiKeys.revokedAt,
+    })
+    .from(apiKeys)
+    .where(and(eq(apiKeys.accountId, caller.accountId), eq(apiKeys.id, input.keyId)));
+  if (!row) {
+    return {
+      ok: false,
+      error: {
+        code: "key_not_found",
+        message: "No API key with this ID. Check the ID and try again.",
+        field: "id",
+      },
+    };
+  }
+  return { ok: true, key: row };
+}

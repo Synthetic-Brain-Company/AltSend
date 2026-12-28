@@ -61,6 +61,8 @@ export {
   listConsentsAs,
 } from "./list-consents.js";
 export {
+  type GetKeyResult,
+  getKeyAs,
   type KeyRead,
   type ListKeysInput,
   type ListKeysResult,
