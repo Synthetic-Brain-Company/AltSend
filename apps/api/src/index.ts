@@ -2,6 +2,7 @@ import {
   authenticateApiKey,
   createR2BodyStore,
   findUnsubscribeTarget,
+  getMessageAs,
   sendTransactionalAs,
   unsubscribeByMessage,
 } from "@altsend/core";
@@ -96,6 +97,7 @@ export default {
       maxRequestBytes,
       authenticate: (secret) => authenticateApiKey(db, secret),
       send: (caller, input) => sendTransactionalAs(db, caller, input, { bodies }),
+      get: (caller, input) => getMessageAs(db, caller, input),
       enqueue: async (job) => {
         await env.TRANSACTIONAL_QUEUE.send(job);
       },

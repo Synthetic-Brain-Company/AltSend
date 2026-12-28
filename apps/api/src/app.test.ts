@@ -50,6 +50,10 @@ function makeFakes(overrides: Partial<AppDeps> = {}): Fakes {
     enqueue: async (job) => {
       fakes.jobs.push(job);
     },
+    get: async () => ({
+      ok: false,
+      error: { code: "message_not_found", message: "No email with this ID.", field: "id" },
+    }),
     ...overrides,
   };
   return fakes;
