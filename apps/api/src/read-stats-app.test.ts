@@ -89,6 +89,9 @@ function makeFakes(options: { caller?: KeyCaller; getStats?: AppDeps["getStats"]
     listSuppressions: async () => {
       throw new Error("The stats route must not list suppressions.");
     },
+    getStreams: async () => {
+      throw new Error("The stats route must not read streams.");
+    },
     getStats:
       options.getStats ??
       (async (who, input): Promise<GetStatsResult> => {

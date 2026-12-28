@@ -72,13 +72,14 @@ function makeFakes(
     listDomains: never("list domains"),
     getDomain: never("read a domain"),
     getStats: never("read stats"),
+    getStreams: never("read streams"),
     listSuppressions:
       options.listSuppressions ??
       (async (who, input): Promise<ListSuppressionsResult> => {
         fakes.lists.push({ caller: who, input });
         return { ok: true, suppressions: [entry], nextCursor: "next-cursor_1" };
       }),
-  } as AppDeps;
+  };
   return fakes;
 }
 

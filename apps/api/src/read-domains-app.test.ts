@@ -104,6 +104,9 @@ function makeFakes(
     listSuppressions: async () => {
       throw new Error("The domain reads must not list suppressions.");
     },
+    getStreams: async () => {
+      throw new Error("The domain reads must not read streams.");
+    },
     getDomain:
       options.getDomain ??
       (async (who, input): Promise<GetDomainResult> => {
