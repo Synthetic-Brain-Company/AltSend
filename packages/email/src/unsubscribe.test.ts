@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildRawMime } from "./mime.js";
 import {
   buildUnsubscribeLink,
+  checkUnsubscribeSecrets,
   readUnsubscribeToken,
   type UnsubscribeConfig,
 } from "./unsubscribe.js";
@@ -285,5 +286,36 @@ describe("with the email builder", () => {
     expect(result.mime).toContain("List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n");
     // The link in the header reads back to the same message.
     expect(await readUnsubscribeToken(config, tokenOf(url))).toBe("msg_example123");
+  });
+});
+
+describe("checkUnsubscribeSecrets", () => {
+  it("passes a long secret, with or without old secrets", () => {
+    expect(() => checkUnsubscribeSecrets({ secret: config.secret })).not.toThrow();
+    expect(() =>
+      checkUnsubscribeSecrets({ secret: config.secret, previousSecrets: [otherSecret] }),
+    ).not.toThrow();
+  });
+
+  it("throws for a short secret, and the message does not hold it", () => {
+    const short = "too-short-0123456789";
+    try {
+      checkUnsubscribeSecrets({ secret: short });
+      throw new Error("This should be refused.");
+    } catch (error) {
+      expect(String(error)).toContain("at least 32 characters");
+      expect(String(error)).not.toContain(short);
+    }
+  });
+
+  it("throws for a short old secret, and says it is an old one", () => {
+    const short = "old-short-0123456789";
+    try {
+      checkUnsubscribeSecrets({ secret: config.secret, previousSecrets: [otherSecret, short] });
+      throw new Error("This should be refused.");
+    } catch (error) {
+      expect(String(error)).toContain("An old unsubscribe secret");
+      expect(String(error)).not.toContain(short);
+    }
   });
 });

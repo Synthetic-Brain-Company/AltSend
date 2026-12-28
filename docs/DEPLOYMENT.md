@@ -226,6 +226,8 @@ If a queue is missing, the deploy fails with a clear error. The names come from 
 | `altsend-edge` | `SES_EVENTS_SECRET` | Secret | The same value as the GitHub secret `SES_EVENTS_SECRET` of the infra job |
 | | `SES_EVENTS_MAX_BYTES` | Plain | The largest body it accepts (D-037) |
 | `altsend-api` | `MAX_REQUEST_BYTES` | Plain | The largest request body (D-035) |
+| | `UNSUBSCRIBE_SECRET` | Secret | Signs and reads the unsubscribe link. 32 characters or more. **The same value as the Worker that builds the links** (D-051) |
+| | `UNSUBSCRIBE_PREVIOUS_SECRETS` | Secret | Optional. Old secrets, as a JSON list such as `["old-secret"]`, so old links still work (D-026, D-051) |
 
 **5. Make the Hyperdrive config, and put its ID in two files.** The `api` and `pipeline` Workers reach the database through Hyperdrive (D-041). Their configs have the binding, but its ID is a **placeholder of all zeros**, because only you can make the real one.
 - Make the config in the Cloudflare dashboard (Storage and databases, Hyperdrive), with the connection string of your database host. **Turn query caching OFF.** A cached answer must never reach another account (`CLAUDE.md`, Gotchas). From your own computer, the command is `wrangler hyperdrive create <name> --connection-string="<your connection string>" --caching-disabled`. Keep the connection string private. It holds the database password.
@@ -241,7 +243,7 @@ Each of the two configs also has `localConnectionString`. It is the made-up loca
 
 All three Workers have `workers_dev` and `preview_urls` set to `false`. Without that, Cloudflare gives a Worker with no route a public `workers.dev` address at its first deploy, before anyone chose a real one. So after the first deploy nothing is reachable on the web.
 
-When you choose the domains, a pull request adds a `routes` entry to the `edge` config (this is the address for `INFRA_SES_EVENTS_URL`) and to the `api` config. The `pipeline` Worker never needs one. It only reads queues and runs on a timer.
+When you choose the domains, a pull request adds a `routes` entry to the `edge` config (this is the address for `INFRA_SES_EVENTS_URL`) and to the `api` config. The tracking host, where the unsubscribe links point (D-051), is also a route to the `api` Worker. The `pipeline` Worker never needs one. It only reads queues and runs on a timer.
 
 ### If a deploy fails
 

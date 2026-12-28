@@ -1,13 +1,24 @@
-import { authenticateApiKey, createR2BodyStore, sendTransactionalAs } from "@altsend/core";
+import {
+  authenticateApiKey,
+  createR2BodyStore,
+  findUnsubscribeTarget,
+  sendTransactionalAs,
+  unsubscribeByMessage,
+} from "@altsend/core";
 import { createDb } from "@altsend/db";
 import { type ApiSettings, readApiSettings } from "./api-settings.js";
 import { createApp } from "./app.js";
 import { errorBody, statusFor } from "./errors.js";
+import { createUnsubscribeApp } from "./unsubscribe-app.js";
+import { errorPage } from "./unsubscribe-page.js";
+import { readUnsubscribeSettings, type UnsubscribeSettings } from "./unsubscribe-settings.js";
 
 // The setting `MAX_REQUEST_BYTES` is not in `wrangler.jsonc`. See the note there and D-035. The
 // HYPERDRIVE binding is there (D-041), and the Worker still checks for it, so a bad setup gives a
 // clear answer and not a crash.
-type ApiEnv = Env & ApiSettings & { HYPERDRIVE?: { connectionString: string } };
+type ApiEnv = Env &
+  ApiSettings &
+  UnsubscribeSettings & { HYPERDRIVE?: { connectionString: string } };
 
 function notSetUp(reason: string): Response {
   // The reason names a setting and shows no value. The caller gets no detail.
@@ -21,8 +32,52 @@ function notSetUp(reason: string): Response {
   );
 }
 
+// The unsubscribe page (D-051). It has its own settings and its own "not set up" answer, in HTML
+// because a person reads it. A bad setting for the API never stops an unsubscribe, and a bad setting
+// here never stops the API.
+async function unsubscribe(
+  request: Request,
+  env: ApiEnv,
+  ctx: ExecutionContext,
+): Promise<Response> {
+  const notSetUpPage = (reason: string): Response => {
+    console.error(JSON.stringify({ event: "unsubscribe_not_set_up", reason }));
+    return new Response(errorPage(), {
+      status: 500,
+      headers: { "Content-Type": "text/html; charset=UTF-8", "Cache-Control": "no-store" },
+    });
+  };
+  let config: ReturnType<typeof readUnsubscribeSettings>;
+  try {
+    config = readUnsubscribeSettings(env);
+  } catch (error) {
+    return notSetUpPage(error instanceof Error ? error.message : "settings");
+  }
+  const connectionString = env.HYPERDRIVE?.connectionString;
+  if (typeof connectionString !== "string" || connectionString === "") {
+    return notSetUpPage("The HYPERDRIVE binding is not set.");
+  }
+  const { db, close } = createDb(connectionString);
+  const app = createUnsubscribeApp({
+    config,
+    find: (messageId) => findUnsubscribeTarget(db, messageId),
+    unsubscribe: (messageId) => unsubscribeByMessage(db, messageId),
+  });
+  try {
+    return await app.fetch(request);
+  } finally {
+    ctx.waitUntil(close());
+  }
+}
+
+const UNSUBSCRIBE_PREFIX = "/unsubscribe";
+
 export default {
   async fetch(request: Request, env: ApiEnv, ctx: ExecutionContext): Promise<Response> {
+    const { pathname } = new URL(request.url);
+    if (pathname === UNSUBSCRIBE_PREFIX || pathname.startsWith(`${UNSUBSCRIBE_PREFIX}/`)) {
+      return unsubscribe(request, env, ctx);
+    }
     let maxRequestBytes: number;
     try {
       maxRequestBytes = readApiSettings(env).maxRequestBytes;

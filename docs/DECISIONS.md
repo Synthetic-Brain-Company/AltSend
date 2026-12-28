@@ -2,6 +2,37 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-051: The unsubscribe page
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu asked for this ("Build the unsubscribe page"). It is the route that D-024 left for later. Where it lives, how it asks, and what the page says are the agent's design. Please review once.
+
+A person who gets a marketing email can now leave. The link in the email (D-024) opens a small page on the tracking host. This is the last piece the rule "every marketing email has one-click unsubscribe" needs on our side.
+
+- **Where it lives.** In the `api` Worker (`apps/api`), on the path `/unsubscribe/<token>`. The path word is permanent (D-024). Any other path in this Worker keeps working as before. When the tracking host is chosen, a `routes` entry points it at this Worker. No new Worker, and the same Hyperdrive config.
+- **A GET only shows a page.** It shows who the email came from and one button, "Unsubscribe". It changes nothing, because link scanners and mail programs open every link in an email with a GET (`CLAUDE.md`, Gotchas). A `HEAD` request is answered like a GET.
+- **A POST unsubscribes.** The button sends one. A mail program's one-click unsubscribe (RFC 8058, the `List-Unsubscribe-Post` header) sends one too. The body is not read, so `List-Unsubscribe=One-Click` and the empty body of the button both work.
+- **What an unsubscribe does.** `unsubscribeByMessage` in `packages/core` finds the account and the address from the email ID in the link, then calls `suppressAddress` with the reason `unsubscribe`. So the rules of D-017 apply with no new code: marketing only, a password reset still arrives, a bounce stays wider, a second click changes nothing, and the activity log holds IDs only.
+- **Only this account.** The email ID belongs to one account, so only that account's suppression and contact change. The same address in another account is not touched.
+- **A bad link, and a link for an email that is gone, give the same page** and the status 404. The page never says which one it was.
+- **No address on the page, in a log or in the activity log.** The page shows the sender name (or the from address, when there is no name). The sender name came from a customer, so it is escaped in the page.
+- **The page loads nothing.** No script, no font, no image, and no other host. Its policy header says so (`default-src 'none'`), no other site may frame it, the browser sends no Referer (the address holds the token), and search engines are told to keep away. Every answer has `Cache-Control: no-store`. The colors pass WCAG 2.2 AA in light and dark. Every status shows a word and an icon.
+- **The actor in the activity log is `system`.** The person who clicked is not a user of ours, and there is no actor type for them. Adding one needs a database change that I did not make.
+- **Two new settings,** read by this route only, so a missing one never stops `/v1`: `UNSUBSCRIBE_SECRET` (a secret, 32 characters or more) and `UNSUBSCRIBE_PREVIOUS_SECRETS` (optional, a JSON list of old secrets, D-026). They must have the same values as the Worker that builds the links. A missing or short secret gives a plain "something went wrong" page, and the log names the setting and never shows a value.
+- **No new package.** `apps/api` now depends on `@altsend/email`, a workspace package of ours.
+
+**What this does not do yet.**
+- **Nothing sends marketing mail,** so no real link exists yet. The page is tested with real links made by the real builder.
+- **The tracking host.** No domain is chosen and no `routes` entry exists. Until then the page is not reachable on the web.
+- **Telling the customer.** The customer does not see unsubscribes anywhere yet (no dashboard).
+- **A preference page,** such as "fewer emails" or "pick lists". Not asked for.
+- **Opting in again.** D-017 question 2 is still open.
+
+Open questions for Mridu:
+1. **Should the page live in the `api` Worker?** I think yes: one less Worker to run, and the tracking host can point at it with a route. The other choice is the `edge` Worker, which today only receives SES events.
+2. **Is a button on the page the right design?** I think yes. A page that unsubscribed on the first open would unsubscribe people whose mail program or company scanner opened the link. The cost is one extra click for a person. A mail program's own one-click button needs no click on the page.
+3. **Should a recipient be a new actor type in the activity log?** I think not yet. `system` is honest enough, and a new type needs a migration.
+
 ## D-050: Claude adds the approval labels
 
 **Date:** 2026-12-26

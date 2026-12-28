@@ -1,3 +1,9 @@
 ENV=development
 # Made-up value for local runs. The real number is set in Cloudflare (D-035).
 MAX_REQUEST_BYTES=1048576
+
+# The unsubscribe page (D-051). A made-up secret of at least 32 characters. The real one is set in
+# Cloudflare, and it must be the same value as the Worker that builds the links.
+UNSUBSCRIBE_SECRET=example-unsubscribe-secret-0123456789abcdef
+# Optional. Old secrets that still read links already sent, as a JSON list (D-026).
+# UNSUBSCRIBE_PREVIOUS_SECRETS=["example-old-secret-0123456789abcdef0123"]

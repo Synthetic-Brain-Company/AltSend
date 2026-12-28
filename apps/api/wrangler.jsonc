@@ -36,5 +36,7 @@
     }
   ]
   // The setting MAX_REQUEST_BYTES is not here, because the number is Mridu's call. See
-  // `.dev.vars.example` and D-035.
+  // `.dev.vars.example` and D-035. The unsubscribe page (D-051) is served by this Worker on the
+  // path /unsubscribe/. Its two secrets, UNSUBSCRIBE_SECRET and UNSUBSCRIBE_PREVIOUS_SECRETS, are
+  // not here either. Point the tracking host at this Worker when Mridu picks the domain.
 }

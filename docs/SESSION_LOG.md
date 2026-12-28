@@ -4,6 +4,26 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 52: The unsubscribe page (branch `feat/unsubscribe-page`)
+
+**Date:** 2026-12-28
+**Scope:** Mridu asked "Build the unsubscribe page". It is the route that D-024 left for later.
+**Done:**
+- `packages/core`: `findUnsubscribeTarget` and `unsubscribeByMessage`. They find the account and the address from the email ID in the link, then call `suppressAddress` with the reason `unsubscribe`. No rule is repeated, so D-017 applies as it is.
+- `packages/email`: `checkUnsubscribeSecrets`, so a bad secret stops at start-up.
+- `apps/api`: the route `/unsubscribe/<token>` in the same Worker. GET shows a page with a button and changes nothing. POST unsubscribes (the button, and a mail program's one-click). Bad link and missing email give the same 404 page. The pages load nothing and carry lock-down headers. `UNSUBSCRIBE_SECRET` and `UNSUBSCRIBE_PREVIOUS_SECRETS` are new settings, read by this route only.
+- Docs: D-051, `docs/API.md`, `docs/DEPLOYMENT.md` (the two settings and the tracking host route), `docs/GLOSSARY.md`, `docs/ROADMAP.md`.
+
+**Packages:** none new. `apps/api` now lists `@altsend/email`, a package of ours. **Actions:** none. **Workflow files:** none. **Migrations:** none. **Protected files:** none.
+**Decisions:** D-051 (Proposed). Three open questions: the page lives in the `api` Worker, a button on the page, and no new actor type for a recipient.
+**Checked:**
+- Lint clean (180 files). Typecheck 15 of 15. `pnpm test`: 962 passed in 37 files (917 plus 45). `pnpm test:db`: 377 passed (360 plus 17). `pnpm test:workers`: all pass, 33 tests in the `api` Worker (15 of them new, in a new file). No existing test was changed.
+- **Test strength:** 51 deliberate breaks. 7 were not caught the first time: 6 were real gaps in my tests (the done page was not checked for escaping, the button text, the heading, the two path rules in the Worker, and an address that cannot be suppressed). I wrote tests for them and all 6 are now caught. 1 changes nothing (the account check in a join that a unique ID and a database rule already cover). So 50 of 51 are caught.
+- **Not checked:** a real run in Cloudflare, and a real mail program's one-click button. Nothing sends marketing mail yet, so no real link exists.
+**Mistakes of mine, fixed before the commit:** my first test run used a path filter that pulled in a Workers-only file, so it failed for a reason unrelated to the code. I ran the right commands instead.
+
+---
+
 ## Session 51: The auto-pause job (branch `feat/auto-pause-job`)
 
 **Date:** 2026-12-25

@@ -32,6 +32,9 @@ importers:
       '@altsend/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@altsend/email':
+        specifier: workspace:*
+        version: link:../../packages/email
       hono:
         specifier: 5.0.5
         version: 5.0.5
