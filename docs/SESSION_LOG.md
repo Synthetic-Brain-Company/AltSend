@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 69: Reading the consent records of a contact (branch `feat/read-consents`)
+
+**Date:** 2026-12-28
+**Scope:** The first of five stacked pieces (third round). It starts from `main`, after PRs 66 to 70 were merged.
+**Done:**
+- `packages/core/src/list-consents.ts`: `listConsentsAs`, newest first, one page at a time. Scope `contacts:read`.
+- `apps/api`: `GET /v1/contacts/{id}/consents`.
+- Docs: the route in `docs/API.md`, D-068, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. The table already has an index on the account and the contact.
+**Existing tests:** none removed, skipped, loosened or changed. Eleven test files got one more fake dependency (`listConsents`), which only adds.
+**Decisions:** D-068 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1477 passed, `pnpm test:db` 748 passed, `pnpm test:workers` all pass (api 200), `pnpm db:check` no drift.
+**Test strength:** 32 deliberate breaks. 30 are caught. Two change nothing that anyone can see, so no test can catch them: removing the account filter on the consent query, and using the input contact ID instead of the checked one. The first holds because a foreign key stops a consent from pointing at a contact of another account. The second holds because both IDs are the same value at that point. I kept both lines as a second safety.
+
+---
+
 ## Session 68: Listing API keys (branch `feat/list-keys`)
 
 **Date:** 2026-12-28

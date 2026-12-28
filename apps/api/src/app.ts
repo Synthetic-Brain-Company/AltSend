@@ -7,6 +7,8 @@ import type {
   GetStatsResult,
   GetStreamsResult,
   KeyCaller,
+  ListConsentsInput,
+  ListConsentsResult,
   ListContactsInput,
   ListContactsResult,
   ListDomainsInput,
@@ -57,6 +59,7 @@ export type AppDeps = {
   listSenders: (caller: KeyCaller, input: ListSendersInput) => Promise<ListSendersResult>;
   readActivity: (caller: KeyCaller, input: ReadActivityInput) => Promise<ReadActivityResult>;
   listKeys: (caller: KeyCaller, input: ListKeysInput) => Promise<ListKeysResult>;
+  listConsents: (caller: KeyCaller, input: ListConsentsInput) => Promise<ListConsentsResult>;
   enqueue: (job: Job) => Promise<void>;
   upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
 };
@@ -116,6 +119,15 @@ const queryTime = z
     const ms = Date.parse(value);
     return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 19) === value.slice(0, 19);
   }, "must be a real time");
+
+// The query of GET /v1/contacts/{id}/consents (D-068). The same rules as the other lists.
+const listConsentsQuery = z.strictObject({
+  limit: z
+    .string()
+    .regex(/^\d{1,4}$/, "must be a whole number")
+    .optional(),
+  cursor: z.string().max(200).optional(),
+});
 
 // The query of GET /v1/keys (D-067). The same rules as the other lists.
 const listKeysQuery = z.strictObject({
@@ -568,6 +580,47 @@ export function createApp(deps: AppDeps) {
     const found = await deps.getContact(auth.caller, { contactId: id });
     if (!found.ok) return reply(c, found.error);
     return c.json(found.contact, 200);
+  });
+
+  // Lists the consent records of one contact, newest first, one page at a time (D-068).
+  app.get("/v1/contacts/:id/consents", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    // The scope is checked before the ID and the query. Core checks it again.
+    if (!auth.caller.scopes.includes("contacts:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot read contacts. Use a key with the contacts:read scope.",
+      });
+    }
+    const id = c.req.param("id");
+    // An ID that cannot be one of ours gets the same answer as a contact that does not exist,
+    // without a database call.
+    if (!CONTACT_ID.test(id)) {
+      return reply(c, {
+        code: "contact_not_found",
+        message: "No contact with this ID. Check the ID and try again.",
+        field: "id",
+      });
+    }
+    const query = readQuery(new URL(c.req.url).searchParams, listConsentsQuery);
+    if (!query.ok) return reply(c, query.error);
+    const { limit, cursor } = query.data;
+    const page = await deps.listConsents(auth.caller, {
+      contactId: id,
+      ...(limit === undefined ? {} : { limit: Number(limit) }),
+      ...(cursor === undefined ? {} : { cursor }),
+    });
+    if (!page.ok) return reply(c, page.error);
+    return c.json({ data: page.consents, nextCursor: page.nextCursor }, 200);
+  });
+
+  app.all("/v1/contacts/:id/consents", (c) => {
+    c.header("Allow", "GET");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET for this route.",
+    });
   });
 
   app.all("/v1/contacts", (c) => {

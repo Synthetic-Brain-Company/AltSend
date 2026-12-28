@@ -7,6 +7,7 @@ import {
   getMessageAs,
   getStatsAs,
   getStreamsAs,
+  listConsentsAs,
   listContactsAs,
   listDomainsAs,
   listKeysAs,
@@ -124,6 +125,7 @@ export default {
       listSenders: (caller, input) => listSendersAs(db, caller, input),
       readActivity: (caller, input) => readActivityAs(db, caller, input),
       listKeys: (caller, input) => listKeysAs(db, caller, input),
+      listConsents: (caller, input) => listConsentsAs(db, caller, input),
       enqueue: async (job) => {
         await env.TRANSACTIONAL_QUEUE.send(job);
       },

@@ -89,6 +89,9 @@ function makeFakes(options: { caller?: KeyCaller; get?: AppDeps["get"] } = {}): 
     listKeys: async () => {
       throw new Error("The read route must not list keys.");
     },
+    listConsents: async () => {
+      throw new Error("The read route must not list consent records.");
+    },
     get:
       options.get ??
       (async (who, input): Promise<GetMessageResult> => {

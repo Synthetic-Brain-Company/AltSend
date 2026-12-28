@@ -116,6 +116,9 @@ function makeFakes(
     listKeys: async () => {
       throw new Error("The domain reads must not list keys.");
     },
+    listConsents: async () => {
+      throw new Error("The domain reads must not list consent records.");
+    },
     getDomain:
       options.getDomain ??
       (async (who, input): Promise<GetDomainResult> => {

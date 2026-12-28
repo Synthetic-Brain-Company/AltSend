@@ -90,6 +90,9 @@ function makeFakes(
     listKeys: async () => {
       throw new Error("The event search must not list keys.");
     },
+    listConsents: async () => {
+      throw new Error("The event search must not list consent records.");
+    },
     searchEvents:
       options.searchEvents ??
       (async (who, input): Promise<SearchEventsResult> => {

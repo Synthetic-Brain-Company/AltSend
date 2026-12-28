@@ -55,6 +55,12 @@ export {
   liftStreamPause,
 } from "./lift-stream-pause.js";
 export {
+  type ConsentRead,
+  type ListConsentsInput,
+  type ListConsentsResult,
+  listConsentsAs,
+} from "./list-consents.js";
+export {
   type KeyRead,
   type ListKeysInput,
   type ListKeysResult,
