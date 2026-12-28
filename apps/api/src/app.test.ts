@@ -117,6 +117,9 @@ function makeFakes(overrides: Partial<AppDeps> = {}): Fakes {
         "This test does not use the event search, and it must not read an activity entry.",
       );
     },
+    getPause: async () => {
+      throw new Error("This test does not use the event search, and it must not read a pause.");
+    },
     getEvent: async () => {
       throw new Error("This test does not use the event search, and it must not read an event.");
     },

@@ -77,6 +77,8 @@ export {
   type MessageListItem,
 } from "./list-messages.js";
 export {
+  type GetPauseResult,
+  getPauseAs,
   type ListPausesInput,
   type ListPausesResult,
   listPausesAs,

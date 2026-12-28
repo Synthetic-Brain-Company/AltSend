@@ -8,6 +8,7 @@ import {
   getEventAs,
   getKeyAs,
   getMessageAs,
+  getPauseAs,
   getSenderAs,
   getStatsAs,
   getStreamsAs,
@@ -138,6 +139,7 @@ export default {
       getKey: (caller, input) => getKeyAs(db, caller, input),
       getActivityEntry: (caller, input) => getActivityEntryAs(db, caller, input),
       getEvent: (caller, input) => getEventAs(db, caller, input),
+      getPause: (caller, input) => getPauseAs(db, caller, input),
       enqueue: async (job) => {
         await env.TRANSACTIONAL_QUEUE.send(job);
       },

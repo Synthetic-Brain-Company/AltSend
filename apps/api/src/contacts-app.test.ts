@@ -100,6 +100,9 @@ function makeFakes(
     getKey: async () => {
       throw new Error("The add route must not read a key.");
     },
+    getPause: async () => {
+      throw new Error("The add route must not read a pause.");
+    },
     getEvent: async () => {
       throw new Error("The add route must not read an event.");
     },

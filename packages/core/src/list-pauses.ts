@@ -91,3 +91,45 @@ export async function listPausesAs(
     nextCursor,
   };
 }
+
+export type GetPauseResult = { ok: true; pause: PauseRead } | { ok: false; error: ServiceError };
+
+// Reads one stream pause of the caller's account by its ID (D-075). A pause of another account
+// gets the same answer as one that does not exist: `pause_not_found`. A lifted pause can be read:
+// it stays as history.
+export async function getPauseAs(
+  db: Db,
+  caller: KeyCaller,
+  input: { pauseId: string },
+): Promise<GetPauseResult> {
+  if (!caller.scopes.includes("emails:read")) {
+    return {
+      ok: false,
+      error: {
+        code: "missing_scope",
+        message: "This API key cannot read emails. Use a key with the emails:read scope.",
+      },
+    };
+  }
+  const [row] = await db
+    .select({
+      id: streamPauses.id,
+      stream: streamPauses.stream,
+      reason: streamPauses.reason,
+      pausedAt: streamPauses.createdAt,
+      liftedAt: streamPauses.liftedAt,
+    })
+    .from(streamPauses)
+    .where(and(eq(streamPauses.accountId, caller.accountId), eq(streamPauses.id, input.pauseId)));
+  if (!row) {
+    return {
+      ok: false,
+      error: {
+        code: "pause_not_found",
+        message: "No pause with this ID. Check the ID and try again.",
+        field: "id",
+      },
+    };
+  }
+  return { ok: true, pause: row };
+}

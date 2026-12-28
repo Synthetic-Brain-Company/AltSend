@@ -77,6 +77,7 @@ function makeFakes(
     listPauses: never("list pauses"),
     getSender: never("read a sender"),
     getSuppression: never("read a suppression"),
+    getPause: never("read a pause"),
     getEvent: never("read an event"),
     getActivityEntry: never("read an activity entry"),
     getKey: never("read a key"),

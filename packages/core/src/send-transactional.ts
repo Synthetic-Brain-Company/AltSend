@@ -59,6 +59,7 @@ export type ServiceError = {
     | "suppression_not_found"
     | "activity_not_found"
     | "event_not_found"
+    | "pause_not_found"
     | "contact_not_found"
     | "domain_not_found"
     | "stream_paused"

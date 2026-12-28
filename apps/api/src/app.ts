@@ -6,6 +6,7 @@ import type {
   GetEventResult,
   GetKeyResult,
   GetMessageResult,
+  GetPauseResult,
   GetSenderResult,
   GetStatsInput,
   GetStatsResult,
@@ -69,6 +70,7 @@ export type AppDeps = {
   listConsents: (caller: KeyCaller, input: ListConsentsInput) => Promise<ListConsentsResult>;
   listPauses: (caller: KeyCaller, input: ListPausesInput) => Promise<ListPausesResult>;
   getSender: (caller: KeyCaller, input: { senderId: string }) => Promise<GetSenderResult>;
+  getPause: (caller: KeyCaller, input: { pauseId: string }) => Promise<GetPauseResult>;
   getEvent: (caller: KeyCaller, input: { eventId: string }) => Promise<GetEventResult>;
   getActivityEntry: (
     caller: KeyCaller,
@@ -259,6 +261,7 @@ const SUPPRESSION_ID = /^sup_[0-9A-Za-z]{24}$/;
 const KEY_ID = /^key_[0-9A-Za-z]{24}$/;
 const ACTIVITY_ID = /^act_[0-9A-Za-z]{24}$/;
 const EVENT_ID = /^evt_[0-9A-Za-z]{24}$/;
+const PAUSE_ID = /^pau_[0-9A-Za-z]{24}$/;
 const IDEMPOTENCY_KEY = /^[\x21-\x7E]{1,255}$/;
 const BEARER = /^Bearer ([^\s]+)$/i;
 
@@ -1029,6 +1032,32 @@ export function createApp(deps: AppDeps) {
     });
     if (!page.ok) return reply(c, page.error);
     return c.json({ data: page.pauses, nextCursor: page.nextCursor }, 200);
+  });
+
+  // Reads one stream pause by its ID (D-075). Only GET is on this path. Another method gets the "no
+  // such route" answer.
+  app.get("/v1/streams/pauses/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("emails:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot read emails. Use a key with the emails:read scope.",
+      });
+    }
+    const id = c.req.param("id");
+    // An ID that cannot be one of ours gets the same answer as a pause that does not exist,
+    // without a database call.
+    if (!PAUSE_ID.test(id)) {
+      return reply(c, {
+        code: "pause_not_found",
+        message: "No pause with this ID. Check the ID and try again.",
+        field: "id",
+      });
+    }
+    const found = await deps.getPause(auth.caller, { pauseId: id });
+    if (!found.ok) return reply(c, found.error);
+    return c.json(found.pause, 200);
   });
 
   app.all("/v1/streams/pauses", (c) => {
