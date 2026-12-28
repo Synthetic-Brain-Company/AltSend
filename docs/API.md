@@ -1,6 +1,6 @@
 # API
 
-**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Two `/v1` routes exist so far: `POST /v1/emails` (D-035) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
+**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Three `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails/{id}` (D-054) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
 
 ## Rules for every route
 
@@ -55,6 +55,43 @@ Sends one transactional email. Scope: `emails:send`.
 | 405 | `method_not_allowed` | Another method on a known route. The `Allow` header names the right one. |
 
 Plans, contact limits and marketing rules never stop this route.
+
+## `GET /v1/emails/{id}`
+
+Reads one email of your account. Scope: `emails:read` (D-054). A key with only `emails:send` gets `403 missing_scope`.
+
+**Answer: `200 OK`.** No body text is given back, and no SES ID.
+
+```json
+{
+  "id": "msg_...",
+  "stream": "transactional",
+  "status": "delivered",
+  "from": "hello@example.com",
+  "fromName": "Example Team",
+  "to": "person@example.org",
+  "subject": "Your receipt",
+  "createdAt": "2026-12-22T09:00:00.000Z",
+  "sentAt": "2026-12-22T09:00:05.000Z",
+  "failureCode": null,
+  "events": [{ "type": "delivered", "occurredAt": "2026-12-22T09:00:09.000Z" }]
+}
+```
+
+- `status` is `queued`, `sent`, `delivered`, `bounced`, `complained` or `failed`. It only moves up: a late "delivered" never undoes a bounce. The one exception is a reject, which moves `queued` or `sent` to `failed`.
+- `fromName` is `null` when the email was sent from a plain address. `sentAt` is `null` until SES takes the email. `failureCode` is a short code such as `recipient_suppressed`, or `null`.
+- `events` is what SES told us, oldest first, at most 100. `type` is `delivered`, `hard_bounce`, `soft_bounce`, `complaint`, `reject` or `delivery_delay`. A `reject` means SES took the email and then refused to send it, and the status is then `failed` with the failure code `ses_reject_event`. A `delivery_delay` means SES will try again, and changes nothing else (D-055).
+- Reading is not written to the activity log.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `emails:read` scope. |
+| 404 | `message_not_found` | No such email in your account. An email of another account, an ID that is not one of ours and an ID that does not exist all give this same answer. The `field` is `id`. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `POST /v1/contacts`
 

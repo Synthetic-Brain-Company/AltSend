@@ -46,6 +46,9 @@ function makeFakes(
     enqueue: async () => {
       throw new Error("The contacts route must not queue.");
     },
+    get: async () => {
+      throw new Error("The contacts route must not read emails.");
+    },
     upsertContact: async (caller, input) => {
       fakes.calls.push({ caller, input });
       return options.result ?? { ok: true, contact, created: true };

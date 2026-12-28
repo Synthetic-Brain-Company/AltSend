@@ -15,6 +15,7 @@ import { checkSenderDomain } from "@altsend/safeguards";
 import type { MessageBody } from "./body-store.js";
 import { domainOf } from "./email.js";
 import { loadSenderDomainConfig } from "./load-sender-domain-config.js";
+import { pauseStream } from "./pause-stream.js";
 
 // The queue job for one email. It runs when the queue hands over a message ID (D-030).
 //
@@ -41,8 +42,12 @@ import { loadSenderDomainConfig } from "./load-sender-domain-config.js";
 //
 // Only transactional mail is handled here. A marketing message is skipped untouched.
 //
-// Not done here yet: the Worker that calls this from the queue, the body storage itself,
-// and mapping an SES block to a stream pause.
+// An SES block (D-053). Some SES errors say that the whole sending account cannot send, for
+// example `AccountSuspendedException`. Which names count is a setting (`sesBlockErrorTypes`). When
+// SES answers with one of them, the email was not taken, so it is not failed. The claim is given
+// back, the stream is paused with the reason `ses_block`, and the job is held like any job on a
+// paused stream. It goes out once a person lifts the pause (D-052). Without this rule, every email
+// would fail for good while the account is blocked.
 
 type Stream = "transactional" | "marketing";
 
@@ -65,7 +70,14 @@ export type DeliverMessageConfig = {
   pausedRetryAfterMs: number;
   // How long the queue waits before it tries again when SES says to slow down.
   sesRetryAfterMs: number;
+  // SES error names that say the whole sending account cannot send, for example
+  // `AccountSuspendedException` (D-018 item 7, D-053). Empty or missing means none. The queue
+  // Worker requires the setting, so a missing one cannot go unnoticed in production.
+  sesBlockErrorTypes?: readonly string[];
 };
+
+// A plain error name, as the SES client keeps it. Nothing else can match.
+const ERROR_TYPE_NAME = /^[A-Za-z]{1,80}$/;
 
 export type DeliverMessageInput = { accountId: string; messageId: string };
 
@@ -107,9 +119,20 @@ function failureCodeFor(error: { code: string }): DeliveryFailureCode {
 }
 
 export function assertDeliverMessageConfig(config: DeliverMessageConfig): void {
-  for (const [name, value] of Object.entries(config)) {
+  const waits = {
+    pausedRetryAfterMs: config.pausedRetryAfterMs,
+    sesRetryAfterMs: config.sesRetryAfterMs,
+  };
+  for (const [name, value] of Object.entries(waits)) {
     if (!Number.isInteger(value) || value <= 0) {
       throw new Error(`${name} must be a whole number above 0.`);
+    }
+  }
+  for (const name of config.sesBlockErrorTypes ?? []) {
+    if (!ERROR_TYPE_NAME.test(name)) {
+      throw new Error(
+        "sesBlockErrorTypes must hold plain error names, such as AccountSuspendedException.",
+      );
     }
   }
 }
@@ -244,6 +267,18 @@ export async function deliverMessage(
     // is held, the same as a slow-down, and goes out once the key works (D-033).
     await releaseClaim(db, input);
     return { outcome: "retry", reason: "ses_auth", retryAfterMs: config.sesRetryAfterMs };
+  }
+  if (error.errorType !== undefined && config.sesBlockErrorTypes?.includes(error.errorType)) {
+    // SES says the whole account cannot send, and it did not take this email. Stop the stream
+    // and hold the email. Nothing is failed, so nothing is lost while the block lasts (D-053).
+    await releaseClaim(db, input);
+    await pauseStream(db, {
+      accountId,
+      actor: { type: "system" },
+      stream: "transactional",
+      reason: "ses_block",
+    });
+    return { outcome: "retry", reason: "stream_paused", retryAfterMs: config.pausedRetryAfterMs };
   }
   if (error.retryable) {
     // SES did not take it and said to try later. Giving the claim back lets the retry run.

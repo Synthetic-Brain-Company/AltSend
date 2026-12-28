@@ -48,6 +48,7 @@ export {
 } from "./deliver-message.js";
 export { domainOf, normalizeEmail } from "./email.js";
 export { type ActiveStream, findActiveStreams } from "./find-active-streams.js";
+export { type GetMessageResult, getMessageAs, type MessageView } from "./get-message.js";
 export {
   type LiftStreamPauseInput,
   type LiftStreamPauseResult,

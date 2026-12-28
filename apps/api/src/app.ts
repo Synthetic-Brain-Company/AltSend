@@ -1,5 +1,6 @@
 import type {
   AuthenticateResult,
+  GetMessageResult,
   KeyCaller,
   SendAsInput,
   SendTransactionalResult,
@@ -19,6 +20,7 @@ export type AppDeps = {
   maxRequestBytes: number;
   authenticate: (secret: string) => Promise<AuthenticateResult>;
   send: (caller: KeyCaller, input: SendAsInput) => Promise<SendTransactionalResult>;
+  get: (caller: KeyCaller, input: { messageId: string }) => Promise<GetMessageResult>;
   enqueue: (job: Job) => Promise<void>;
   upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
 };
@@ -43,6 +45,9 @@ const upsertContactSchema = z.strictObject({
 });
 
 // Visible ASCII, 1 to 255 characters.
+// An email ID is "msg_" and 24 letters or digits. Anything else cannot be one of ours, so it gets
+// the same answer as an email that does not exist, without a database call.
+const MESSAGE_ID = /^msg_[0-9A-Za-z]{24}$/;
 const IDEMPOTENCY_KEY = /^[\x21-\x7E]{1,255}$/;
 const BEARER = /^Bearer ([^\s]+)$/i;
 
@@ -250,6 +255,54 @@ export function createApp(deps: AppDeps) {
     return reply(c, {
       code: "method_not_allowed",
       message: "Use POST for this route.",
+    });
+  });
+
+  // Who is calling, for a route that reads. The same checks as the send route, in the same order.
+  const callerOf = async (header: string | undefined) => {
+    const secret = BEARER.exec(header ?? "")?.[1];
+    if (secret === undefined) {
+      return {
+        ok: false as const,
+        error: {
+          code: "invalid_key" as const,
+          message: "Send your API key in the Authorization header, as: Bearer <key>.",
+          field: "Authorization",
+        },
+      };
+    }
+    return deps.authenticate(secret);
+  };
+
+  app.get("/v1/emails/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    const id = c.req.param("id");
+    const notFound: ApiError = {
+      code: "message_not_found",
+      message: "No email with this ID. Check the ID and try again.",
+      field: "id",
+    };
+    // The scope is checked before the ID, so a key that may not read learns nothing about IDs.
+    // Core checks the scope again. A door cannot skip it.
+    if (!MESSAGE_ID.test(id)) {
+      return auth.caller.scopes.includes("emails:read")
+        ? reply(c, notFound)
+        : reply(c, {
+            code: "missing_scope",
+            message: "This API key cannot read emails. Use a key with the emails:read scope.",
+          });
+    }
+    const found = await deps.get(auth.caller, { messageId: id });
+    if (!found.ok) return reply(c, found.error);
+    return c.json(found.message, 200);
+  });
+
+  app.all("/v1/emails/:id", (c) => {
+    c.header("Allow", "GET");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET for this route.",
     });
   });
 
