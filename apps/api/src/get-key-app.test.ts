@@ -86,6 +86,7 @@ function makeFakes(options: { caller?: KeyCaller; getKey?: AppDeps["getKey"] } =
     listSuppressions: never("list suppressions"),
     listSenders: never("list senders"),
     readActivity: never("read the activity log"),
+    getActivityEntry: never("read an activity entry"),
     getKey:
       options.getKey ??
       (async (who, input): Promise<GetKeyResult> => {

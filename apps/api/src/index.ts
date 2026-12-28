@@ -2,6 +2,7 @@ import {
   authenticateApiKey,
   createR2BodyStore,
   findUnsubscribeTarget,
+  getActivityEntryAs,
   getContactAs,
   getDomainAs,
   getKeyAs,
@@ -134,6 +135,7 @@ export default {
       getSender: (caller, input) => getSenderAs(db, caller, input),
       getSuppression: (caller, input) => getSuppressionAs(db, caller, input),
       getKey: (caller, input) => getKeyAs(db, caller, input),
+      getActivityEntry: (caller, input) => getActivityEntryAs(db, caller, input),
       enqueue: async (job) => {
         await env.TRANSACTIONAL_QUEUE.send(job);
       },

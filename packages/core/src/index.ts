@@ -109,6 +109,8 @@ export {
 export { PERSON_ROLES, type PersonCaller, type PersonRole } from "./person-caller.js";
 export {
   type ActivityRead,
+  type GetActivityEntryResult,
+  getActivityEntryAs,
   type ReadActivityInput,
   type ReadActivityResult,
   readActivityAs,

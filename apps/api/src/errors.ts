@@ -38,6 +38,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   sender_domain_not_found: 404,
   message_not_found: 404,
   suppression_not_found: 404,
+  activity_not_found: 404,
   contact_not_found: 404,
   domain_not_found: 404,
   key_not_found: 404,

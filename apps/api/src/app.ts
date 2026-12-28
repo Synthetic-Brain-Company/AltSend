@@ -1,5 +1,6 @@
 import type {
   AuthenticateResult,
+  GetActivityEntryResult,
   GetContactResult,
   GetDomainResult,
   GetKeyResult,
@@ -67,6 +68,10 @@ export type AppDeps = {
   listConsents: (caller: KeyCaller, input: ListConsentsInput) => Promise<ListConsentsResult>;
   listPauses: (caller: KeyCaller, input: ListPausesInput) => Promise<ListPausesResult>;
   getSender: (caller: KeyCaller, input: { senderId: string }) => Promise<GetSenderResult>;
+  getActivityEntry: (
+    caller: KeyCaller,
+    input: { entryId: string },
+  ) => Promise<GetActivityEntryResult>;
   getKey: (caller: KeyCaller, input: { keyId: string }) => Promise<GetKeyResult>;
   getSuppression: (
     caller: KeyCaller,
@@ -250,6 +255,7 @@ const DOMAIN_ID = /^dom_[0-9A-Za-z]{24}$/;
 const SENDER_ID = /^snd_[0-9A-Za-z]{24}$/;
 const SUPPRESSION_ID = /^sup_[0-9A-Za-z]{24}$/;
 const KEY_ID = /^key_[0-9A-Za-z]{24}$/;
+const ACTIVITY_ID = /^act_[0-9A-Za-z]{24}$/;
 const IDEMPOTENCY_KEY = /^[\x21-\x7E]{1,255}$/;
 const BEARER = /^Bearer ([^\s]+)$/i;
 
@@ -843,6 +849,33 @@ export function createApp(deps: AppDeps) {
     });
     if (!page.ok) return reply(c, page.error);
     return c.json({ data: page.entries, nextCursor: page.nextCursor }, 200);
+  });
+
+  // Reads one entry of the activity log by its ID (D-073). Only GET is on this path. Another method
+  // gets the "no such route" answer.
+  app.get("/v1/activity/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("activity:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message:
+          "This API key cannot read the activity log. Use a key with the activity:read scope.",
+      });
+    }
+    const id = c.req.param("id");
+    // An ID that cannot be one of ours gets the same answer as an entry that does not exist,
+    // without a database call.
+    if (!ACTIVITY_ID.test(id)) {
+      return reply(c, {
+        code: "activity_not_found",
+        message: "No activity entry with this ID. Check the ID and try again.",
+        field: "id",
+      });
+    }
+    const found = await deps.getActivityEntry(auth.caller, { entryId: id });
+    if (!found.ok) return reply(c, found.error);
+    return c.json(found.entry, 200);
   });
 
   // Lists the API keys of the account, without their secrets, newest first, one page at a time

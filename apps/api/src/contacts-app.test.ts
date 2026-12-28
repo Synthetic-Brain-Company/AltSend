@@ -100,6 +100,9 @@ function makeFakes(
     getKey: async () => {
       throw new Error("The add route must not read a key.");
     },
+    getActivityEntry: async () => {
+      throw new Error("The add route must not read an activity entry.");
+    },
     upsertContact: async (caller, input) => {
       fakes.calls.push({ caller, input });
       return options.result ?? { ok: true, contact, created: true };

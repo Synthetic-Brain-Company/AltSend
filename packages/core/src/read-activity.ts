@@ -102,3 +102,53 @@ export async function readActivityAs(
     nextCursor,
   };
 }
+
+export type GetActivityEntryResult =
+  { ok: true; entry: ActivityRead } | { ok: false; error: ServiceError };
+
+// Reads one entry of the activity log of the caller's account by its ID (D-073). An entry of
+// another account gets the same answer as one that does not exist: `activity_not_found`.
+export async function getActivityEntryAs(
+  db: Db,
+  caller: KeyCaller,
+  input: { entryId: string },
+): Promise<GetActivityEntryResult> {
+  if (!caller.scopes.includes("activity:read")) {
+    return {
+      ok: false,
+      error: {
+        code: "missing_scope",
+        message:
+          "This API key cannot read the activity log. Use a key with the activity:read scope.",
+      },
+    };
+  }
+  const [row] = await db
+    .select({
+      id: activityLogEntries.id,
+      actorType: activityLogEntries.actorType,
+      actorId: activityLogEntries.actorId,
+      action: activityLogEntries.action,
+      targetType: activityLogEntries.targetType,
+      targetId: activityLogEntries.targetId,
+      createdAt: activityLogEntries.createdAt,
+    })
+    .from(activityLogEntries)
+    .where(
+      and(
+        eq(activityLogEntries.accountId, caller.accountId),
+        eq(activityLogEntries.id, input.entryId),
+      ),
+    );
+  if (!row) {
+    return {
+      ok: false,
+      error: {
+        code: "activity_not_found",
+        message: "No activity entry with this ID. Check the ID and try again.",
+        field: "id",
+      },
+    };
+  }
+  return { ok: true, entry: row };
+}

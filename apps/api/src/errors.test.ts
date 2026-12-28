@@ -10,6 +10,7 @@ describe("errors", () => {
     expect(statusFor("sender_not_found")).toBe(404);
     expect(statusFor("key_not_found")).toBe(404);
     expect(statusFor("suppression_not_found")).toBe(404);
+    expect(statusFor("activity_not_found")).toBe(404);
   });
 
   it("uses 400 for a bad request and 413 for a body that is too big", () => {

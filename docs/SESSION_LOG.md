@@ -4,6 +4,24 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 74: Reading one activity entry (branch `feat/read-activity-entry`)
+
+**Date:** 2026-12-28
+**Scope:** The first of five stacked pieces (fourth round). It starts from `main`, which has all of round 3.
+**Done:**
+- `packages/core/src/read-activity.ts`: `getActivityEntryAs`, next to the list. Scope `activity:read`.
+- New error code `activity_not_found` (404).
+- `apps/api`: `GET /v1/activity/{id}`.
+- Docs: the route in `docs/API.md`, D-073, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests:** none removed, skipped, loosened or changed. Fourteen test files got one more fake dependency (`getActivityEntry`), and `apps/api/src/errors.test.ts` got one more line that checks the status of the new code. Those only add.
+**Decisions:** D-073 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1596 passed, `pnpm test:db` 806 passed, `pnpm test:workers` all pass (api 247), `pnpm db:check` no drift.
+**Test strength:** 19 deliberate breaks, all caught.
+
+---
+
 ## Session 73: Reading one API key (branch `feat/read-key`)
 
 **Date:** 2026-12-28
