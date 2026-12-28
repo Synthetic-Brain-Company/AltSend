@@ -2,7 +2,7 @@
 # (D-046). It looks for what a diff can show: a deleted or renamed test file, fewer tests or fewer
 # checks in a test file, a new skip marker, a changed saved snapshot, a changed test or lint setting
 # file, and a new continue-on-error in a workflow. `CLAUDE.md`, hard rule 7, says a person must agree
-# to each of these. Only Mridu adds the label.
+# to each of these. A person or the agent adds the label (CLAUDE.md, hard rule 7, and D-050).
 #
 # It runs on every pull request, on purpose. A check that is skipped on some pull requests stays
 # "pending" forever if it is made a required check, and then those pull requests cannot be merged.

@@ -28,6 +28,8 @@ const settings = {
   SWEEP_MIN_AGE_MS: "900000",
   SWEEP_BATCH_SIZE: "500",
   STUCK_CLAIM_MIN_AGE_MS: "900000",
+  // The timer also runs the auto-pause job (D-049), which needs this setting.
+  AUTO_PAUSE_LOOKBACK_MS: "900000",
 };
 
 const MINUTE = 60_000;

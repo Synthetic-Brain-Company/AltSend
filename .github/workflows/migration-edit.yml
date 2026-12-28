@@ -2,7 +2,8 @@
 # already in main, unless the pull request has the label "approved-migration-edit" (D-044). The live
 # database runs each migration once. If a file changes after it was merged, the file and the
 # database no longer agree, and nothing tells us. New files are fine. The list file
-# meta/_journal.json may grow at the end, and that is all. Only Mridu adds the label.
+# meta/_journal.json may grow at the end, and that is all. A person or the agent adds the label
+# (CLAUDE.md, hard rule 7, and D-050).
 #
 # It runs on every pull request, on purpose. A check that is skipped on some pull requests stays
 # "pending" forever if it is made a required check, and then those pull requests cannot be merged.
