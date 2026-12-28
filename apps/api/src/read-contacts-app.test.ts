@@ -92,6 +92,9 @@ function makeFakes(
     listSenders: async () => {
       throw new Error("The contact reads must not list senders.");
     },
+    readActivity: async () => {
+      throw new Error("The contact reads must not read the activity log.");
+    },
     listContacts:
       options.listContacts ??
       (async (who, input): Promise<ListContactsResult> => {

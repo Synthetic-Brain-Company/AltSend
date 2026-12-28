@@ -84,6 +84,9 @@ function makeFakes(
     listSenders: async () => {
       throw new Error("The event search must not list senders.");
     },
+    readActivity: async () => {
+      throw new Error("The event search must not read the activity log.");
+    },
     searchEvents:
       options.searchEvents ??
       (async (who, input): Promise<SearchEventsResult> => {

@@ -12,6 +12,7 @@ import {
   listMessagesAs,
   listSendersAs,
   listSuppressionsAs,
+  readActivityAs,
   searchEventsAs,
   sendTransactionalAs,
   unsubscribeByMessage,
@@ -120,6 +121,7 @@ export default {
       listSuppressions: (caller, input) => listSuppressionsAs(db, caller, input),
       getStreams: (caller) => getStreamsAs(db, caller),
       listSenders: (caller, input) => listSendersAs(db, caller, input),
+      readActivity: (caller, input) => readActivityAs(db, caller, input),
       enqueue: async (job) => {
         await env.TRANSACTIONAL_QUEUE.send(job);
       },

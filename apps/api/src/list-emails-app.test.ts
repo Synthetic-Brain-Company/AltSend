@@ -87,6 +87,9 @@ function makeFakes(options: { caller?: KeyCaller; list?: AppDeps["list"] } = {})
     listSenders: async () => {
       throw new Error("The list route must not list senders.");
     },
+    readActivity: async () => {
+      throw new Error("The list route must not read the activity log.");
+    },
     list:
       options.list ??
       (async (who, input): Promise<ListMessagesResult> => {
