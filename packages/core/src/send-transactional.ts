@@ -62,7 +62,8 @@ export type ServiceError = {
     | "invalid_key_name"
     | "invalid_scopes"
     | "key_not_found"
-    | "missing_scope";
+    | "missing_scope"
+    | "missing_role";
   message: string;
   field?: string;
 };

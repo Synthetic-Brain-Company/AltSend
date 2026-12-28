@@ -17,8 +17,9 @@ export type PauseStreamResult = { pauseId: string; alreadyPaused: boolean };
 // keeps its first pause and its first reason. Five calls at once make one pause.
 // The other stream is never touched. The activity log names the pause by ID only.
 //
-// Nothing here lifts a pause. Lifting goes through the approval gate, which is not built.
-// Not done here yet: who may call this, and the job that decides to pause (D-013, D-014).
+// Nothing here lifts a pause. `liftStreamPause` does that, and only an owner or an admin may call it
+// (D-052).
+// Not done here yet: who may call this (it is for our own jobs), and telling the account.
 export async function pauseStream(db: Db, input: PauseStreamInput): Promise<PauseStreamResult> {
   const { accountId, actor, stream, reason } = input;
 

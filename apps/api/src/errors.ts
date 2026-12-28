@@ -19,6 +19,7 @@ export type ApiError = { code: ApiErrorCode; message: string; field?: string | u
 const STATUS: Record<ApiErrorCode, number> = {
   invalid_key: 401,
   missing_scope: 403,
+  missing_role: 403,
   invalid_request: 400,
   request_too_large: 413,
   invalid_email: 400,

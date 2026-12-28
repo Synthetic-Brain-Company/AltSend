@@ -332,8 +332,8 @@ export const streamPauses = pgTable(
     stream: stream("stream").notNull(),
     reason: pauseReason("reason").notNull(),
     createdAt: createdAt(),
-    // Set when the pause is lifted. Nothing sets it yet: lifting goes through the approval gate,
-    // which is not built. A pause with no value here is active.
+    // Set when a person lifts the pause (`liftStreamPause`, D-052). A pause with no value here is
+    // active. The auto-pause check counts only mail sent after the latest lift.
     liftedAt: timestamp("lifted_at", { withTimezone: true }),
   },
   (t) => [
