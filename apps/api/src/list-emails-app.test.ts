@@ -84,6 +84,9 @@ function makeFakes(options: { caller?: KeyCaller; list?: AppDeps["list"] } = {})
     getStreams: async () => {
       throw new Error("The list route must not read streams.");
     },
+    listSenders: async () => {
+      throw new Error("The list route must not list senders.");
+    },
     list:
       options.list ??
       (async (who, input): Promise<ListMessagesResult> => {

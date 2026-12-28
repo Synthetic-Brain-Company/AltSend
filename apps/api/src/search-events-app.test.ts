@@ -81,6 +81,9 @@ function makeFakes(
     getStreams: async () => {
       throw new Error("The event search must not read streams.");
     },
+    listSenders: async () => {
+      throw new Error("The event search must not list senders.");
+    },
     searchEvents:
       options.searchEvents ??
       (async (who, input): Promise<SearchEventsResult> => {

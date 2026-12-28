@@ -13,6 +13,8 @@ import type {
   ListDomainsResult,
   ListMessagesInput,
   ListMessagesResult,
+  ListSendersInput,
+  ListSendersResult,
   ListSuppressionsInput,
   ListSuppressionsResult,
   SearchEventsInput,
@@ -48,6 +50,7 @@ export type AppDeps = {
     input: ListSuppressionsInput,
   ) => Promise<ListSuppressionsResult>;
   getStreams: (caller: KeyCaller) => Promise<GetStreamsResult>;
+  listSenders: (caller: KeyCaller, input: ListSendersInput) => Promise<ListSendersResult>;
   enqueue: (job: Job) => Promise<void>;
   upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
 };
@@ -107,6 +110,19 @@ const queryTime = z
     const ms = Date.parse(value);
     return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 19) === value.slice(0, 19);
   }, "must be a real time");
+
+// The query of GET /v1/senders (D-065). The same rules as the other lists.
+const listSendersQuery = z.strictObject({
+  limit: z
+    .string()
+    .regex(/^\d{1,4}$/, "must be a whole number")
+    .optional(),
+  cursor: z.string().max(200).optional(),
+  domainId: z
+    .string()
+    .regex(/^dom_[0-9A-Za-z]{24}$/, "must be a domain ID")
+    .optional(),
+});
 
 // GET /v1/streams (D-064) takes no query. Any name is refused, as for the other routes.
 const getStreamsQuery = z.strictObject({});
@@ -665,6 +681,37 @@ export function createApp(deps: AppDeps) {
     const result = await deps.getStreams(auth.caller);
     if (!result.ok) return reply(c, result.error);
     return c.json({ data: result.streams }, 200);
+  });
+
+  // Lists the sender identities of the account, newest first, one page at a time (D-065).
+  app.get("/v1/senders", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    // The scope is checked before the query. Core checks it again. A door cannot skip it.
+    if (!auth.caller.scopes.includes("domains:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot read domains. Use a key with the domains:read scope.",
+      });
+    }
+    const query = readQuery(new URL(c.req.url).searchParams, listSendersQuery);
+    if (!query.ok) return reply(c, query.error);
+    const { limit, cursor, domainId } = query.data;
+    const page = await deps.listSenders(auth.caller, {
+      ...(limit === undefined ? {} : { limit: Number(limit) }),
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(domainId === undefined ? {} : { domainId }),
+    });
+    if (!page.ok) return reply(c, page.error);
+    return c.json({ data: page.senders, nextCursor: page.nextCursor }, 200);
+  });
+
+  app.all("/v1/senders", (c) => {
+    c.header("Allow", "GET");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET for this route.",
+    });
   });
 
   app.all("/v1/streams", (c) => {

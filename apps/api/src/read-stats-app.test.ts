@@ -92,6 +92,9 @@ function makeFakes(options: { caller?: KeyCaller; getStats?: AppDeps["getStats"]
     getStreams: async () => {
       throw new Error("The stats route must not read streams.");
     },
+    listSenders: async () => {
+      throw new Error("The stats route must not list senders.");
+    },
     getStats:
       options.getStats ??
       (async (who, input): Promise<GetStatsResult> => {

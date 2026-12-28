@@ -89,6 +89,9 @@ function makeFakes(
     getStreams: async () => {
       throw new Error("The contact reads must not read streams.");
     },
+    listSenders: async () => {
+      throw new Error("The contact reads must not list senders.");
+    },
     listContacts:
       options.listContacts ??
       (async (who, input): Promise<ListContactsResult> => {

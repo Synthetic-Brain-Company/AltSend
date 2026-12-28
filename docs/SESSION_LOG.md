@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 66: Listing sender identities (branch `feat/list-senders`)
+
+**Date:** 2026-12-28
+**Scope:** The third of five stacked pieces (second round). It starts from `feat/read-streams` (PR 67). Merge PRs 66 and 67 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/list-senders.ts`: `listSendersAs`, newest first, one page at a time, filter `domainId`. Scope `domains:read`.
+- `apps/api`: `GET /v1/senders`.
+- Docs: the route in `docs/API.md`, D-065, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. An account has a few senders, and the table already has a key that starts with the account.
+**Existing tests:** none removed, skipped, loosened or changed. Ten test files got one more fake dependency (`listSenders`), which only adds.
+**Decisions:** D-065 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1368 passed, `pnpm test:db` 674 passed, `pnpm test:workers` all pass (api 158), `pnpm db:check` no drift.
+**Test strength:** 26 deliberate breaks, all caught.
+
+---
+
 ## Session 65: Reading the stream status (branch `feat/read-streams`)
 
 **Date:** 2026-12-28
