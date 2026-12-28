@@ -2,6 +2,31 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-066: Reading the activity log, `GET /v1/activity`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "Pick next five". This is the fourth of the next five stacked pieces. Please review once.
+
+**What it does.** A customer, or an agent with a key, can read what people, agents and keys did on the account. CLAUDE.md says every action goes in the log. Until now nobody could read it back. The contract is in `docs/API.md`. The core function is `readActivityAs` in `packages/core`.
+
+**The choices**
+- **A new scope, `activity:read`.** The log tells who did what: which key was made, which pause was lifted. That is more sensitive than the numbers in the other reads. A key that only reads emails should not see it. A new scope is additive, and no key has it until someone asks for it.
+- **An entry shows `id`, `actorType`, `actorId`, `action`, `targetType`, `targetId` and `createdAt`.** The log holds no address, body or key, so none can leak here.
+- **Filters `actorType`, `action` (exact), `targetType` and `targetId`.** They work with the cursor. "What happened to this email?" is `targetId`.
+- **The filter text is narrow** (letters, digits, dots, dashes and underscores, 1 to 100 characters). The log holds nothing else in these fields, and a narrow set keeps odd text out of the query.
+- **Reading the log is not written to the log.** The log holds changes. If a read wrote an entry, reading the last page would add a new first page, and a program that follows the log would never reach the end.
+- **No new index and no migration.** The table already has an index on the account and the time. Postgres sorts the tie-break by ID from there.
+
+**What this does not do yet**
+- No time filter. The cursor walks back in time, and a time filter is easy to add later, as for the event search.
+- No export, and no read of one entry by ID.
+- No MCP tool.
+
+Open questions for Mridu:
+1. **Should an agent key ever hold `activity:read`?** An agent that can read the log can see what other agents did. I think this is useful for an agent that reports to a person. The other choice is to keep this scope for keys that a person makes for a dashboard.
+2. **Should a time filter come with this?** I left it out to keep the first version small.
+3. **Should key and person IDs be shown as they are?** They are opaque IDs, not secrets. A person's name is not in the log.
+
 ## D-065: Listing sender identities, `GET /v1/senders`
 
 **Date:** 2026-12-28

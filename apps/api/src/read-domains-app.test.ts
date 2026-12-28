@@ -110,6 +110,9 @@ function makeFakes(
     listSenders: async () => {
       throw new Error("The domain reads must not list senders.");
     },
+    readActivity: async () => {
+      throw new Error("The domain reads must not read the activity log.");
+    },
     getDomain:
       options.getDomain ??
       (async (who, input): Promise<GetDomainResult> => {

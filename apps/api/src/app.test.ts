@@ -85,6 +85,11 @@ function makeFakes(overrides: Partial<AppDeps> = {}): Fakes {
     listSenders: async () => {
       throw new Error("This test does not use the event search, and it must not list senders.");
     },
+    readActivity: async () => {
+      throw new Error(
+        "This test does not use the event search, and it must not read the activity log.",
+      );
+    },
     get: async () => ({
       ok: false,
       error: { code: "message_not_found", message: "No email with this ID.", field: "id" },

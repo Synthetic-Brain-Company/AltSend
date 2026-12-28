@@ -84,6 +84,12 @@ export {
 } from "./pause-stream.js";
 export { PERSON_ROLES, type PersonCaller, type PersonRole } from "./person-caller.js";
 export {
+  type ActivityRead,
+  type ReadActivityInput,
+  type ReadActivityResult,
+  readActivityAs,
+} from "./read-activity.js";
+export {
   type ContactRead,
   type GetContactResult,
   getContactAs,

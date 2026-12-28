@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 67: Reading the activity log (branch `feat/read-activity`)
+
+**Date:** 2026-12-28
+**Scope:** The fourth of five stacked pieces (second round). It starts from `feat/list-senders` (PR 68). Merge PRs 66, 67 and 68 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/read-activity.ts`: `readActivityAs`, newest first, one page at a time, filters `actorType`, `action`, `targetType` and `targetId`. A new scope, `activity:read`.
+- `apps/api`: `GET /v1/activity`.
+- Docs: the route in `docs/API.md`, D-066, the glossary scope line, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. The table already has an index on the account and the time.
+**Existing tests:** none removed, skipped, loosened or changed. Eleven test files got one more fake dependency (`readActivity`), which only adds.
+**Decisions:** D-066 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1409 passed, `pnpm test:db` 700 passed, `pnpm test:workers` all pass (api 173), `pnpm db:check` no drift.
+**Test strength:** 36 deliberate breaks, all caught. Two of my breaks first matched nothing, because Biome had wrapped those lines. I fixed the two patterns and ran them again, and both are caught.
+
+---
+
 ## Session 66: Listing sender identities (branch `feat/list-senders`)
 
 **Date:** 2026-12-28

@@ -17,6 +17,8 @@ import type {
   ListSendersResult,
   ListSuppressionsInput,
   ListSuppressionsResult,
+  ReadActivityInput,
+  ReadActivityResult,
   SearchEventsInput,
   SearchEventsResult,
   SendAsInput,
@@ -51,6 +53,7 @@ export type AppDeps = {
   ) => Promise<ListSuppressionsResult>;
   getStreams: (caller: KeyCaller) => Promise<GetStreamsResult>;
   listSenders: (caller: KeyCaller, input: ListSendersInput) => Promise<ListSendersResult>;
+  readActivity: (caller: KeyCaller, input: ReadActivityInput) => Promise<ReadActivityResult>;
   enqueue: (job: Job) => Promise<void>;
   upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
 };
@@ -110,6 +113,23 @@ const queryTime = z
     const ms = Date.parse(value);
     return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 19) === value.slice(0, 19);
   }, "must be a real time");
+
+// A name or an ID in the activity filters: letters, digits, dots, dashes and underscores. The log
+// holds nothing else in these fields, and a narrow set keeps odd text out of the query.
+const ACTIVITY_TEXT = /^[A-Za-z0-9_.-]{1,100}$/;
+
+// The query of GET /v1/activity (D-066). The same rules as the other lists.
+const readActivityQuery = z.strictObject({
+  limit: z
+    .string()
+    .regex(/^\d{1,4}$/, "must be a whole number")
+    .optional(),
+  cursor: z.string().max(200).optional(),
+  actorType: z.enum(["person", "agent", "key", "system"]).optional(),
+  action: z.string().regex(ACTIVITY_TEXT, "must be an action name").optional(),
+  targetType: z.string().regex(ACTIVITY_TEXT, "must be a target type").optional(),
+  targetId: z.string().regex(ACTIVITY_TEXT, "must be a target ID").optional(),
+});
 
 // The query of GET /v1/senders (D-065). The same rules as the other lists.
 const listSendersQuery = z.strictObject({
@@ -704,6 +724,41 @@ export function createApp(deps: AppDeps) {
     });
     if (!page.ok) return reply(c, page.error);
     return c.json({ data: page.senders, nextCursor: page.nextCursor }, 200);
+  });
+
+  // Reads the activity log of the account, newest first, one page at a time (D-066).
+  app.get("/v1/activity", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    // The scope is checked before the query. Core checks it again. A door cannot skip it.
+    if (!auth.caller.scopes.includes("activity:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message:
+          "This API key cannot read the activity log. Use a key with the activity:read scope.",
+      });
+    }
+    const query = readQuery(new URL(c.req.url).searchParams, readActivityQuery);
+    if (!query.ok) return reply(c, query.error);
+    const { limit, cursor, actorType, action, targetType, targetId } = query.data;
+    const page = await deps.readActivity(auth.caller, {
+      ...(limit === undefined ? {} : { limit: Number(limit) }),
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(actorType === undefined ? {} : { actorType }),
+      ...(action === undefined ? {} : { action }),
+      ...(targetType === undefined ? {} : { targetType }),
+      ...(targetId === undefined ? {} : { targetId }),
+    });
+    if (!page.ok) return reply(c, page.error);
+    return c.json({ data: page.entries, nextCursor: page.nextCursor }, 200);
+  });
+
+  app.all("/v1/activity", (c) => {
+    c.header("Allow", "GET");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET for this route.",
+    });
   });
 
   app.all("/v1/senders", (c) => {

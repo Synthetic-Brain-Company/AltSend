@@ -54,6 +54,7 @@ function makeFakes(
     listDomains: never("list domains"),
     getDomain: never("read a domain"),
     getStats: never("read stats"),
+    readActivity: never("read the activity log"),
     listSuppressions: never("list suppressions"),
     listSenders: never("list senders"),
     getStreams:

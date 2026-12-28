@@ -12,6 +12,7 @@ export const API_KEY_SCOPES = [
   "emails:read",
   "contacts:read",
   "domains:read",
+  "activity:read",
   "contacts:write",
   "contacts:subscribe",
 ] as const;
