@@ -5,6 +5,7 @@ import type {
   GetMessageResult,
   GetStatsInput,
   GetStatsResult,
+  GetStreamsResult,
   KeyCaller,
   ListContactsInput,
   ListContactsResult,
@@ -46,6 +47,7 @@ export type AppDeps = {
     caller: KeyCaller,
     input: ListSuppressionsInput,
   ) => Promise<ListSuppressionsResult>;
+  getStreams: (caller: KeyCaller) => Promise<GetStreamsResult>;
   enqueue: (job: Job) => Promise<void>;
   upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
 };
@@ -105,6 +107,9 @@ const queryTime = z
     const ms = Date.parse(value);
     return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 19) === value.slice(0, 19);
   }, "must be a real time");
+
+// GET /v1/streams (D-064) takes no query. Any name is refused, as for the other routes.
+const getStreamsQuery = z.strictObject({});
 
 // The query of GET /v1/suppressions (D-063). The same rules as the other lists.
 const listSuppressionsQuery = z.strictObject({
@@ -642,6 +647,32 @@ export function createApp(deps: AppDeps) {
     });
     if (!page.ok) return reply(c, page.error);
     return c.json({ data: page.suppressions, nextCursor: page.nextCursor }, 200);
+  });
+
+  // Says which streams of the account are paused, and why (D-064). It takes no query.
+  app.get("/v1/streams", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    // The scope is checked before the query. Core checks it again. A door cannot skip it.
+    if (!auth.caller.scopes.includes("emails:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot read emails. Use a key with the emails:read scope.",
+      });
+    }
+    const query = readQuery(new URL(c.req.url).searchParams, getStreamsQuery);
+    if (!query.ok) return reply(c, query.error);
+    const result = await deps.getStreams(auth.caller);
+    if (!result.ok) return reply(c, result.error);
+    return c.json({ data: result.streams }, 200);
+  });
+
+  app.all("/v1/streams", (c) => {
+    c.header("Allow", "GET");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET for this route.",
+    });
   });
 
   app.all("/v1/suppressions", (c) => {

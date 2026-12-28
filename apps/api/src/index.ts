@@ -6,6 +6,7 @@ import {
   getDomainAs,
   getMessageAs,
   getStatsAs,
+  getStreamsAs,
   listContactsAs,
   listDomainsAs,
   listMessagesAs,
@@ -116,6 +117,7 @@ export default {
       getDomain: (caller, input) => getDomainAs(db, caller, input),
       getStats: (caller, input) => getStatsAs(db, caller, input),
       listSuppressions: (caller, input) => listSuppressionsAs(db, caller, input),
+      getStreams: (caller) => getStreamsAs(db, caller),
       enqueue: async (job) => {
         await env.TRANSACTIONAL_QUEUE.send(job);
       },

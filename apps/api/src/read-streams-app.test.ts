@@ -1,0 +1,175 @@
+import type { AuthenticateResult, GetStreamsResult, KeyCaller, StreamStatus } from "@altsend/core";
+import { describe, expect, it } from "vitest";
+import { type AppDeps, createApp } from "./app.js";
+
+// The GET /v1/streams route, with every dependency faked (D-064).
+const SECRET = `sk_${"A".repeat(43)}`;
+const READER: KeyCaller = {
+  kind: "key",
+  accountId: "acc_example",
+  keyId: "key_example",
+  scopes: ["emails:read"],
+};
+const OTHER_SCOPES: KeyCaller = { ...READER, scopes: ["contacts:read", "domains:read"] };
+
+const streams: StreamStatus[] = [
+  { stream: "transactional", status: "running", pause: null },
+  {
+    stream: "marketing",
+    status: "paused",
+    pause: {
+      id: "pau_abcdefghijklmnopqrstuvwx",
+      reason: "bounce_rate",
+      pausedAt: new Date("2026-12-22T09:00:09.000Z"),
+    },
+  },
+];
+
+type Fakes = { deps: AppDeps; authenticated: string[]; reads: KeyCaller[] };
+
+function makeFakes(
+  options: { caller?: KeyCaller; getStreams?: AppDeps["getStreams"] } = {},
+): Fakes {
+  const fakes: Fakes = { deps: undefined as unknown as AppDeps, authenticated: [], reads: [] };
+  const caller = options.caller ?? READER;
+  const never = (what: string) => async () => {
+    throw new Error(`The stream status must not ${what}.`);
+  };
+  fakes.deps = {
+    maxRequestBytes: 2000,
+    authenticate: async (secret): Promise<AuthenticateResult> => {
+      fakes.authenticated.push(secret);
+      return secret === SECRET
+        ? { ok: true, caller }
+        : { ok: false, error: { code: "invalid_key", message: "The API key is not valid." } };
+    },
+    send: never("send"),
+    enqueue: never("queue"),
+    upsertContact: never("write contacts"),
+    get: never("read an email"),
+    list: never("list emails"),
+    listContacts: never("list contacts"),
+    getContact: never("read a contact"),
+    searchEvents: never("search events"),
+    listDomains: never("list domains"),
+    getDomain: never("read a domain"),
+    getStats: never("read stats"),
+    listSuppressions: never("list suppressions"),
+    getStreams:
+      options.getStreams ??
+      (async (who): Promise<GetStreamsResult> => {
+        fakes.reads.push(who);
+        return { ok: true, streams };
+      }),
+  };
+  return fakes;
+}
+
+const call = (fakes: Fakes, query = "", init: { method?: string; auth?: string | null } = {}) =>
+  createApp(fakes.deps).request(`/v1/streams${query}`, {
+    method: init.method ?? "GET",
+    headers: init.auth === null ? {} : { authorization: init.auth ?? `Bearer ${SECRET}` },
+  });
+
+describe("GET /v1/streams", () => {
+  it("answers 200 with both streams, with dates as ISO text and no store header", async () => {
+    const fakes = makeFakes();
+    const response = await call(fakes);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({
+      data: [
+        { stream: "transactional", status: "running", pause: null },
+        {
+          stream: "marketing",
+          status: "paused",
+          pause: {
+            id: "pau_abcdefghijklmnopqrstuvwx",
+            reason: "bounce_rate",
+            pausedAt: "2026-12-22T09:00:09.000Z",
+          },
+        },
+      ],
+    });
+  });
+
+  it("gives core the caller from the key", async () => {
+    const fakes = makeFakes();
+    await call(fakes);
+    expect(fakes.reads).toEqual([READER]);
+    expect(fakes.authenticated).toEqual([SECRET]);
+  });
+
+  describe("who is calling", () => {
+    it("answers 401 invalid_key with no Authorization header, and asks for no key check", async () => {
+      const fakes = makeFakes();
+      const response = await call(fakes, "", { auth: null });
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({
+        error: {
+          code: "invalid_key",
+          message: "Send your API key in the Authorization header, as: Bearer <key>.",
+          field: "Authorization",
+        },
+      });
+      expect(fakes.authenticated).toEqual([]);
+      expect(fakes.reads).toEqual([]);
+    });
+
+    it("answers 401 for a key we do not know", async () => {
+      const fakes = makeFakes();
+      const response = await call(fakes, "", { auth: `Bearer sk_${"B".repeat(43)}` });
+      expect(response.status).toBe(401);
+      expect(fakes.reads).toEqual([]);
+    });
+
+    it("answers 403 missing_scope for a key that may not read emails, and does not look at the query", async () => {
+      const fakes = makeFakes({ caller: OTHER_SCOPES });
+      const response = await call(fakes, "?nonsense=1");
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({
+        error: {
+          code: "missing_scope",
+          message: "This API key cannot read emails. Use a key with the emails:read scope.",
+        },
+      });
+      expect(fakes.reads).toEqual([]);
+    });
+  });
+
+  it.each(["?limit=5", "?stream=marketing", "?x="])(
+    "answers 400 invalid_request for the query %s, as the route takes none",
+    async (query) => {
+      const fakes = makeFakes();
+      const response = await call(fakes, query);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: { code: "invalid_request" } });
+      expect(fakes.reads).toEqual([]);
+    },
+  );
+
+  it("passes an error from core through", async () => {
+    const fakes = makeFakes({
+      getStreams: async () => ({
+        ok: false,
+        error: { code: "missing_scope", message: "Example message." },
+      }),
+    });
+    const response = await call(fakes);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      error: { code: "missing_scope", message: "Example message." },
+    });
+  });
+
+  it.each(["POST", "PUT", "DELETE", "PATCH"])(
+    "answers 405 for %s, saying GET is allowed",
+    async (method) => {
+      const fakes = makeFakes();
+      const response = await call(fakes, "", { method });
+      expect(response.status).toBe(405);
+      expect(response.headers.get("allow")).toBe("GET");
+      expect(fakes.reads).toEqual([]);
+    },
+  );
+});

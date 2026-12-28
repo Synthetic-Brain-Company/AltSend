@@ -1,6 +1,6 @@
 # API
 
-**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Eleven `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054), `GET /v1/events` (D-060), `GET /v1/stats` (D-062), `GET /v1/suppressions` (D-063), `GET /v1/domains` (D-061), `GET /v1/domains/{id}` (D-061), `GET /v1/contacts` (D-059), `GET /v1/contacts/{id}` (D-059) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
+**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Twelve `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054), `GET /v1/events` (D-060), `GET /v1/stats` (D-062), `GET /v1/suppressions` (D-063), `GET /v1/streams` (D-064), `GET /v1/domains` (D-061), `GET /v1/domains/{id}` (D-061), `GET /v1/contacts` (D-059), `GET /v1/contacts/{id}` (D-059) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
 
 ## Rules for every route
 
@@ -313,6 +313,46 @@ An address lands here when a person unsubscribes, an email to it bounces, it com
 | 400 | `invalid_request` | A query name that we do not know, a name that comes twice, a `limit` that is not digits, a `reason` or `scope` that we do not know, or a `cursor` that is too long. The `field` names it. |
 | 400 | `invalid_limit` | The `limit` is below 1 or above 100. The `field` is `limit`. |
 | 400 | `invalid_cursor` | The `cursor` is not one that we gave you. The `field` is `cursor`. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `GET /v1/streams`
+
+Says whether each of your two streams, transactional and marketing, is running or paused, and why. Scope: `emails:read` (D-064). A key without it gets `403 missing_scope`. It takes no query.
+
+A stream pauses by itself when its bounce rate or complaint rate is too high, or when SES blocks the account. Each stream pauses on its own: a marketing pause never stops transactional mail. A person lifts a pause. Use this route to answer "why did my marketing email not go out?".
+
+**Answer: `200 OK`.** Both streams are always there, transactional first.
+
+```json
+{
+  "data": [
+    { "stream": "transactional", "status": "running", "pause": null },
+    {
+      "stream": "marketing",
+      "status": "paused",
+      "pause": {
+        "id": "pau_...",
+        "reason": "bounce_rate",
+        "pausedAt": "2026-12-22T09:00:00.000Z"
+      }
+    }
+  ]
+}
+```
+
+- `status` is `running` or `paused`. `pause` is `null` when the stream is running.
+- `reason` is `bounce_rate`, `complaint_rate` or `ses_block`.
+- A pause that a person lifted does not show here.
+- Reading is not written to the activity log.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `emails:read` scope. |
+| 400 | `invalid_request` | Any query name. The route takes none. |
 | 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 

@@ -103,6 +103,11 @@ export {
   type StatsView,
 } from "./read-stats.js";
 export {
+  type GetStreamsResult,
+  getStreamsAs,
+  type StreamStatus,
+} from "./read-streams.js";
+export {
   type EmailEventType,
   type RecordEmailEventInput,
   type RecordEmailEventResult,

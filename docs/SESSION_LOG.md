@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 65: Reading the stream status (branch `feat/read-streams`)
+
+**Date:** 2026-12-28
+**Scope:** The second of five stacked pieces (second round). It starts from `feat/list-suppressions` (PR 66). Merge PR 66 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/read-streams.ts`: `getStreamsAs` says if each stream is running or paused, and why. Scope `emails:read`. Both streams are always in the answer.
+- `apps/api`: `GET /v1/streams`. It takes no query.
+- Docs: the route in `docs/API.md`, D-064, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests:** none removed, skipped, loosened or changed. Eight test files got one more fake dependency (`getStreams`), which only adds.
+**Decisions:** D-064 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1336 passed, `pnpm test:db` 650 passed, `pnpm test:workers` all pass (api 145), `pnpm db:check` no drift.
+**Test strength:** 18 deliberate breaks, all caught.
+
+---
+
 ## Session 64: Listing suppressed addresses (branch `feat/list-suppressions`)
 
 **Date:** 2026-12-28

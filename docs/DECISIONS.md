@@ -2,6 +2,32 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-064: Reading the stream status, `GET /v1/streams`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "Pick next five". This is the second of the next five stacked pieces. Please review once.
+
+**What it does.** A customer, or an agent with a key, can ask "is my marketing stream paused, and why?". Before this, the only sign was a send that did not go out. The contract is in `docs/API.md`. The core function is `getStreamsAs` in `packages/core`.
+
+**The choices**
+- **Scope `emails:read`, no new scope.** It says whether mail can leave, which is a fact about emails.
+- **Both streams are always in the answer,** transactional first. A program does not have to guess if a stream is missing. A stream with no active pause is `running`.
+- **A pause shows `id`, `reason` and `pausedAt`.** Not the numbers behind it. A lifted pause is history, and does not show.
+- **No list and no cursor.** There are two streams, and at most one active pause for each (D-014).
+- **A new route, not a field on another route,** so the answer to "can I send?" has one place.
+- **No migration.** The table has the data.
+- Reading is not written to the activity log, as for D-054.
+
+**What this does not do yet**
+- No history of pauses, and no way to lift one through the API. Lifting needs a signed-in person (D-052).
+- It does not say if the account may send for other reasons (an unverified domain, a billing limit). Those come with their own pieces.
+- No MCP tool.
+
+Open questions for Mridu:
+1. **Should a key see why a stream is paused?** I think yes: an agent that knows the reason can tell the person what to fix. The other choice is to show only `paused`.
+2. **Should this route also tell if the account may send at all?** It would be one answer for "can I send?". It mixes in domain status and, later, billing. I kept it to streams.
+3. **Should pause history be readable?** A person who lifted a pause may want to see the last ones. It is an easy list to add.
+
 ## D-063: Listing suppressed addresses, `GET /v1/suppressions`
 
 **Date:** 2026-12-28
