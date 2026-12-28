@@ -2,6 +2,31 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-069: The history of stream pauses, `GET /v1/streams/pauses`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "Pick next five". This is the second of the third round of five stacked pieces. Please review once.
+
+**What it does.** `GET /v1/streams` (D-064) says where each stream stands now. A customer, or an agent with a key, also needs to know what happened before: when a stream was paused, why, and when a person lifted the pause. This is how someone sees that the marketing stream was paused three times this month. The contract is in `docs/API.md`. The core function is `listPausesAs` in `packages/core`.
+
+**The choices**
+- **Scope `emails:read`, no new scope.** It is the same scope as `GET /v1/streams`.
+- **A pause shows `id`, `stream`, `reason`, `pausedAt` and `liftedAt`.** The names match `GET /v1/streams`.
+- **Filters `stream` and `status`** (`active` or `lifted`), with the same cursor and page rules as the other lists.
+- **A new index,** `stream_pauses_account_id_created_at_idx` on the account, the time and the ID. The only index on this table was for the one active pause per stream. A history grows with every pause, so the list needs its own. The migration (0018) is one `CREATE INDEX`, which is additive.
+- **Reading only.** Pausing and lifting already exist in `packages/core` (D-014, D-052). Lifting has no route, because it needs a person to sign in.
+- Reading is not written to the activity log, as for D-054.
+
+**What this does not do yet**
+- No read of one pause by ID.
+- No route to lift a pause. That waits for sign-in.
+- No MCP tool.
+
+Open questions for Mridu:
+1. **Should the list say who lifted a pause?** The table has no such column today. The activity log has an entry for each lift (D-052).
+2. **Should a pause show the numbers behind it** (the bounce rate or the complaint rate at the time)? It would help a customer see how close they are. The table does not keep them, so this means a new column.
+3. **Should this be a path under `/v1/streams` or its own `/v1/pauses`?** I used the first, because a pause belongs to a stream.
+
 ## D-068: Reading the consent records of a contact, `GET /v1/contacts/{id}/consents`
 
 **Date:** 2026-12-28

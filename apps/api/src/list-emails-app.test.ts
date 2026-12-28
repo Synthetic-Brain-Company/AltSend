@@ -96,6 +96,9 @@ function makeFakes(options: { caller?: KeyCaller; list?: AppDeps["list"] } = {})
     listConsents: async () => {
       throw new Error("The list route must not list consent records.");
     },
+    listPauses: async () => {
+      throw new Error("The list route must not list pauses.");
+    },
     list:
       options.list ??
       (async (who, input): Promise<ListMessagesResult> => {

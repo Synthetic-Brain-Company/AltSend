@@ -1,0 +1,1 @@
+CREATE INDEX "stream_pauses_account_id_created_at_idx" ON "stream_pauses" USING btree ("account_id","created_at","id");

@@ -80,6 +80,7 @@ function makeFakes(
     getDomain: never("read a domain"),
     getStats: never("read stats"),
     listKeys: never("list keys"),
+    listPauses: never("list pauses"),
     listConsents: never("list consent records"),
     getStreams: never("read streams"),
     listSuppressions: never("list suppressions"),

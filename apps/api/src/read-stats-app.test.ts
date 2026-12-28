@@ -104,6 +104,9 @@ function makeFakes(options: { caller?: KeyCaller; getStats?: AppDeps["getStats"]
     listConsents: async () => {
       throw new Error("The stats route must not list consent records.");
     },
+    listPauses: async () => {
+      throw new Error("The stats route must not list pauses.");
+    },
     getStats:
       options.getStats ??
       (async (who, input): Promise<GetStatsResult> => {

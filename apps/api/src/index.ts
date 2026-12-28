@@ -12,6 +12,7 @@ import {
   listDomainsAs,
   listKeysAs,
   listMessagesAs,
+  listPausesAs,
   listSendersAs,
   listSuppressionsAs,
   readActivityAs,
@@ -126,6 +127,7 @@ export default {
       readActivity: (caller, input) => readActivityAs(db, caller, input),
       listKeys: (caller, input) => listKeysAs(db, caller, input),
       listConsents: (caller, input) => listConsentsAs(db, caller, input),
+      listPauses: (caller, input) => listPausesAs(db, caller, input),
       enqueue: async (job) => {
         await env.TRANSACTIONAL_QUEUE.send(job);
       },
