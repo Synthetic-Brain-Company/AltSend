@@ -323,6 +323,9 @@ export const emailEvents = pgTable(
     }),
     unique("email_events_account_id_source_event_id_key").on(t.accountId, t.sourceEventId),
     index("email_events_account_id_message_id_idx").on(t.accountId, t.messageId),
+    // For the event search (D-060): one account's events, newest first, one page at a time.
+    // Postgres reads this index backwards for "newest first".
+    index("email_events_account_id_occurred_at_idx").on(t.accountId, t.occurredAt, t.id),
   ],
 );
 

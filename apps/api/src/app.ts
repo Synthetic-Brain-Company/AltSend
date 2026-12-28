@@ -7,6 +7,8 @@ import type {
   ListContactsResult,
   ListMessagesInput,
   ListMessagesResult,
+  SearchEventsInput,
+  SearchEventsResult,
   SendAsInput,
   SendTransactionalResult,
   UpsertContactInput,
@@ -29,6 +31,7 @@ export type AppDeps = {
   list: (caller: KeyCaller, input: ListMessagesInput) => Promise<ListMessagesResult>;
   listContacts: (caller: KeyCaller, input: ListContactsInput) => Promise<ListContactsResult>;
   getContact: (caller: KeyCaller, input: { contactId: string }) => Promise<GetContactResult>;
+  searchEvents: (caller: KeyCaller, input: SearchEventsInput) => Promise<SearchEventsResult>;
   enqueue: (job: Job) => Promise<void>;
   upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
 };
@@ -73,6 +76,38 @@ const listContactsQuery = z.strictObject({
     .optional(),
   cursor: z.string().max(200).optional(),
   subscriptionStatus: z.enum(["never_subscribed", "subscribed", "unsubscribed"]).optional(),
+});
+
+// A time in a query: UTC, to the second, with up to three digits after it. No other zone and no
+// other shape, so every program writes it the same way. The pattern checks the shape. The check
+// below it makes sure that the time is a real one: a time that JavaScript would move (30
+// February, 24:00:00) or cannot read (month 13, minute 60) is refused.
+const QUERY_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+const queryTime = z
+  .string()
+  .regex(QUERY_TIME, "must be a UTC time such as 2026-12-22T09:00:00Z")
+  // Date.parse moves 30 February to 2 March. A time that moves is not a real time.
+  .refine((value) => {
+    const ms = Date.parse(value);
+    return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 19) === value.slice(0, 19);
+  }, "must be a real time");
+
+// The query of GET /v1/events (D-060). The same rules as the email list.
+const searchEventsQuery = z.strictObject({
+  limit: z
+    .string()
+    .regex(/^\d{1,4}$/, "must be a whole number")
+    .optional(),
+  cursor: z.string().max(200).optional(),
+  type: z
+    .enum(["delivered", "hard_bounce", "soft_bounce", "complaint", "reject", "delivery_delay"])
+    .optional(),
+  messageId: z
+    .string()
+    .regex(/^msg_[0-9A-Za-z]{24}$/, "must be an email ID")
+    .optional(),
+  since: queryTime.optional(),
+  until: queryTime.optional(),
 });
 
 // Visible ASCII, 1 to 255 characters.
@@ -443,6 +478,40 @@ export function createApp(deps: AppDeps) {
     return reply(c, {
       code: "method_not_allowed",
       message: "Use GET to list contacts, or POST to add one.",
+    });
+  });
+
+  // Searches the email events of the account, newest first, one page at a time (D-060).
+  app.get("/v1/events", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    // The scope is checked before the query. Core checks it again. A door cannot skip it.
+    if (!auth.caller.scopes.includes("emails:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot read emails. Use a key with the emails:read scope.",
+      });
+    }
+    const query = readQuery(new URL(c.req.url).searchParams, searchEventsQuery);
+    if (!query.ok) return reply(c, query.error);
+    const { limit, cursor, type, messageId, since, until } = query.data;
+    const page = await deps.searchEvents(auth.caller, {
+      ...(limit === undefined ? {} : { limit: Number(limit) }),
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(type === undefined ? {} : { type }),
+      ...(messageId === undefined ? {} : { messageId }),
+      ...(since === undefined ? {} : { since: new Date(since) }),
+      ...(until === undefined ? {} : { until: new Date(until) }),
+    });
+    if (!page.ok) return reply(c, page.error);
+    return c.json({ data: page.events, nextCursor: page.nextCursor }, 200);
+  });
+
+  app.all("/v1/events", (c) => {
+    c.header("Allow", "GET");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET for this route.",
     });
   });
 

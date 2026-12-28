@@ -66,6 +66,9 @@ function makeFakes(options: { caller?: KeyCaller; list?: AppDeps["list"] } = {})
     getContact: async () => {
       throw new Error("The list route must not read a contact.");
     },
+    searchEvents: async () => {
+      throw new Error("The list route must not search events.");
+    },
     list:
       options.list ??
       (async (who, input): Promise<ListMessagesResult> => {

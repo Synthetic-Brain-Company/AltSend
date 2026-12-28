@@ -2,6 +2,33 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-060: Searching email events, `GET /v1/events`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "Pick next five". This is the third of the five. It is built on D-058 and D-059 (the same cursor and the same page rules). It is the core of the MCP tool `search_events`. Please review once.
+
+**What it does.** A customer can read what SES told us about their emails (delivered, bounced, complained, rejected, delayed), across all their emails, newest first, one page at a time. Before this, they could only read the events of one email, at most 100 (D-054). The contract is in `docs/API.md`. The core function is `searchEventsAs` in `packages/core`.
+
+**The choices**
+- **Scope `emails:read`, no new scope.** Events are facts about emails, and a key that may read emails may read these. An event holds no address, so it shows less than an email does.
+- **Newest first by when it happened (`occurredAt`), as SES says, and not by when we saved it.** SES news can arrive late or out of order (D-012). A customer who asks "what happened in the last hour" wants the first. The cursor holds that time to the microsecond, like the other lists.
+- **Filters:** `type`, `messageId`, `since` (included) and `until` (not included). They work with the cursor. A `messageId` of another account, or one that does not exist, gives an empty page and not a `404`. The query is always scoped to the caller's account, so the two cases cannot be told apart.
+- **Times in the query have one shape:** UTC, to the second, with up to three digits after it, ending in `Z`. Other programs write times in many ways (offsets, dates only, `24:00`), and two programs may not agree on what they mean. One shape leaves no room for doubt. A day that does not exist is refused. JavaScript would move 30 February to 2 March, so the door checks that the parsed time reads the same as the text. The tests found that JavaScript also accepts `24:00:00`, and the check now refuses it.
+- **An event shows `id`, `messageId`, `type` and `occurredAt`.** Not the SES event ID (`sourceEventId`), which is ours to deduplicate with (D-012), and not the address.
+- **A new index** (migration `0016`, one `CREATE INDEX`): `email_events (account_id, occurred_at, id)`. Additive. It takes a short write lock on `email_events` while it builds, which is fine for the beta.
+- Reading is not written to the activity log, as for D-054.
+
+**What this does not do yet**
+- No search by address. An address in a URL reaches proxy logs.
+- No count and no export.
+- No opens and clicks. They do not exist yet (D-016).
+- No MCP tool.
+
+Open questions for Mridu:
+1. **Is it right that events show the email ID but not the address?** A customer who needs the address reads the email. I think this is safer, and it costs one more call.
+2. **Is one time shape too strict?** It is easy to loosen later. It is not possible to tighten later without breaking a customer. So I started strict.
+3. **Is an empty page right for an email of another account?** The other choice is `404`. An empty page is the same for both cases, which is the point.
+
 ## D-059: Reading contacts, `GET /v1/contacts` and `GET /v1/contacts/{id}`
 
 **Date:** 2026-12-28

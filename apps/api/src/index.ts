@@ -6,6 +6,7 @@ import {
   getMessageAs,
   listContactsAs,
   listMessagesAs,
+  searchEventsAs,
   sendTransactionalAs,
   unsubscribeByMessage,
   upsertContactAs,
@@ -106,6 +107,7 @@ export default {
       list: (caller, input) => listMessagesAs(db, caller, input),
       listContacts: (caller, input) => listContactsAs(db, caller, input),
       getContact: (caller, input) => getContactAs(db, caller, input),
+      searchEvents: (caller, input) => searchEventsAs(db, caller, input),
       enqueue: async (job) => {
         await env.TRANSACTIONAL_QUEUE.send(job);
       },
