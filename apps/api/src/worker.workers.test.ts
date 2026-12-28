@@ -406,11 +406,11 @@ describe("the API Worker", () => {
       );
       expect(unknown.response.status).toBe(404);
       const wrong = await call(
-        new Request("https://api.example.test/v1/emails", { method: "GET" }),
+        new Request("https://api.example.test/v1/emails", { method: "PUT" }),
         makeEnv([]),
       );
       expect(wrong.response.status).toBe(405);
-      expect(wrong.response.headers.get("allow")).toBe("POST");
+      expect(wrong.response.headers.get("allow")).toBe("GET, POST");
     });
   });
 });

@@ -53,6 +53,9 @@ function makeFakes(options: { caller?: KeyCaller; get?: AppDeps["get"] } = {}): 
     upsertContact: async () => {
       throw new Error("The read route must not write contacts.");
     },
+    list: async () => {
+      throw new Error("The read route must not list emails.");
+    },
     get:
       options.get ??
       (async (who, input): Promise<GetMessageResult> => {
@@ -232,11 +235,11 @@ describe("GET /v1/emails/{id}", () => {
       },
     );
 
-    it("keeps the send route as it was: GET /v1/emails is still 405 with Allow: POST", async () => {
+    it("keeps the send route as it was: PUT /v1/emails is still 405 with Allow: GET, POST", async () => {
       const fakes = makeFakes();
-      const response = await call(fakes, "/v1/emails");
+      const response = await call(fakes, "/v1/emails", { method: "PUT" });
       expect(response.status).toBe(405);
-      expect(response.headers.get("allow")).toBe("POST");
+      expect(response.headers.get("allow")).toBe("GET, POST");
     });
 
     it("answers 404 not_found for a deeper path", async () => {

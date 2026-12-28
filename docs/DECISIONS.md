@@ -2,6 +2,37 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-058: Listing emails, `GET /v1/emails`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "Pick next five", and later said that the five pieces must merge in order with no clashes. This is the first of the five. The list of emails is the "list" half of the reads that the MCP tools `get_email` and `search_events` need (D-054). Please review once.
+
+**What it does.** `GET /v1/emails` gives the emails of one account, newest first, one page at a time. Scope `emails:read`, the same as reading one email. The contract is in `docs/API.md`. The core function is `listMessagesAs` in `packages/core`, so the MCP server can call it later and not write its own.
+
+**The choices**
+- **Cursor, not offset** (CLAUDE.md). A page answer has `data` and `nextCursor`. `nextCursor` is `null` on the last page. The customer sends it back as it is.
+- **The cursor holds a time and an ID, and nothing else.** No address, no text. It is made of letters, digits, `-` and `_`, so it is safe in a URL. It is only a place in the list. It cannot give access to anything: every query is still scoped to the account of the key. A test uses a cursor that points at another account's email and sees only its own emails.
+- **The time in the cursor keeps microseconds.** Postgres keeps microseconds. A JavaScript date keeps only milliseconds. With milliseconds, two emails made in the same millisecond could be skipped or shown twice at the edge of a page. A test makes emails 0.1 ms apart and reads them one at a time. The ID only breaks a tie between two emails made at the very same microsecond. Nothing is ordered by ID alone (CLAUDE.md, IDs are opaque).
+- **Limit.** 1 to 100, default 20. Below or above that is `invalid_limit`. A cursor that we did not make is `invalid_cursor`. Both are new error codes, added to the list, none removed.
+- **Filters.** `status` and `stream`. They work with the cursor. More filters (by address, by date) are not in this piece.
+- **Each email has the same fields as one email read alone, without `events`.** That keeps a page small, and it avoids one more query for every email. The events of one email are in `GET /v1/emails/{id}`.
+- **The query is checked as strictly as a body.** A name that we do not know is refused, and so is a name that comes twice (a program that reads the first and one that reads the last would disagree). `limit` is digits only, so `2.5` and `1e1` are not read as numbers.
+- **The scope is checked first**, before the query, so a key that may not read gets `missing_scope` and learns nothing from the way we check a query. Core checks it again.
+- **The method rule changed.** `GET /v1/emails` used to be `405`, with `Allow: POST`. It is now the list, and any other method gets `405` with `Allow: GET, POST`. That is an addition, not a break: a call that worked before still works. Four older tests said "GET is still 405", and I changed them to use `PUT` and the new `Allow` header. Their idea (a wrong method is refused, with the right `Allow` header) is the same.
+- **A new index** (migration `0014`, one `CREATE INDEX`): `messages (account_id, created_at, id)`. Postgres reads it backwards for "newest first". The migration is additive. It takes a short write lock on `messages` while it builds. That is fine for the beta, with few rows. A big table would need the index built without the lock, which a migration in one transaction cannot do.
+- A reader is not written to the activity log, as for D-054.
+
+**What this does not do yet**
+- No search by text, address or date range.
+- No count of all emails. A count over a big table is slow. The customer reads to the end.
+- An email made while a customer reads the list does not show on a page that was passed already.
+- No MCP tool. The tool needs the MCP package, which is not approved.
+
+Open questions for Mridu:
+1. **Is the recipient address right in the list?** The same question as D-054 q2. I think yes, because a person needs it to find an email.
+2. **Is 100 a good largest page?** It keeps an answer small. A bigger page is a small change.
+3. **Do you want a count of all emails later?** It would cost a slow query on a big table. I think no for now.
+
 ## D-057: Dead-letter news is read again
 
 **Date:** 2026-12-28

@@ -283,6 +283,9 @@ export const messages = pgTable(
       columns: [t.accountId, t.contactId],
       foreignColumns: [contacts.accountId, contacts.id],
     }),
+    // For the email list (D-058): one account's emails, newest first, one page at a time.
+    // Postgres reads this index backwards for "newest first".
+    index("messages_account_id_created_at_idx").on(t.accountId, t.createdAt, t.id),
     unique("messages_account_id_idempotency_key_key").on(t.accountId, t.idempotencyKey),
     // Lets other tables link to (account, message) together.
     unique("messages_account_id_id_key").on(t.accountId, t.id),

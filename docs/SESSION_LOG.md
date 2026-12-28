@@ -4,6 +4,26 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 59: Listing emails (branch `feat/list-emails`)
+
+**Date:** 2026-12-28
+**Scope:** Mridu said "Pick next five", and while I worked he said: "dont open PRs in a way that merging one creates conflicts in another. the merges should be clean without conflict if we merge in order." So the five pieces are a stack. Each branch starts from the one before it, and each PR is opened into `main`. Merged in order, with a merge commit, each one adds only its own change. This is the first of the five.
+**Done:**
+- `packages/core/src/list-messages.ts`: `listMessagesAs`, newest first, one page at a time, scope `emails:read`, filters `status` and `stream`, limit 1 to 100.
+- `packages/core/src/cursor.ts`: the cursor (a time to the microsecond and an ID), made and read in one place, for the next pieces too.
+- `apps/api`: `GET /v1/emails`. The query is checked as strictly as a body. The wrong-method answer now says `Allow: GET, POST`.
+- Migration `0014`: one index on `messages (account_id, created_at, id)`.
+- New error codes `invalid_limit` and `invalid_cursor` (400).
+- Docs: the route in `docs/API.md`, D-058, the glossary term "Cursor", the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** `0014` (one additive `CREATE INDEX`; I read the SQL).
+**Existing tests:** none removed or skipped. **Four were changed on purpose**, because `GET /v1/emails` is now a real route and not a `405`: `apps/api/src/app.test.ts`, `apps/api/src/contacts-app.test.ts`, `apps/api/src/get-email-app.test.ts` and `apps/api/src/worker.workers.test.ts`. Each said that GET on `/v1/emails` is refused with `Allow: POST`. Each now uses `PUT` and expects `Allow: GET, POST`. The check is the same: a wrong method is refused with the right `Allow` header. The same files also got one more fake dependency, which only adds.
+**Decisions:** D-058 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1119 passed, `pnpm test:db` 519 passed, `pnpm test:workers` all pass (api 64), `pnpm db:check` no drift. **Test strength:** 45 deliberate breaks. 42 caught at first. One survivor is equivalent (the database's composite keys already put the contact in the same account). Two showed real gaps in the cursor tests (a time with more or fewer than six digits, and standard base64 with padding). I added tests, and both are now caught. Later, in the contacts piece, the same break (removing the sort by ID for ties) survived sometimes, because the new index already gives ties in ID order. I made the tie test here deterministic too: chosen IDs, made out of order, and a second read with the index switched off. It is now caught every time (four runs).
+**Not checked:** a large table. The index is there, but I did not measure it.
+
+---
+
 ## Session 58: Dead-letter news is read again (branch `feat/dead-letter-replay`)
 
 **Date:** 2026-12-28

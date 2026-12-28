@@ -53,6 +53,9 @@ function makeFakes(overrides: Partial<AppDeps> = {}): Fakes {
     upsertContact: async () => {
       throw new Error("This test does not use the contacts route.");
     },
+    list: async () => {
+      throw new Error("This test does not use the list route.");
+    },
     get: async () => ({
       ok: false,
       error: { code: "message_not_found", message: "No email with this ID.", field: "id" },
@@ -390,9 +393,9 @@ describe("POST /v1/emails", () => {
 
   describe("other routes", () => {
     it("answers 405 with an Allow header for another method on /v1/emails", async () => {
-      const response = await createApp(makeFakes().deps).request("/v1/emails", { method: "GET" });
+      const response = await createApp(makeFakes().deps).request("/v1/emails", { method: "PUT" });
       expect(response.status).toBe(405);
-      expect(response.headers.get("allow")).toBe("POST");
+      expect(response.headers.get("allow")).toBe("GET, POST");
       expect((await response.json()) as unknown).toMatchObject({
         error: { code: "method_not_allowed" },
       });

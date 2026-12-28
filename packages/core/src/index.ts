@@ -54,6 +54,14 @@ export {
   type LiftStreamPauseResult,
   liftStreamPause,
 } from "./lift-stream-pause.js";
+export {
+  DEFAULT_PAGE_SIZE,
+  type ListMessagesInput,
+  type ListMessagesResult,
+  listMessagesAs,
+  MAX_PAGE_SIZE,
+  type MessageListItem,
+} from "./list-messages.js";
 export { loadSenderDomainConfig } from "./load-sender-domain-config.js";
 export {
   type PauseReason,
