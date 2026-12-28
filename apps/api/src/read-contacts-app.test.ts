@@ -104,6 +104,9 @@ function makeFakes(
     listPauses: async () => {
       throw new Error("The contact reads must not list pauses.");
     },
+    getSender: async () => {
+      throw new Error("The contact reads must not read a sender.");
+    },
     listContacts:
       options.listContacts ??
       (async (who, input): Promise<ListContactsResult> => {

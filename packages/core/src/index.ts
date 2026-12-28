@@ -81,6 +81,8 @@ export {
   type PauseRead,
 } from "./list-pauses.js";
 export {
+  type GetSenderResult,
+  getSenderAs,
   type ListSendersInput,
   type ListSendersResult,
   listSendersAs,

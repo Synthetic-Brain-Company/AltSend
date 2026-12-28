@@ -56,6 +56,7 @@ function makeFakes(
     getStats: never("read stats"),
     listKeys: never("list keys"),
     listPauses: never("list pauses"),
+    getSender: never("read a sender"),
     listConsents: never("list consent records"),
     readActivity: never("read the activity log"),
     listSuppressions: never("list suppressions"),

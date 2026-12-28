@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 71: Reading one sender identity (branch `feat/read-sender`)
+
+**Date:** 2026-12-28
+**Scope:** The third of five stacked pieces (third round). It starts from `feat/list-pauses` (PR 72). Merge PRs 71 and 72 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/list-senders.ts`: `getSenderAs`, next to the list. Scope `domains:read`.
+- `apps/api`: `GET /v1/senders/{id}`.
+- Docs: the route in `docs/API.md`, D-070, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. No new error code: `sender_not_found` already exists.
+**Existing tests:** none removed, skipped, loosened or changed. Thirteen test files got one more fake dependency (`getSender`), which only adds.
+**Decisions:** D-070 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1536 passed, `pnpm test:db` 779 passed, `pnpm test:workers` all pass (api 222), `pnpm db:check` no drift.
+**Test strength:** 17 deliberate breaks, all caught. Two of my breaks first matched nothing, because Biome had reflowed those lines. I fixed the two patterns and ran them again, and both are caught.
+
+---
+
 ## Session 70: The history of stream pauses (branch `feat/list-pauses`)
 
 **Date:** 2026-12-28
