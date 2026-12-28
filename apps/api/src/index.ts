@@ -9,6 +9,7 @@ import {
   getStreamsAs,
   listContactsAs,
   listDomainsAs,
+  listKeysAs,
   listMessagesAs,
   listSendersAs,
   listSuppressionsAs,
@@ -122,6 +123,7 @@ export default {
       getStreams: (caller) => getStreamsAs(db, caller),
       listSenders: (caller, input) => listSendersAs(db, caller, input),
       readActivity: (caller, input) => readActivityAs(db, caller, input),
+      listKeys: (caller, input) => listKeysAs(db, caller, input),
       enqueue: async (job) => {
         await env.TRANSACTIONAL_QUEUE.send(job);
       },

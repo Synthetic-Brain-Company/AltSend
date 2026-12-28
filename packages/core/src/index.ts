@@ -55,6 +55,12 @@ export {
   liftStreamPause,
 } from "./lift-stream-pause.js";
 export {
+  type KeyRead,
+  type ListKeysInput,
+  type ListKeysResult,
+  listKeysAs,
+} from "./list-keys.js";
+export {
   DEFAULT_PAGE_SIZE,
   type ListMessagesInput,
   type ListMessagesResult,

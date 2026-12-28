@@ -23,7 +23,7 @@
 | Held job | A queue job that could not run yet because the send limiter had no slot, the stream was paused, or SES said to slow down. The Worker sends a new job with a delay and acknowledges the old one, so a held message is never counted against the queue's `max_retries` (D-032). |
 | API key | A secret that lets a program call the API for one account. It has scopes and no role. Shown once, saved only as a hash (D-034). ID prefix `key_`. |
 | Caller | Who is making a request. For now only a key, with its account, key ID and scopes. The account comes from the caller and never from the request (D-034). |
-| Scope | One thing a key may do. Today: `emails:send`, `emails:read`, `contacts:read`, `contacts:write`, `contacts:subscribe`, `domains:read` and `activity:read`. A key with no matching scope gets `missing_scope`. |
+| Scope | One thing a key may do. Today: `emails:send`, `emails:read`, `contacts:read`, `contacts:write`, `contacts:subscribe`, `domains:read`, `activity:read` and `keys:read`. A key with no matching scope gets `missing_scope`. |
 | Cursor | The place where one page of a list ended. A list answer gives it as `nextCursor`, and the customer sends it back as `cursor` to get the next page. It is a closed box: it holds a time and an ID, no address, and the customer never reads it (D-058). |
 | Claim | A mark on a message (`sending_started_at`) that says one worker has started to send it. Only one worker can set it. After it is set, the queue job never sends that message again, even after a crash. |
 | Sender identity | Who an email comes from: a from email on one of the account's domains, and a from name that people see in their inbox. ID prefix `snd_`. |

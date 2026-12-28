@@ -98,6 +98,9 @@ function makeFakes(options: { caller?: KeyCaller; getStats?: AppDeps["getStats"]
     readActivity: async () => {
       throw new Error("The stats route must not read the activity log.");
     },
+    listKeys: async () => {
+      throw new Error("The stats route must not list keys.");
+    },
     getStats:
       options.getStats ??
       (async (who, input): Promise<GetStatsResult> => {

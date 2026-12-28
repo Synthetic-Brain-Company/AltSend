@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 68: Listing API keys (branch `feat/list-keys`)
+
+**Date:** 2026-12-28
+**Scope:** The fifth and last of the five stacked pieces (second round). It starts from `feat/read-activity` (PR 69). Merge PRs 66, 67, 68 and 69 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/list-keys.ts`: `listKeysAs`, newest first, one page at a time, filter `status`. A new scope, `keys:read`. The query names each column, so the hash is never read.
+- `apps/api`: `GET /v1/keys`.
+- Docs: the route in `docs/API.md`, D-067, the glossary scope line, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. The table already has an index on the account.
+**Existing tests:** none removed, skipped, loosened or changed. Twelve test files got one more fake dependency (`listKeys`), which only adds.
+**Decisions:** D-067 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1441 passed, `pnpm test:db` 724 passed, `pnpm test:workers` all pass (api 187), `pnpm db:check` no drift.
+**Test strength:** 30 deliberate breaks, all caught. One of my breaks first matched three places, so it was not a real test. I made it unique and ran it again, and it is caught.
+
+---
+
 ## Session 67: Reading the activity log (branch `feat/read-activity`)
 
 **Date:** 2026-12-28

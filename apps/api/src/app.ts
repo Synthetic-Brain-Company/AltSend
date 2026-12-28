@@ -11,6 +11,8 @@ import type {
   ListContactsResult,
   ListDomainsInput,
   ListDomainsResult,
+  ListKeysInput,
+  ListKeysResult,
   ListMessagesInput,
   ListMessagesResult,
   ListSendersInput,
@@ -54,6 +56,7 @@ export type AppDeps = {
   getStreams: (caller: KeyCaller) => Promise<GetStreamsResult>;
   listSenders: (caller: KeyCaller, input: ListSendersInput) => Promise<ListSendersResult>;
   readActivity: (caller: KeyCaller, input: ReadActivityInput) => Promise<ReadActivityResult>;
+  listKeys: (caller: KeyCaller, input: ListKeysInput) => Promise<ListKeysResult>;
   enqueue: (job: Job) => Promise<void>;
   upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
 };
@@ -113,6 +116,16 @@ const queryTime = z
     const ms = Date.parse(value);
     return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 19) === value.slice(0, 19);
   }, "must be a real time");
+
+// The query of GET /v1/keys (D-067). The same rules as the other lists.
+const listKeysQuery = z.strictObject({
+  limit: z
+    .string()
+    .regex(/^\d{1,4}$/, "must be a whole number")
+    .optional(),
+  cursor: z.string().max(200).optional(),
+  status: z.enum(["active", "revoked"]).optional(),
+});
 
 // A name or an ID in the activity filters: letters, digits, dots, dashes and underscores. The log
 // holds nothing else in these fields, and a narrow set keeps odd text out of the query.
@@ -751,6 +764,38 @@ export function createApp(deps: AppDeps) {
     });
     if (!page.ok) return reply(c, page.error);
     return c.json({ data: page.entries, nextCursor: page.nextCursor }, 200);
+  });
+
+  // Lists the API keys of the account, without their secrets, newest first, one page at a time
+  // (D-067).
+  app.get("/v1/keys", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    // The scope is checked before the query. Core checks it again. A door cannot skip it.
+    if (!auth.caller.scopes.includes("keys:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot read API keys. Use a key with the keys:read scope.",
+      });
+    }
+    const query = readQuery(new URL(c.req.url).searchParams, listKeysQuery);
+    if (!query.ok) return reply(c, query.error);
+    const { limit, cursor, status } = query.data;
+    const page = await deps.listKeys(auth.caller, {
+      ...(limit === undefined ? {} : { limit: Number(limit) }),
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(status === undefined ? {} : { status }),
+    });
+    if (!page.ok) return reply(c, page.error);
+    return c.json({ data: page.keys, nextCursor: page.nextCursor }, 200);
+  });
+
+  app.all("/v1/keys", (c) => {
+    c.header("Allow", "GET");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET for this route.",
+    });
   });
 
   app.all("/v1/activity", (c) => {

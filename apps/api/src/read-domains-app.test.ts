@@ -113,6 +113,9 @@ function makeFakes(
     readActivity: async () => {
       throw new Error("The domain reads must not read the activity log.");
     },
+    listKeys: async () => {
+      throw new Error("The domain reads must not list keys.");
+    },
     getDomain:
       options.getDomain ??
       (async (who, input): Promise<GetDomainResult> => {
