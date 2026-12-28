@@ -77,6 +77,7 @@ function makeFakes(options: { caller?: KeyCaller; getSender?: AppDeps["getSender
     getStats: never("read stats"),
     listConsents: never("list consent records"),
     listPauses: never("list pauses"),
+    getSuppression: never("read a suppression"),
     listKeys: never("list keys"),
     getStreams: never("read streams"),
     listSuppressions: never("list suppressions"),

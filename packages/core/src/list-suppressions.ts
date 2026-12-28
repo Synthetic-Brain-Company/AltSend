@@ -86,3 +86,48 @@ export async function listSuppressionsAs(
     nextCursor,
   };
 }
+
+export type GetSuppressionResult =
+  { ok: true; suppression: SuppressionRead } | { ok: false; error: ServiceError };
+
+// Reads one suppression of the caller's account by its ID (D-071). A suppression of another
+// account gets the same answer as one that does not exist: `suppression_not_found`. There is no
+// read by address, because an address in a URL would reach the logs of every proxy on the way.
+export async function getSuppressionAs(
+  db: Db,
+  caller: KeyCaller,
+  input: { suppressionId: string },
+): Promise<GetSuppressionResult> {
+  if (!caller.scopes.includes("contacts:read")) {
+    return {
+      ok: false,
+      error: {
+        code: "missing_scope",
+        message: "This API key cannot read suppressions. Use a key with the contacts:read scope.",
+      },
+    };
+  }
+  const [row] = await db
+    .select({
+      id: suppressions.id,
+      email: suppressions.email,
+      reason: suppressions.reason,
+      scope: suppressions.scope,
+      createdAt: suppressions.createdAt,
+    })
+    .from(suppressions)
+    .where(
+      and(eq(suppressions.accountId, caller.accountId), eq(suppressions.id, input.suppressionId)),
+    );
+  if (!row) {
+    return {
+      ok: false,
+      error: {
+        code: "suppression_not_found",
+        message: "No suppression with this ID. Check the ID and try again.",
+        field: "id",
+      },
+    };
+  }
+  return { ok: true, suppression: row };
+}

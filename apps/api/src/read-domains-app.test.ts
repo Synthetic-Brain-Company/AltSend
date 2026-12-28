@@ -125,6 +125,9 @@ function makeFakes(
     getSender: async () => {
       throw new Error("The domain reads must not read a sender.");
     },
+    getSuppression: async () => {
+      throw new Error("The domain reads must not read a suppression.");
+    },
     getDomain:
       options.getDomain ??
       (async (who, input): Promise<GetDomainResult> => {

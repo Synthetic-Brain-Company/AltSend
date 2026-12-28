@@ -89,6 +89,8 @@ export {
   type SenderRead,
 } from "./list-senders.js";
 export {
+  type GetSuppressionResult,
+  getSuppressionAs,
   type ListSuppressionsInput,
   type ListSuppressionsResult,
   listSuppressionsAs,

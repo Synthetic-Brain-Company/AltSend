@@ -82,6 +82,7 @@ function makeFakes(
     listKeys: never("list keys"),
     listPauses: never("list pauses"),
     getSender: never("read a sender"),
+    getSuppression: never("read a suppression"),
     listConsents: never("list consent records"),
     getStreams: never("read streams"),
     listSuppressions: never("list suppressions"),

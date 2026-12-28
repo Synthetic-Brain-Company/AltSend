@@ -102,6 +102,9 @@ function makeFakes(options: { caller?: KeyCaller; list?: AppDeps["list"] } = {})
     getSender: async () => {
       throw new Error("The list route must not read a sender.");
     },
+    getSuppression: async () => {
+      throw new Error("The list route must not read a suppression.");
+    },
     list:
       options.list ??
       (async (who, input): Promise<ListMessagesResult> => {

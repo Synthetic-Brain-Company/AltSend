@@ -2,6 +2,33 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-071: Reading one suppression, `GET /v1/suppressions/{id}`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "Pick next five". This is the fourth of the third round of five stacked pieces. Please review once.
+
+**What it does.** `GET /v1/suppressions` (D-063) lists the blocked addresses. This reads one by its ID. A program that saw a suppression ID (in the list, or in the activity log) can read it without paging. It follows the pattern of `GET /v1/domains/{id}` (D-061). The contract is in `docs/API.md`. The core function is `getSuppressionAs` in `packages/core`.
+
+**The choices**
+- **Scope `contacts:read`, no new scope.** The same as the list.
+- **The answer is the same as one entry of the list.** It is not wrapped in `data`.
+- **A new error code, `suppression_not_found` (404).** The other reads of one item have their own code (`contact_not_found`, `domain_not_found`, `sender_not_found`). A new code is additive (CLAUDE.md, rule 8).
+- **A suppression of another account, one that does not exist and an ID of the wrong shape all give `404 suppression_not_found`.** The wrong shape is answered without a database call. The scope is checked first.
+- **No read by address,** for the same reason as for contacts (D-059): an address in a URL would reach the logs of every proxy on the way. A program that holds an address can ask `GET /v1/contacts` or the list. Nothing re-adds a suppressed address (CLAUDE.md, rule 4), so there is no route to remove one either.
+- **No migration.** The table is read by its ID.
+- **Only GET is on this path for now.**
+- Reading is not written to the activity log, as for D-054.
+
+**What this does not do yet**
+- No search of suppressions by address.
+- No route to add a manual suppression.
+- No MCP tool.
+
+Open questions for Mridu:
+1. **Should there be a way to ask "is this address suppressed?"** It would be a common question for an agent. It needs the address in the query or the body, so it needs a decision about logs. I left it out.
+2. **Should a manual suppression be allowed through the API?** A person can block an address now (`suppressAddress` in `packages/core`), but there is no route.
+3. **Should the answer say which message caused the suppression?** The table keeps no such link today.
+
 ## D-070: Reading one sender identity, `GET /v1/senders/{id}`
 
 **Date:** 2026-12-28
