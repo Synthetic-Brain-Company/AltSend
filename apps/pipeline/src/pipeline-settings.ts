@@ -17,6 +17,11 @@ export type PipelineSettings = {
   // Seconds are not used: both waits are in milliseconds, as whole numbers above 0.
   PAUSED_RETRY_AFTER_MS?: string;
   SES_RETRY_AFTER_MS?: string;
+  // SES error names that say the whole sending account cannot send, separated by commas, for
+  // example `AccountSuspendedException,SendingPausedException` (D-018 item 7, D-053). Only the
+  // queue Worker reads it. When SES answers with one of them, the stream is paused and the email is
+  // held. The list can grow without a code change.
+  SES_BLOCK_ERROR_TYPES?: string;
   // The sweep (D-036). A message is stale when no job has reached it for this long, in
   // milliseconds. It must be larger than both waits above (see `readSweepConfig`).
   SWEEP_MIN_AGE_MS?: string;
@@ -78,6 +83,24 @@ export function readDeliverConfig(settings: PipelineSettings): DeliverMessageCon
     pausedRetryAfterMs: wholeNumber(settings, "PAUSED_RETRY_AFTER_MS"),
     sesRetryAfterMs: wholeNumber(settings, "SES_RETRY_AFTER_MS"),
   };
+}
+
+// The SES error names that stop a stream (D-053). Only the queue Worker needs this, so it is read
+// apart from `readDeliverConfig`: a missing value must not stop the sweep or the auto-pause job.
+// It is required, so that a forgotten setting is found at the first batch and not in an incident.
+// An error names the setting and never shows a value.
+const ERROR_TYPE_NAME = /^[A-Za-z]{1,80}$/;
+
+export function readSesBlockErrorTypes(settings: PipelineSettings): string[] {
+  const names = required(settings, "SES_BLOCK_ERROR_TYPES")
+    .split(",")
+    .map((name) => name.trim());
+  if (names.some((name) => !ERROR_TYPE_NAME.test(name))) {
+    throw new Error(
+      "The setting SES_BLOCK_ERROR_TYPES must be plain error names separated by commas, such as AccountSuspendedException,SendingPausedException. Fix it.",
+    );
+  }
+  return [...new Set(names)];
 }
 
 export type SweepConfig = { minAgeMs: number; batchSize: number; stuckClaimMinAgeMs: number };
