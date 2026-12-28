@@ -49,6 +49,9 @@ function makeFakes(
     get: async () => {
       throw new Error("The contacts route must not read emails.");
     },
+    list: async () => {
+      throw new Error("The contacts route must not list emails.");
+    },
     upsertContact: async (caller, input) => {
       fakes.calls.push({ caller, input });
       return options.result ?? { ok: true, contact, created: true };
@@ -250,11 +253,11 @@ describe("POST /v1/contacts", () => {
       },
     );
 
-    it("keeps the other routes as they were: GET /v1/emails is still 405 with Allow: POST", async () => {
+    it("keeps the other routes as they were: PUT /v1/emails is still 405 with Allow: GET, POST", async () => {
       const fakes = makeFakes();
-      const response = await createApp(fakes.deps).request("/v1/emails", { method: "GET" });
+      const response = await createApp(fakes.deps).request("/v1/emails", { method: "PUT" });
       expect(response.status).toBe(405);
-      expect(response.headers.get("allow")).toBe("POST");
+      expect(response.headers.get("allow")).toBe("GET, POST");
     });
 
     it("answers 404 not_found for a deeper path", async () => {

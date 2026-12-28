@@ -2,6 +2,8 @@ import type {
   AuthenticateResult,
   GetMessageResult,
   KeyCaller,
+  ListMessagesInput,
+  ListMessagesResult,
   SendAsInput,
   SendTransactionalResult,
   UpsertContactInput,
@@ -21,6 +23,7 @@ export type AppDeps = {
   authenticate: (secret: string) => Promise<AuthenticateResult>;
   send: (caller: KeyCaller, input: SendAsInput) => Promise<SendTransactionalResult>;
   get: (caller: KeyCaller, input: { messageId: string }) => Promise<GetMessageResult>;
+  list: (caller: KeyCaller, input: ListMessagesInput) => Promise<ListMessagesResult>;
   enqueue: (job: Job) => Promise<void>;
   upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
 };
@@ -42,6 +45,19 @@ const upsertContactSchema = z.strictObject({
   email: z.string(),
   subscribe: z.boolean().optional(),
   consentNote: z.string().optional(),
+});
+
+// The query of GET /v1/emails (D-058). Unknown names are refused, like unknown body fields. The
+// limit is digits only, so "2.5" and "1e1" are not read as numbers. Core checks the range and the
+// cursor.
+const listEmailsQuery = z.strictObject({
+  limit: z
+    .string()
+    .regex(/^\d{1,4}$/, "must be a whole number")
+    .optional(),
+  cursor: z.string().max(200).optional(),
+  status: z.enum(["queued", "sent", "delivered", "bounced", "complained", "failed"]).optional(),
+  stream: z.enum(["transactional", "marketing"]).optional(),
 });
 
 // Visible ASCII, 1 to 255 characters.
@@ -124,6 +140,39 @@ async function readJsonBody<T>(
             `The field ${field} is not valid: ${issue?.message ?? "wrong value"}. Fix it and try again.`,
             field,
           ),
+  };
+}
+
+// Reads the query of a GET route and checks it against a schema. A name that comes twice is
+// refused, because a program that reads only the first or the last would not agree with one that
+// reads the other. The first problem is named, with its field.
+function readQuery<T>(params: URLSearchParams, schema: z.ZodType<T>): BodyResult<T> {
+  const found: Record<string, string> = {};
+  for (const [name, value] of params) {
+    if (Object.hasOwn(found, name)) {
+      return {
+        ok: false,
+        error: invalidRequest(
+          `The query field ${name} is given more than once. Send it once and try again.`,
+          name,
+        ),
+      };
+    }
+    found[name] = value;
+  }
+  const parsed = schema.safeParse(found);
+  if (parsed.success) return { ok: true, data: parsed.data };
+  const issue = parsed.error.issues[0];
+  const field =
+    issue?.code === "unrecognized_keys"
+      ? String(issue.keys[0] ?? "")
+      : (issue?.path ?? []).join(".");
+  return {
+    ok: false,
+    error: invalidRequest(
+      `The query field ${field} is not valid: ${issue?.message ?? "wrong value"}. Fix it and try again.`,
+      field,
+    ),
   };
 }
 
@@ -274,6 +323,31 @@ export function createApp(deps: AppDeps) {
     return deps.authenticate(secret);
   };
 
+  // Lists the account's emails, newest first, one page at a time (D-058).
+  app.get("/v1/emails", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    // The scope is checked before the query, so a key that may not read learns nothing from the
+    // way we check a query. Core checks the scope again. A door cannot skip it.
+    if (!auth.caller.scopes.includes("emails:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot read emails. Use a key with the emails:read scope.",
+      });
+    }
+    const query = readQuery(new URL(c.req.url).searchParams, listEmailsQuery);
+    if (!query.ok) return reply(c, query.error);
+    const { limit, cursor, status, stream } = query.data;
+    const page = await deps.list(auth.caller, {
+      ...(limit === undefined ? {} : { limit: Number(limit) }),
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(status === undefined ? {} : { status }),
+      ...(stream === undefined ? {} : { stream }),
+    });
+    if (!page.ok) return reply(c, page.error);
+    return c.json({ data: page.messages, nextCursor: page.nextCursor }, 200);
+  });
+
   app.get("/v1/emails/:id", async (c) => {
     const auth = await callerOf(c.req.header("authorization"));
     if (!auth.ok) return reply(c, auth.error);
@@ -307,10 +381,10 @@ export function createApp(deps: AppDeps) {
   });
 
   app.all("/v1/emails", (c) => {
-    c.header("Allow", "POST");
+    c.header("Allow", "GET, POST");
     return reply(c, {
       code: "method_not_allowed",
-      message: "Use POST for this route.",
+      message: "Use GET to list emails, or POST to send one.",
     });
   });
 

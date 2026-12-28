@@ -24,6 +24,7 @@
 | API key | A secret that lets a program call the API for one account. It has scopes and no role. Shown once, saved only as a hash (D-034). ID prefix `key_`. |
 | Caller | Who is making a request. For now only a key, with its account, key ID and scopes. The account comes from the caller and never from the request (D-034). |
 | Scope | One thing a key may do. Today: `emails:send`, `emails:read`, `contacts:write` and `contacts:subscribe`. A key with no matching scope gets `missing_scope`. |
+| Cursor | The place where one page of a list ended. A list answer gives it as `nextCursor`, and the customer sends it back as `cursor` to get the next page. It is a closed box: it holds a time and an ID, no address, and the customer never reads it (D-058). |
 | Claim | A mark on a message (`sending_started_at`) that says one worker has started to send it. Only one worker can set it. After it is set, the queue job never sends that message again, even after a crash. |
 | Sender identity | Who an email comes from: a from email on one of the account's domains, and a from name that people see in their inbox. ID prefix `snd_`. |
 | Stream pause | A stored stop on one stream of one account, made by auto-pause. Each stream pauses on its own. Only a person who is an owner or an admin can lift it (D-052). The check counts only mail sent after the lift. ID prefix `pau_`. |

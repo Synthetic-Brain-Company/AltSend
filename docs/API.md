@@ -1,6 +1,6 @@
 # API
 
-**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Three `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails/{id}` (D-054) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
+**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Four `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
 
 ## Rules for every route
 
@@ -55,6 +55,58 @@ Sends one transactional email. Scope: `emails:send`.
 | 405 | `method_not_allowed` | Another method on a known route. The `Allow` header names the right one. |
 
 Plans, contact limits and marketing rules never stop this route.
+
+## `GET /v1/emails`
+
+Lists the emails of your account, newest first, one page at a time. Scope: `emails:read` (D-058). A key with only `emails:send` gets `403 missing_scope`.
+
+**Query.** All fields are optional. A name we do not know is refused, and so is a name that comes twice.
+
+| Field | Meaning |
+|---|---|
+| `limit` | How many emails in a page: a whole number from 1 to 100. The default is 20. |
+| `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
+| `status` | Only emails with this status: `queued`, `sent`, `delivered`, `bounced`, `complained` or `failed`. |
+| `stream` | Only emails of this stream: `transactional` or `marketing`. |
+
+**Answer: `200 OK`.** Each email has the same fields as one email read alone (`GET /v1/emails/{id}`), without `events`. To see the events of an email, read that email. No body text is given back, and no SES ID.
+
+```json
+{
+  "data": [
+    {
+      "id": "msg_...",
+      "stream": "transactional",
+      "status": "delivered",
+      "from": "hello@example.com",
+      "fromName": "Example Team",
+      "to": "person@example.org",
+      "subject": "Your receipt",
+      "createdAt": "2026-12-22T09:00:00.000Z",
+      "sentAt": "2026-12-22T09:00:05.000Z",
+      "failureCode": null
+    }
+  ],
+  "nextCursor": "MjAyNi0xMi0yMlQwOTowMDowMC4xMjM0NTZafG1zZ18uLi4"
+}
+```
+
+- `nextCursor` is `null` on the last page. Otherwise send it as `cursor` to get the next page. A cursor holds no address and no text. It is only a place in the list, so treat it as a closed box.
+- An email that is made while you read the list is not shown to a page that you already passed. It shows when you start again from the first page.
+- The list never gives an email of another account.
+- Reading is not written to the activity log.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `emails:read` scope. |
+| 400 | `invalid_request` | A query name that we do not know, a name that comes twice, a `limit` that is not digits, a `status` or `stream` that we do not know, or a `cursor` that is too long. The `field` names it. |
+| 400 | `invalid_limit` | The `limit` is below 1 or above 100. The `field` is `limit`. |
+| 400 | `invalid_cursor` | The `cursor` is not one that we gave you. The `field` is `cursor`. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET, POST`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `GET /v1/emails/{id}`
 
