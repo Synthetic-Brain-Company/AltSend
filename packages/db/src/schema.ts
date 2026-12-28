@@ -198,6 +198,8 @@ export const suppressions = pgTable(
   },
   (t) => [
     unique("suppressions_account_id_email_key").on(t.accountId, t.email),
+    // For the suppression list (D-063): one account's entries, newest first, one page at a time.
+    index("suppressions_account_id_created_at_idx").on(t.accountId, t.createdAt, t.id),
     check("suppressions_email_lowercase", sql`${t.email} = lower(${t.email})`),
   ],
 );

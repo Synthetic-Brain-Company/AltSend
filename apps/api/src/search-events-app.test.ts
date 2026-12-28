@@ -75,6 +75,9 @@ function makeFakes(
     getStats: async () => {
       throw new Error("The event search must not read stats.");
     },
+    listSuppressions: async () => {
+      throw new Error("The event search must not list suppressions.");
+    },
     searchEvents:
       options.searchEvents ??
       (async (who, input): Promise<SearchEventsResult> => {

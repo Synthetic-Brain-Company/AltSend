@@ -1,6 +1,6 @@
 # API
 
-**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Ten `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054), `GET /v1/events` (D-060), `GET /v1/stats` (D-062), `GET /v1/domains` (D-061), `GET /v1/domains/{id}` (D-061), `GET /v1/contacts` (D-059), `GET /v1/contacts/{id}` (D-059) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
+**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Eleven `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054), `GET /v1/events` (D-060), `GET /v1/stats` (D-062), `GET /v1/suppressions` (D-063), `GET /v1/domains` (D-061), `GET /v1/domains/{id}` (D-061), `GET /v1/contacts` (D-059), `GET /v1/contacts/{id}` (D-059) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
 
 ## Rules for every route
 
@@ -266,6 +266,55 @@ Reads one contact of your account by its ID. Scope: `contacts:read` (D-059).
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 Another method on this path gets `404 not_found`, as before. Changing and deleting a contact will use this path later.
+
+## `GET /v1/suppressions`
+
+Lists the addresses that we will not send to for your account, newest first, one page at a time. Scope: `contacts:read` (D-063). It is the same kind of data as the contact list, so it uses the same scope. A key without it gets `403 missing_scope`.
+
+An address lands here when a person unsubscribes, an email to it bounces, it complains, or a person blocks it by hand. Nothing adds it back (CLAUDE.md, rule 4).
+
+**Query.** All fields are optional. A name we do not know is refused, and so is a name that comes twice.
+
+| Field | Meaning |
+|---|---|
+| `limit` | How many entries in a page: a whole number from 1 to 100. The default is 20. |
+| `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
+| `reason` | Only entries with this reason: `unsubscribe`, `bounce`, `complaint` or `manual`. |
+| `scope` | Only entries with this scope: `all` or `marketing`. |
+
+**Answer: `200 OK`.**
+
+```json
+{
+  "data": [
+    {
+      "id": "sup_...",
+      "email": "person@example.org",
+      "reason": "unsubscribe",
+      "scope": "marketing",
+      "createdAt": "2026-12-22T09:00:00.000Z"
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+- `scope` says what the entry blocks. `marketing`: only marketing mail. An unsubscribe is `marketing`. `all`: all mail. A bounce, a complaint and a manual block are `all` (D-016).
+- `email` is in lower case.
+- `nextCursor` is `null` on the last page.
+- Reading is not written to the activity log.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `contacts:read` scope. |
+| 400 | `invalid_request` | A query name that we do not know, a name that comes twice, a `limit` that is not digits, a `reason` or `scope` that we do not know, or a `cursor` that is too long. The `field` names it. |
+| 400 | `invalid_limit` | The `limit` is below 1 or above 100. The `field` is `limit`. |
+| 400 | `invalid_cursor` | The `cursor` is not one that we gave you. The `field` is `cursor`. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `GET /v1/stats`
 

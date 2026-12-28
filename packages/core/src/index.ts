@@ -62,6 +62,12 @@ export {
   MAX_PAGE_SIZE,
   type MessageListItem,
 } from "./list-messages.js";
+export {
+  type ListSuppressionsInput,
+  type ListSuppressionsResult,
+  listSuppressionsAs,
+  type SuppressionRead,
+} from "./list-suppressions.js";
 export { loadSenderDomainConfig } from "./load-sender-domain-config.js";
 export {
   type PauseReason,
