@@ -4,6 +4,24 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 62: Reading sending domains (branch `feat/read-domains`)
+
+**Date:** 2026-12-28
+**Scope:** The fourth of the five stacked pieces ("Pick next five"). It starts from `feat/search-events` (PR 63). Merge PRs 61, 62, 63, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/read-domains.ts`: `listDomainsAs` (newest first, one page at a time, filter `status`) and `getDomainAs` (by ID). New scope `domains:read`. New error code `domain_not_found` (404).
+- `apps/api`: `GET /v1/domains` and `GET /v1/domains/{id}`. An ID that cannot be one of ours is answered at the door, with no database call.
+- Docs: the two routes in `docs/API.md`, D-061, the glossary scope line, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. A customer has few domains, and the table already has an index that starts with the account, so I added no index.
+**Existing tests:** none removed, skipped, loosened or changed. Six test files got two more fake dependencies (`listDomains`, `getDomain`), which only adds.
+**Decisions:** D-061 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1264 passed, `pnpm test:db` 600 passed, `pnpm test:workers` all pass (api 114), `pnpm db:check` no drift.
+**Test strength:** 39 deliberate breaks, all caught. One break that I wrote used a function that was not imported, so the test failed for the wrong reason. I rewrote that break and ran it again, and it is caught for the right reason.
+**Not checked:** a large table. There is no index on purpose.
+
+---
+
 ## Session 61: Searching email events (branch `feat/search-events`)
 
 **Date:** 2026-12-28

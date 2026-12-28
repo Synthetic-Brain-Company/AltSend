@@ -80,6 +80,14 @@ export {
   listContactsAs,
 } from "./read-contacts.js";
 export {
+  type DomainRead,
+  type GetDomainResult,
+  getDomainAs,
+  type ListDomainsInput,
+  type ListDomainsResult,
+  listDomainsAs,
+} from "./read-domains.js";
+export {
   type EmailEventType,
   type RecordEmailEventInput,
   type RecordEmailEventResult,

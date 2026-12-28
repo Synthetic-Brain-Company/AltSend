@@ -66,6 +66,12 @@ function makeFakes(
     getContact: async () => {
       throw new Error("The event search must not read a contact.");
     },
+    listDomains: async () => {
+      throw new Error("The event search must not list domains.");
+    },
+    getDomain: async () => {
+      throw new Error("The event search must not read a domain.");
+    },
     searchEvents:
       options.searchEvents ??
       (async (who, input): Promise<SearchEventsResult> => {

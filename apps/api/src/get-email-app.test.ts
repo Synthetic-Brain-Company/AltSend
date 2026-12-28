@@ -65,6 +65,12 @@ function makeFakes(options: { caller?: KeyCaller; get?: AppDeps["get"] } = {}): 
     searchEvents: async () => {
       throw new Error("The read route must not search events.");
     },
+    listDomains: async () => {
+      throw new Error("The read route must not list domains.");
+    },
+    getDomain: async () => {
+      throw new Error("The read route must not read a domain.");
+    },
     get:
       options.get ??
       (async (who, input): Promise<GetMessageResult> => {

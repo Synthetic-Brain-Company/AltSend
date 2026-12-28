@@ -74,6 +74,12 @@ function makeFakes(
     searchEvents: async () => {
       throw new Error("The contact reads must not search events.");
     },
+    listDomains: async () => {
+      throw new Error("The contact reads must not list domains.");
+    },
+    getDomain: async () => {
+      throw new Error("The contact reads must not read a domain.");
+    },
     listContacts:
       options.listContacts ??
       (async (who, input): Promise<ListContactsResult> => {

@@ -1,6 +1,6 @@
 # API
 
-**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Seven `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054), `GET /v1/events` (D-060), `GET /v1/contacts` (D-059), `GET /v1/contacts/{id}` (D-059) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
+**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Nine `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054), `GET /v1/events` (D-060), `GET /v1/domains` (D-061), `GET /v1/domains/{id}` (D-061), `GET /v1/contacts` (D-059), `GET /v1/contacts/{id}` (D-059) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
 
 ## Rules for every route
 
@@ -266,6 +266,79 @@ Reads one contact of your account by its ID. Scope: `contacts:read` (D-059).
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 Another method on this path gets `404 not_found`, as before. Changing and deleting a contact will use this path later.
+
+## `GET /v1/domains`
+
+Lists the sending domains of your account, newest first, one page at a time. Scope: `domains:read` (D-061). A key without it gets `403 missing_scope`.
+
+A domain can send only when its status is `verified`. This is the route to ask "can I send from this domain yet?". It only reads. Adding a domain and checking its DNS records are not on the API yet.
+
+**Query.** All fields are optional. A name we do not know is refused, and so is a name that comes twice.
+
+| Field | Meaning |
+|---|---|
+| `limit` | How many domains in a page: a whole number from 1 to 100. The default is 20. |
+| `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
+| `status` | Only domains with this status: `pending`, `verified` or `failed`. |
+
+**Answer: `200 OK`.**
+
+```json
+{
+  "data": [
+    {
+      "id": "dom_...",
+      "name": "mail.example.com",
+      "status": "verified",
+      "createdAt": "2026-12-22T09:00:00.000Z"
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+- `status` is `pending` (waiting for its DNS records to be checked), `verified` (it may send) or `failed` (it was checked and did not pass).
+- `name` is the domain in lower case.
+- `nextCursor` is `null` on the last page.
+- Reading is not written to the activity log.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `domains:read` scope. |
+| 400 | `invalid_request` | A query name that we do not know, a name that comes twice, a `limit` that is not digits, a `status` that we do not know, or a `cursor` that is too long. The `field` names it. |
+| 400 | `invalid_limit` | The `limit` is below 1 or above 100. The `field` is `limit`. |
+| 400 | `invalid_cursor` | The `cursor` is not one that we gave you. The `field` is `cursor`. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `GET /v1/domains/{id}`
+
+Reads one sending domain of your account by its ID. Scope: `domains:read` (D-061).
+
+**Answer: `200 OK`.** The same fields as one item of the list.
+
+```json
+{
+  "id": "dom_...",
+  "name": "mail.example.com",
+  "status": "verified",
+  "createdAt": "2026-12-22T09:00:00.000Z"
+}
+```
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `domains:read` scope. |
+| 404 | `domain_not_found` | No such domain in your account. A domain of another account, an ID that is not one of ours and an ID that does not exist all give this same answer. The `field` is `id`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+Another method on this path gets `404 not_found`, as before. Adding, checking and removing a domain will use these paths later.
 
 ## `POST /v1/contacts`
 

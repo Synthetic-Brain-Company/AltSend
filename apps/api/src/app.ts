@@ -1,10 +1,13 @@
 import type {
   AuthenticateResult,
   GetContactResult,
+  GetDomainResult,
   GetMessageResult,
   KeyCaller,
   ListContactsInput,
   ListContactsResult,
+  ListDomainsInput,
+  ListDomainsResult,
   ListMessagesInput,
   ListMessagesResult,
   SearchEventsInput,
@@ -32,6 +35,8 @@ export type AppDeps = {
   listContacts: (caller: KeyCaller, input: ListContactsInput) => Promise<ListContactsResult>;
   getContact: (caller: KeyCaller, input: { contactId: string }) => Promise<GetContactResult>;
   searchEvents: (caller: KeyCaller, input: SearchEventsInput) => Promise<SearchEventsResult>;
+  listDomains: (caller: KeyCaller, input: ListDomainsInput) => Promise<ListDomainsResult>;
+  getDomain: (caller: KeyCaller, input: { domainId: string }) => Promise<GetDomainResult>;
   enqueue: (job: Job) => Promise<void>;
   upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
 };
@@ -92,6 +97,16 @@ const queryTime = z
     return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 19) === value.slice(0, 19);
   }, "must be a real time");
 
+// The query of GET /v1/domains (D-061). The same rules as the other lists.
+const listDomainsQuery = z.strictObject({
+  limit: z
+    .string()
+    .regex(/^\d{1,4}$/, "must be a whole number")
+    .optional(),
+  cursor: z.string().max(200).optional(),
+  status: z.enum(["pending", "verified", "failed"]).optional(),
+});
+
 // The query of GET /v1/events (D-060). The same rules as the email list.
 const searchEventsQuery = z.strictObject({
   limit: z
@@ -115,6 +130,7 @@ const searchEventsQuery = z.strictObject({
 // the same answer as an email that does not exist, without a database call.
 const MESSAGE_ID = /^msg_[0-9A-Za-z]{24}$/;
 const CONTACT_ID = /^ctc_[0-9A-Za-z]{24}$/;
+const DOMAIN_ID = /^dom_[0-9A-Za-z]{24}$/;
 const IDEMPOTENCY_KEY = /^[\x21-\x7E]{1,255}$/;
 const BEARER = /^Bearer ([^\s]+)$/i;
 
@@ -505,6 +521,63 @@ export function createApp(deps: AppDeps) {
     });
     if (!page.ok) return reply(c, page.error);
     return c.json({ data: page.events, nextCursor: page.nextCursor }, 200);
+  });
+
+  // Lists the account's sending domains, newest first, one page at a time (D-061).
+  app.get("/v1/domains", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    // The scope is checked before the query. Core checks it again. A door cannot skip it.
+    if (!auth.caller.scopes.includes("domains:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot read domains. Use a key with the domains:read scope.",
+      });
+    }
+    const query = readQuery(new URL(c.req.url).searchParams, listDomainsQuery);
+    if (!query.ok) return reply(c, query.error);
+    const { limit, cursor, status } = query.data;
+    const page = await deps.listDomains(auth.caller, {
+      ...(limit === undefined ? {} : { limit: Number(limit) }),
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(status === undefined ? {} : { status }),
+    });
+    if (!page.ok) return reply(c, page.error);
+    return c.json({ data: page.domains, nextCursor: page.nextCursor }, 200);
+  });
+
+  // Reads one sending domain by its ID (D-061). Only GET is on this path for now. Another method
+  // gets the "no such route" answer, because the next pieces (add, verify, remove) will take it.
+  app.get("/v1/domains/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("domains:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot read domains. Use a key with the domains:read scope.",
+      });
+    }
+    const id = c.req.param("id");
+    // An ID that cannot be one of ours gets the same answer as a domain that does not exist,
+    // without a database call.
+    if (!DOMAIN_ID.test(id)) {
+      return reply(c, {
+        code: "domain_not_found",
+        message: "No domain with this ID. Check the ID and try again.",
+        field: "id",
+      });
+    }
+    const found = await deps.getDomain(auth.caller, { domainId: id });
+    if (!found.ok) return reply(c, found.error);
+    return c.json(found.domain, 200);
+  });
+
+  app.all("/v1/domains", (c) => {
+    c.header("Allow", "GET");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET for this route.",
+    });
   });
 
   app.all("/v1/events", (c) => {

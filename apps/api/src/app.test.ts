@@ -65,6 +65,12 @@ function makeFakes(overrides: Partial<AppDeps> = {}): Fakes {
     searchEvents: async () => {
       throw new Error("This test does not use the event search, and it must not search events.");
     },
+    listDomains: async () => {
+      throw new Error("This test does not use the event search, and it must not list domains.");
+    },
+    getDomain: async () => {
+      throw new Error("This test does not use the event search, and it must not read a domain.");
+    },
     get: async () => ({
       ok: false,
       error: { code: "message_not_found", message: "No email with this ID.", field: "id" },
