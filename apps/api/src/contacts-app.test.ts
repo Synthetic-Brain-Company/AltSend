@@ -52,6 +52,12 @@ function makeFakes(
     list: async () => {
       throw new Error("The contacts route must not list emails.");
     },
+    listContacts: async () => {
+      throw new Error("The add route must not list contacts.");
+    },
+    getContact: async () => {
+      throw new Error("The add route must not read a contact.");
+    },
     upsertContact: async (caller, input) => {
       fakes.calls.push({ caller, input });
       return options.result ?? { ok: true, contact, created: true };
@@ -239,8 +245,8 @@ describe("POST /v1/contacts", () => {
   });
 
   describe("other methods", () => {
-    it.each(["GET", "PUT", "DELETE", "PATCH"])(
-      "answers 405 for %s and names POST",
+    it.each(["PUT", "DELETE", "PATCH"])(
+      "answers 405 for %s and names GET and POST",
       async (method) => {
         const fakes = makeFakes();
         const response = await createApp(fakes.deps).request("/v1/contacts", {
@@ -248,7 +254,7 @@ describe("POST /v1/contacts", () => {
           headers: { authorization: `Bearer ${SECRET}` },
         });
         expect(response.status).toBe(405);
-        expect(response.headers.get("allow")).toBe("POST");
+        expect(response.headers.get("allow")).toBe("GET, POST");
         expect(fakes.calls).toEqual([]);
       },
     );

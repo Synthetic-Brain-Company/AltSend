@@ -10,6 +10,7 @@ import type { Actor, ServiceError } from "./send-transactional.js";
 export const API_KEY_SCOPES = [
   "emails:send",
   "emails:read",
+  "contacts:read",
   "contacts:write",
   "contacts:subscribe",
 ] as const;

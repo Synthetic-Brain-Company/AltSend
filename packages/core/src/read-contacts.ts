@@ -1,0 +1,119 @@
+import { and, contacts, type Db, desc, eq, sql } from "@altsend/db";
+import type { KeyCaller } from "./api-keys.js";
+import { encodeCursor, readPage, timeText } from "./cursor.js";
+import type { ServiceError } from "./send-transactional.js";
+
+const CONTACT_ID = /^ctc_[0-9A-Za-z]{24}$/;
+
+// What a customer may see about one contact (D-059). A contact is an address and where it stands
+// with marketing mail. It holds no body and no event.
+export type ContactRead = {
+  id: string;
+  // The address as we store it: trimmed and in lower case.
+  email: string;
+  subscriptionStatus: "never_subscribed" | "subscribed" | "unsubscribed";
+  createdAt: Date;
+};
+
+export type ListContactsInput = {
+  limit?: number;
+  // The `nextCursor` of the page before.
+  cursor?: string;
+  subscriptionStatus?: ContactRead["subscriptionStatus"];
+};
+
+export type ListContactsResult =
+  | { ok: true; contacts: ContactRead[]; nextCursor: string | null }
+  | { ok: false; error: ServiceError };
+
+export type GetContactResult =
+  { ok: true; contact: ContactRead } | { ok: false; error: ServiceError };
+
+const missingScope = (): { ok: false; error: ServiceError } => ({
+  ok: false,
+  error: {
+    code: "missing_scope",
+    message: "This API key cannot read contacts. Use a key with the contacts:read scope.",
+  },
+});
+
+// Lists the contacts of the caller's account, newest first, one page at a time (D-059). It checks
+// the `contacts:read` scope, and the account comes from the caller. Reading is not written to the
+// activity log. The log holds changes, and no row changes here.
+export async function listContactsAs(
+  db: Db,
+  caller: KeyCaller,
+  input: ListContactsInput,
+): Promise<ListContactsResult> {
+  if (!caller.scopes.includes("contacts:read")) return missingScope();
+  const request = readPage(input, CONTACT_ID);
+  if (!request.ok) return request;
+  const { limit, after } = request;
+
+  const rows = await db
+    .select({
+      id: contacts.id,
+      email: contacts.email,
+      subscriptionStatus: contacts.subscriptionStatus,
+      createdAt: contacts.createdAt,
+      createdAtText: timeText(contacts.createdAt),
+    })
+    .from(contacts)
+    .where(
+      and(
+        eq(contacts.accountId, caller.accountId),
+        input.subscriptionStatus === undefined
+          ? undefined
+          : eq(contacts.subscriptionStatus, input.subscriptionStatus),
+        after === null
+          ? undefined
+          : sql`(${contacts.createdAt}, ${contacts.id}) < (${after.time}::timestamptz, ${after.id})`,
+      ),
+    )
+    // The ID only breaks a tie between two contacts made in the same microsecond. It is never
+    // used as an order by itself.
+    .orderBy(desc(contacts.createdAt), desc(contacts.id))
+    // One more than a page, to learn if there is a next page.
+    .limit(limit + 1);
+
+  const page = rows.slice(0, limit);
+  const last = page[page.length - 1];
+  const nextCursor =
+    rows.length > limit && last !== undefined ? encodeCursor(last.createdAtText, last.id) : null;
+  return {
+    ok: true,
+    contacts: page.map(({ createdAtText: _time, ...contact }) => contact),
+    nextCursor,
+  };
+}
+
+// Reads one contact of the caller's account by its ID (D-059). A contact of another account gets
+// the same answer as a contact that does not exist: `contact_not_found`. There is no read by
+// address, because an address in a URL would reach the logs of every proxy on the way.
+export async function getContactAs(
+  db: Db,
+  caller: KeyCaller,
+  input: { contactId: string },
+): Promise<GetContactResult> {
+  if (!caller.scopes.includes("contacts:read")) return missingScope();
+  const [row] = await db
+    .select({
+      id: contacts.id,
+      email: contacts.email,
+      subscriptionStatus: contacts.subscriptionStatus,
+      createdAt: contacts.createdAt,
+    })
+    .from(contacts)
+    .where(and(eq(contacts.accountId, caller.accountId), eq(contacts.id, input.contactId)));
+  if (!row) {
+    return {
+      ok: false,
+      error: {
+        code: "contact_not_found",
+        message: "No contact with this ID. Check the ID and try again.",
+        field: "id",
+      },
+    };
+  }
+  return { ok: true, contact: row };
+}

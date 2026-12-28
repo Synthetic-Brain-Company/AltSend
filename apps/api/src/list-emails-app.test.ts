@@ -60,6 +60,12 @@ function makeFakes(options: { caller?: KeyCaller; list?: AppDeps["list"] } = {})
     get: async () => {
       throw new Error("The list route must not read one email.");
     },
+    listContacts: async () => {
+      throw new Error("The list route must not list contacts.");
+    },
+    getContact: async () => {
+      throw new Error("The list route must not read a contact.");
+    },
     list:
       options.list ??
       (async (who, input): Promise<ListMessagesResult> => {

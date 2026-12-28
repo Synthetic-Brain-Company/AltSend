@@ -2,7 +2,9 @@ import {
   authenticateApiKey,
   createR2BodyStore,
   findUnsubscribeTarget,
+  getContactAs,
   getMessageAs,
+  listContactsAs,
   listMessagesAs,
   sendTransactionalAs,
   unsubscribeByMessage,
@@ -102,6 +104,8 @@ export default {
       upsertContact: (caller, input) => upsertContactAs(db, caller, input),
       get: (caller, input) => getMessageAs(db, caller, input),
       list: (caller, input) => listMessagesAs(db, caller, input),
+      listContacts: (caller, input) => listContactsAs(db, caller, input),
+      getContact: (caller, input) => getContactAs(db, caller, input),
       enqueue: async (job) => {
         await env.TRANSACTIONAL_QUEUE.send(job);
       },

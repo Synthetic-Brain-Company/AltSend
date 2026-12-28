@@ -1,7 +1,10 @@
 import type {
   AuthenticateResult,
+  GetContactResult,
   GetMessageResult,
   KeyCaller,
+  ListContactsInput,
+  ListContactsResult,
   ListMessagesInput,
   ListMessagesResult,
   SendAsInput,
@@ -24,6 +27,8 @@ export type AppDeps = {
   send: (caller: KeyCaller, input: SendAsInput) => Promise<SendTransactionalResult>;
   get: (caller: KeyCaller, input: { messageId: string }) => Promise<GetMessageResult>;
   list: (caller: KeyCaller, input: ListMessagesInput) => Promise<ListMessagesResult>;
+  listContacts: (caller: KeyCaller, input: ListContactsInput) => Promise<ListContactsResult>;
+  getContact: (caller: KeyCaller, input: { contactId: string }) => Promise<GetContactResult>;
   enqueue: (job: Job) => Promise<void>;
   upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
 };
@@ -60,10 +65,21 @@ const listEmailsQuery = z.strictObject({
   stream: z.enum(["transactional", "marketing"]).optional(),
 });
 
+// The query of GET /v1/contacts (D-059). The same rules as the email list.
+const listContactsQuery = z.strictObject({
+  limit: z
+    .string()
+    .regex(/^\d{1,4}$/, "must be a whole number")
+    .optional(),
+  cursor: z.string().max(200).optional(),
+  subscriptionStatus: z.enum(["never_subscribed", "subscribed", "unsubscribed"]).optional(),
+});
+
 // Visible ASCII, 1 to 255 characters.
 // An email ID is "msg_" and 24 letters or digits. Anything else cannot be one of ours, so it gets
 // the same answer as an email that does not exist, without a database call.
 const MESSAGE_ID = /^msg_[0-9A-Za-z]{24}$/;
+const CONTACT_ID = /^ctc_[0-9A-Za-z]{24}$/;
 const IDEMPOTENCY_KEY = /^[\x21-\x7E]{1,255}$/;
 const BEARER = /^Bearer ([^\s]+)$/i;
 
@@ -299,14 +315,6 @@ export function createApp(deps: AppDeps) {
     return c.json({ ...saved.contact, created: saved.created }, saved.created ? 201 : 200);
   });
 
-  app.all("/v1/contacts", (c) => {
-    c.header("Allow", "POST");
-    return reply(c, {
-      code: "method_not_allowed",
-      message: "Use POST for this route.",
-    });
-  });
-
   // Who is calling, for a route that reads. The same checks as the send route, in the same order.
   const callerOf = async (header: string | undefined) => {
     const secret = BEARER.exec(header ?? "")?.[1];
@@ -377,6 +385,64 @@ export function createApp(deps: AppDeps) {
     return reply(c, {
       code: "method_not_allowed",
       message: "Use GET for this route.",
+    });
+  });
+
+  // Lists the account's contacts, newest first, one page at a time (D-059).
+  app.get("/v1/contacts", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    // The scope is checked before the query. Core checks it again. A door cannot skip it.
+    if (!auth.caller.scopes.includes("contacts:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot read contacts. Use a key with the contacts:read scope.",
+      });
+    }
+    const query = readQuery(new URL(c.req.url).searchParams, listContactsQuery);
+    if (!query.ok) return reply(c, query.error);
+    const { limit, cursor, subscriptionStatus } = query.data;
+    const page = await deps.listContacts(auth.caller, {
+      ...(limit === undefined ? {} : { limit: Number(limit) }),
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(subscriptionStatus === undefined ? {} : { subscriptionStatus }),
+    });
+    if (!page.ok) return reply(c, page.error);
+    return c.json({ data: page.contacts, nextCursor: page.nextCursor }, 200);
+  });
+
+  // Reads one contact by its ID (D-059). Only GET is on this path for now. Another method gets
+  // the same "no such route" answer as before, because the next pieces (change, delete) will take
+  // this path and need no 405 now.
+  app.get("/v1/contacts/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("contacts:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot read contacts. Use a key with the contacts:read scope.",
+      });
+    }
+    const id = c.req.param("id");
+    // An ID that cannot be one of ours gets the same answer as a contact that does not exist,
+    // without a database call.
+    if (!CONTACT_ID.test(id)) {
+      return reply(c, {
+        code: "contact_not_found",
+        message: "No contact with this ID. Check the ID and try again.",
+        field: "id",
+      });
+    }
+    const found = await deps.getContact(auth.caller, { contactId: id });
+    if (!found.ok) return reply(c, found.error);
+    return c.json(found.contact, 200);
+  });
+
+  app.all("/v1/contacts", (c) => {
+    c.header("Allow", "GET, POST");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET to list contacts, or POST to add one.",
     });
   });
 
