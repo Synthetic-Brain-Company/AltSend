@@ -4,6 +4,7 @@ import {
   apiKeys,
   contacts,
   createDb,
+  type Db,
   domains,
   emailEvents,
   eq,
@@ -59,6 +60,7 @@ describe("listMessagesAs", () => {
       status?: "queued" | "sent" | "delivered" | "bounced" | "complained" | "failed";
       stream?: "transactional" | "marketing";
       subject?: string;
+      id?: string;
     } = {},
   ) {
     const to = `person${++counter}@example.org`;
@@ -70,6 +72,7 @@ describe("listMessagesAs", () => {
     const [message] = await db
       .insert(messages)
       .values({
+        ...(options.id === undefined ? {} : { id: options.id }),
         accountId: setup.accountId,
         domainId: setup.domainId,
         contactId: contact.id,
@@ -194,15 +197,39 @@ describe("listMessagesAs", () => {
     expect(await readAll(setup, 1)).toEqual([c.id, b.id, a.id, before.id]);
   });
 
-  it("does not skip or repeat emails made at the very same moment", async () => {
+  it("does not skip or repeat emails made at the very same moment, and breaks the tie by ID", async () => {
     const setup = await makeAccount();
-    const ids: string[] = [];
-    for (let i = 0; i < 5; i++) {
-      ids.push((await addMessage(setup, { at: "2026-12-22T09:00:00.500000Z" })).id);
+    // The IDs are chosen, and made in a different order than their sort order, so the order that
+    // Postgres stores the rows in is not the order that we must give them in.
+    const idOf = (suffix: string) => `msg_${"A".repeat(23)}${suffix}`;
+    for (const suffix of ["c", "a", "e", "b", "d"]) {
+      await addMessage(setup, { id: idOf(suffix), at: "2026-12-22T09:00:00.500000Z" });
     }
-    const seen = await readAll(setup, 2);
-    expect(seen).toHaveLength(5);
-    expect(new Set(seen)).toEqual(new Set(ids));
+    const expected = ["e", "d", "c", "b", "a"].map(idOf);
+    expect(await readAll(setup, 2)).toEqual(expected);
+    expect(await readAll(setup, 1)).toEqual(expected);
+
+    // The index already gives ties in ID order, so the explicit sort by ID shows only when
+    // Postgres does not use the index. This reads again with the index switched off, inside one
+    // transaction, so the check does not depend on the plan that Postgres picks.
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`set local enable_indexscan = off`);
+      await tx.execute(sql`set local enable_bitmapscan = off`);
+      await tx.execute(sql`set local enable_indexonlyscan = off`);
+      const ids: string[] = [];
+      let cursor: string | undefined;
+      for (let pages = 0; pages < 10; pages++) {
+        const result = await listMessagesAs(tx as unknown as Db, caller(setup), {
+          limit: 2,
+          ...(cursor === undefined ? {} : { cursor }),
+        });
+        if (!result.ok) throw new Error("The page failed.");
+        ids.push(...result.messages.map((message) => message.id));
+        if (result.nextCursor === null) break;
+        cursor = result.nextCursor;
+      }
+      expect(ids).toEqual(expected);
+    });
   });
 
   it("says there is a next page only when there is one", async () => {
