@@ -1,6 +1,6 @@
 # API
 
-**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Only one route exists so far. It is built in D-035. Mridu has not confirmed the details.
+**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Only one `/v1` route exists so far. It is built in D-035. The unsubscribe page is below it (D-051). Mridu has not confirmed the details.
 
 ## Rules for every route
 
@@ -55,3 +55,21 @@ Sends one transactional email. Scope: `emails:send`.
 | 405 | `method_not_allowed` | Another method on a known route. The `Allow` header names the right one. |
 
 Plans, contact limits and marketing rules never stop this route.
+
+## `GET` and `POST /unsubscribe/<token>`
+
+The unsubscribe page (D-051). It is not under `/v1`: it is the link in a marketing email (D-024), on the tracking host. It needs no key. The token in the link is the email ID and a signature, so nobody can make a link for an email that is not theirs. Every answer is an HTML page, not JSON, because a person reads it.
+
+| Method | What it does |
+|---|---|
+| `GET` (and `HEAD`) | Shows the sender and an "Unsubscribe" button. Changes nothing. Link scanners open links with a `GET`, so this must stay safe. |
+| `POST` | Unsubscribes the address, for marketing mail only. The body is not read, so the one-click `List-Unsubscribe=One-Click` of a mail program (RFC 8058) and the page's own button both work. Safe to repeat. |
+
+| Status | When |
+|---|---|
+| 200 | The page, or "You are unsubscribed" (also when the person was already unsubscribed). |
+| 404 | The link is wrong in any way, or the email is gone. Both give the same page. |
+| 405 | Another method. The `Allow` header says `GET, HEAD, POST`. |
+| 500 | Our fault, or a setting is missing. The page says nothing about the cause, and a `POST` that gets it did not unsubscribe. |
+
+Every answer has `Cache-Control: no-store`, a policy header that allows nothing to load, `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`. The page never shows or logs an email address. A transactional email still reaches the address afterwards (D-017).

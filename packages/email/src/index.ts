@@ -11,6 +11,7 @@ export {
 } from "./ses.js";
 export {
   buildUnsubscribeLink,
+  checkUnsubscribeSecrets,
   readUnsubscribeToken,
   UNSUBSCRIBE_PATH,
   type UnsubscribeConfig,

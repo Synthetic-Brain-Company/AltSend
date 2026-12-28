@@ -92,3 +92,9 @@ export {
   markMessagesQueued,
   type QueuedMessage,
 } from "./sweep-queued.js";
+export {
+  findUnsubscribeTarget,
+  type UnsubscribeByMessageResult,
+  type UnsubscribeTarget,
+  unsubscribeByMessage,
+} from "./unsubscribe-by-message.js";

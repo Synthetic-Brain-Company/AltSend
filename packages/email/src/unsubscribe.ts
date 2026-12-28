@@ -11,8 +11,8 @@
 //   move the old one into `previousSecrets`. New links use the newest secret. Links made with any
 //   secret in the list still work.
 //
-// The route that receives the link is not built yet. When it is, a GET must only show a page and
-// a POST must unsubscribe, because link scanners open every link in a mail with a GET.
+// The route that receives the link is in `apps/api` (D-051). A GET only shows a page and a POST
+// unsubscribes, because link scanners open every link in a mail with a GET.
 
 export type UnsubscribeConfig = {
   // The tracking host, for example https://links.example.com. It must be https. A path is fine.
@@ -99,6 +99,14 @@ function key(secret: string, usage: "sign" | "verify"): Promise<CryptoKey> {
 // The words "unsubscribe:" keep a signature made here from fitting any other use of the secret.
 function signedBytes(messageId: string): Uint8Array<ArrayBuffer> {
   return encoder.encode(`unsubscribe:${messageId}`);
+}
+
+// Throws when a secret is too short. For start-up, so a bad setting is found at once and not at
+// the first click (D-051). The message never holds a secret.
+export function checkUnsubscribeSecrets(
+  config: Pick<UnsubscribeConfig, "secret" | "previousSecrets">,
+): void {
+  readingSecrets(config);
 }
 
 // The link for one message. The same message always gets the same link, so a retry builds the
