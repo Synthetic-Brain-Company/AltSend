@@ -172,6 +172,9 @@ export const contacts = pgTable(
   (t) => [
     unique("contacts_account_id_email_key").on(t.accountId, t.email),
     unique("contacts_account_id_id_key").on(t.accountId, t.id),
+    // For the contact list (D-059): one account's contacts, newest first, one page at a time.
+    // Postgres reads this index backwards for "newest first".
+    index("contacts_account_id_created_at_idx").on(t.accountId, t.createdAt, t.id),
     // One spelling per address, so a different case cannot get around a block.
     check("contacts_email_lowercase", sql`${t.email} = lower(${t.email})`),
   ],

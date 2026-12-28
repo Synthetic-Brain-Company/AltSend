@@ -1,4 +1,5 @@
 import { type AnyColumn, sql } from "@altsend/db";
+import type { ServiceError } from "./send-transactional.js";
 
 // A list is read one page at a time. A cursor says where the last page stopped: a time and an ID
 // (D-058). The customer treats it as a closed box and sends it back as it is. It holds no address
@@ -45,4 +46,45 @@ export function decodeCursor(
   // The time must be a real moment. "2026-13-45" has the right shape and is not one.
   if (Number.isNaN(Date.parse(time.replace(/\d{3}Z$/, "Z")))) return null;
   return { time, id };
+}
+
+// How many rows a page holds when the caller does not say, and the most it may ask for.
+export const DEFAULT_PAGE_SIZE = 20;
+export const MAX_PAGE_SIZE = 100;
+
+export type PageRequest =
+  | { ok: true; limit: number; after: { time: string; id: string } | null }
+  | { ok: false; error: ServiceError };
+
+// Reads the limit and the cursor of a list request, the same way for every list (D-058). The ID
+// pattern is the one for the list being read.
+export function readPage(
+  input: { limit?: number | undefined; cursor?: string | undefined },
+  idPattern: RegExp,
+): PageRequest {
+  const limit = input.limit ?? DEFAULT_PAGE_SIZE;
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE_SIZE) {
+    return {
+      ok: false,
+      error: {
+        code: "invalid_limit",
+        message: `The limit must be a whole number from 1 to ${MAX_PAGE_SIZE}. Change it and try again.`,
+        field: "limit",
+      },
+    };
+  }
+  if (input.cursor === undefined) return { ok: true, limit, after: null };
+  const after = decodeCursor(input.cursor, idPattern);
+  if (after === null) {
+    return {
+      ok: false,
+      error: {
+        code: "invalid_cursor",
+        message:
+          "This cursor is not valid. Send the nextCursor from the last page as it is, or leave it out to start again.",
+        field: "cursor",
+      },
+    };
+  }
+  return { ok: true, limit, after };
 }

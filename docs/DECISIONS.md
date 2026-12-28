@@ -2,6 +2,35 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-059: Reading contacts, `GET /v1/contacts` and `GET /v1/contacts/{id}`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "Pick next five". This is the second of the five. It is built on D-058 (the same cursor and the same page rules). The contact list is the "list" half of the MCP tool `list_contacts`. Please review once.
+
+**What it does.** A customer can list the contacts of their account, newest first, one page at a time, and read one contact by its ID. A contact has an `id`, an `email`, a `subscriptionStatus` and a `createdAt`. The contract is in `docs/API.md`. The core functions are `listContactsAs` and `getContactAs` in `packages/core`, so the MCP tool can call them later.
+
+**The choices**
+- **A new scope, `contacts:read`.** Reading the people on your list is not the same as reading your emails, and a key that only sends mail should not see every address. The scope is added to the list. None is removed or renamed. It is a new word that old keys do not have, so no old key can read contacts until its owner makes a new key.
+- **The page rules are shared with the email list.** The limit (1 to 100, default 20) and the cursor checks moved into one function, `readPage`, in `packages/core/src/cursor.ts`. A cursor made for the email list is refused by the contact list, because the ID inside has another prefix.
+- **A filter by subscription status** (`never_subscribed`, `subscribed`, `unsubscribed`). It works with the cursor. A filter by address is not in this piece.
+- **No read by address.** An address in a URL would reach the logs of every proxy on the way (CLAUDE.md, rule 6 says never log addresses). A customer who needs one contact keeps the `id` that `POST /v1/contacts` gave. To search by address later, the address should go in a POST body.
+- **The answer holds no consent text and no suppression flag.** Those need their own decisions: a contact's consent notes are proof we keep for the customer's protection, and a "suppressed" flag needs a join with a table that has its own rules (D-016).
+- **Another account's contact is `404 contact_not_found`**, never `403`, the same as an ID that does not exist (CLAUDE.md, tenant isolation). A new error code, added to the list.
+- **Other methods on `/v1/contacts/{id}` still get `404 not_found`**, as before. I did not add a `405` there, because the next pieces (change, delete) will take that path, and a `405` now would only change twice.
+- **`/v1/contacts` now answers `405` with `Allow: GET, POST`** for other methods. That is an addition. One existing test said that GET on `/v1/contacts` is `405` (the test file `apps/api/src/contacts-app.test.ts`). GET is now a real route, so that test no longer lists `GET`, and its `Allow` line says `GET, POST`. The new tests cover GET.
+- **A new index** (migration `0015`, one `CREATE INDEX`): `contacts (account_id, created_at, id)`. Additive. It takes a short write lock on `contacts` while it builds, which is fine for the beta.
+- Reading is not written to the activity log, as for D-054.
+
+**What this does not do yet**
+- No search by address, no count, no export. A large export is a bigger piece, and it needs the approval gate (CLAUDE.md, rule 2: an import over 1,000 goes through it).
+- No change or delete of a contact.
+- No MCP tool.
+
+Open questions for Mridu:
+1. **Should `contacts:read` be a separate scope, as I did?** The other way is to let `emails:read` read contacts too, with fewer scopes. I think separate is safer.
+2. **Do you want the "suppressed" flag in the answer later?** It is useful, but it needs a join and a decision about what a suppressed address may show.
+3. **Should an agent key be able to hold `contacts:read`?** Agents prepare and people approve. Reading is not sending, so I think yes. A key that holds it can read every address of the account.
+
 ## D-058: Listing emails, `GET /v1/emails`
 
 **Date:** 2026-12-28

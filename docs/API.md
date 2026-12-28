@@ -1,6 +1,6 @@
 # API
 
-**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Four `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
+**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Six `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054), `GET /v1/contacts` (D-059), `GET /v1/contacts/{id}` (D-059) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
 
 ## Rules for every route
 
@@ -145,6 +145,77 @@ Reads one email of your account. Scope: `emails:read` (D-054). A key with only `
 | 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
+## `GET /v1/contacts`
+
+Lists the contacts of your account, newest first, one page at a time. Scope: `contacts:read` (D-059). A key without it gets `403 missing_scope`.
+
+**Query.** All fields are optional. A name we do not know is refused, and so is a name that comes twice.
+
+| Field | Meaning |
+|---|---|
+| `limit` | How many contacts in a page: a whole number from 1 to 100. The default is 20. |
+| `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
+| `subscriptionStatus` | Only contacts with this status: `never_subscribed`, `subscribed` or `unsubscribed`. |
+
+**Answer: `200 OK`.**
+
+```json
+{
+  "data": [
+    {
+      "id": "ctc_...",
+      "email": "person@example.org",
+      "subscriptionStatus": "subscribed",
+      "createdAt": "2026-12-22T09:00:00.000Z"
+    }
+  ],
+  "nextCursor": "MjAyNi0xMi0yMlQwOTowMDowMC4xMjM0NTZafGN0Y18uLi4"
+}
+```
+
+- `nextCursor` is `null` on the last page. Otherwise send it as `cursor` to get the next page. It is a closed box (see the glossary).
+- There is no search by address. An address in a URL reaches the logs of every proxy on the way. To find one contact, read the list, or keep the `id` that `POST /v1/contacts` gave you.
+- The list never gives a contact of another account.
+- Reading is not written to the activity log.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `contacts:read` scope. |
+| 400 | `invalid_request` | A query name that we do not know, a name that comes twice, a `limit` that is not digits, a `subscriptionStatus` that we do not know, or a `cursor` that is too long. The `field` names it. |
+| 400 | `invalid_limit` | The `limit` is below 1 or above 100. The `field` is `limit`. |
+| 400 | `invalid_cursor` | The `cursor` is not one that we gave you. The `field` is `cursor`. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET, POST`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `GET /v1/contacts/{id}`
+
+Reads one contact of your account by its ID. Scope: `contacts:read` (D-059).
+
+**Answer: `200 OK`.** The same fields as one item of the list.
+
+```json
+{
+  "id": "ctc_...",
+  "email": "person@example.org",
+  "subscriptionStatus": "subscribed",
+  "createdAt": "2026-12-22T09:00:00.000Z"
+}
+```
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `contacts:read` scope. |
+| 404 | `contact_not_found` | No such contact in your account. A contact of another account, an ID that is not one of ours and an ID that does not exist all give this same answer. The `field` is `id`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+Another method on this path gets `404 not_found`, as before. Changing and deleting a contact will use this path later.
+
 ## `POST /v1/contacts`
 
 Adds a contact, or finds the one you already have (D-056). Scope: `contacts:write`. Recording that a person agreed to marketing mail needs a second scope, `contacts:subscribe`.
@@ -181,7 +252,7 @@ Adds a contact, or finds the one you already have (D-056). Scope: `contacts:writ
 | 400 | `invalid_email` | The address is not valid. |
 | 400 | `invalid_note` | `subscribe` is `true` and `consentNote` is missing, empty or over 500 characters, or `consentNote` is given without `subscribe: true`. |
 | 422 | `recipient_suppressed` | `subscribe` is `true` and the address is suppressed. |
-| 405 | `method_not_allowed` | Another method. The `Allow` header says `POST`. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET, POST`. |
 
 ## `GET` and `POST /unsubscribe/<token>`
 

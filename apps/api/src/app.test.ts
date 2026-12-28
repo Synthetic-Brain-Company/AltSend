@@ -56,6 +56,12 @@ function makeFakes(overrides: Partial<AppDeps> = {}): Fakes {
     list: async () => {
       throw new Error("This test does not use the list route.");
     },
+    listContacts: async () => {
+      throw new Error("This test does not use the contact reads, and it must not list contacts.");
+    },
+    getContact: async () => {
+      throw new Error("This test does not use the contact reads, and it must not read a contact.");
+    },
     get: async () => ({
       ok: false,
       error: { code: "message_not_found", message: "No email with this ID.", field: "id" },

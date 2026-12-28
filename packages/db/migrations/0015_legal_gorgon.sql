@@ -1,0 +1,1 @@
+CREATE INDEX "contacts_account_id_created_at_idx" ON "contacts" USING btree ("account_id","created_at","id");

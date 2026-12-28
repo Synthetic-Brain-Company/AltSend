@@ -4,6 +4,26 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 60: Reading contacts (branch `feat/read-contacts`)
+
+**Date:** 2026-12-28
+**Scope:** The second of the five stacked pieces ("Pick next five"). It starts from `feat/list-emails` (PR 61), so it uses the same cursor and page rules. Merge PR 61 first, with a merge commit.
+**Done:**
+- `packages/core/src/read-contacts.ts`: `listContactsAs` (newest first, one page at a time, filter by `subscriptionStatus`) and `getContactAs` (by ID). Scope `contacts:read`.
+- `packages/core/src/cursor.ts`: the limit and cursor checks moved into one function, `readPage`, and the email list uses it too.
+- `apps/api`: `GET /v1/contacts` and `GET /v1/contacts/{id}`. The wrong-method answer on `/v1/contacts` now says `Allow: GET, POST`.
+- New scope `contacts:read` and new error code `contact_not_found` (404). None removed.
+- Migration `0015`: one index on `contacts (account_id, created_at, id)`.
+- Docs: the two routes in `docs/API.md`, D-059, the glossary scope line, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** `0015` (one additive `CREATE INDEX`; I read the SQL).
+**Existing tests:** none removed or skipped. **One was changed on purpose:** `apps/api/src/contacts-app.test.ts` had a test that GET, PUT, DELETE and PATCH on `/v1/contacts` are `405` with `Allow: POST`. GET is now a real route, so the list is PUT, DELETE and PATCH, and `Allow` says `GET, POST`. New tests cover GET. Four test files also got two more fake dependencies, which only adds.
+**Decisions:** D-059 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1163 passed, `pnpm test:db` 546 passed, `pnpm test:workers` all pass (api 79), `pnpm db:check` no drift. **Test strength:** 39 deliberate breaks. 38 were caught at first. One survived: removing the sort by ID for ties. With the new index, Postgres already gives ties in ID order, so the test passed by plan and by luck. I made the tie test use chosen IDs, made out of order, and read again with the index switched off. The break is now caught every time (four runs). The same weakness is in the email list test (PR 61), and I fix it there.
+**Not checked:** a large table. The index is there, but I did not measure it.
+
+---
+
 ## Session 59: Listing emails (branch `feat/list-emails`)
 
 **Date:** 2026-12-28

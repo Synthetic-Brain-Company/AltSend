@@ -1,12 +1,10 @@
 import { and, contacts, type Db, desc, eq, messages, sql } from "@altsend/db";
 import type { KeyCaller } from "./api-keys.js";
-import { decodeCursor, encodeCursor, timeText } from "./cursor.js";
+import { encodeCursor, readPage, timeText } from "./cursor.js";
 import type { MessageView } from "./get-message.js";
 import type { ServiceError } from "./send-transactional.js";
 
-// How many emails a page holds when the caller does not say, and the most it may ask for.
-export const DEFAULT_PAGE_SIZE = 20;
-export const MAX_PAGE_SIZE = 100;
+export { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE } from "./cursor.js";
 
 const MESSAGE_ID = /^msg_[0-9A-Za-z]{24}$/;
 
@@ -45,33 +43,9 @@ export async function listMessagesAs(
     };
   }
 
-  const limit = input.limit ?? DEFAULT_PAGE_SIZE;
-  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE_SIZE) {
-    return {
-      ok: false,
-      error: {
-        code: "invalid_limit",
-        message: `The limit must be a whole number from 1 to ${MAX_PAGE_SIZE}. Change it and try again.`,
-        field: "limit",
-      },
-    };
-  }
-
-  let after: { time: string; id: string } | null = null;
-  if (input.cursor !== undefined) {
-    after = decodeCursor(input.cursor, MESSAGE_ID);
-    if (after === null) {
-      return {
-        ok: false,
-        error: {
-          code: "invalid_cursor",
-          message:
-            "This cursor is not valid. Send the nextCursor from the last page as it is, or leave it out to start again.",
-          field: "cursor",
-        },
-      };
-    }
-  }
+  const request = readPage(input, MESSAGE_ID);
+  if (!request.ok) return request;
+  const { limit, after } = request;
 
   const { accountId } = caller;
   const rows = await db
