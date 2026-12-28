@@ -2,6 +2,40 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-055: A reject and a delivery delay are kept
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "You say. Pick the next 5 PRs and build". This is the third of the five. D-037 listed these two SES events as "not built". How they are handled is the agent's design. Please review once.
+
+**The problem.** Two kinds of SES news were thrown away:
+- **Reject.** SES took the email, then refused to send it, for example because it found a virus. The email stayed `sent` for ever. Nobody could see that it never went out.
+- **Delivery delay.** SES could not deliver yet and will try again. A customer could not see that.
+
+**What happens now**
+- The edge Worker queues both. The job holds only our message ID, the type and the time. The reason that SES gives is **not kept**, so no text from outside enters our data.
+- **A reject** moves an email that is still `queued` or `sent` to `failed`, with the failure code `ses_reject_event`. This is the one place where a status goes down, and it is safe: SES never rejects and delivers the same email. An email that is already `delivered`, `bounced` or `complained` is not touched, and an email that already failed keeps its first failure code.
+- **A reject does not suppress the address.** The address did nothing wrong. The fault is in our content or on our side.
+- **A delivery delay** is saved as an event and changes nothing else. The email stays `sent`. A later delivery or bounce still moves it as before.
+- Both are written to the activity log as `email.reject` and `email.delivery_delay`, by ID only, as the other events are.
+- Both can be repeated safely. A second news item of the same type for the same email is one event. This means **only the first delay of an email is kept**, even if SES delays it twice. I think this is enough: the first delay says "this is slow", and the final delivery or bounce says what happened.
+- **A migration** adds the two values `reject` and `delivery_delay` to the event type list. It only adds values, so it is safe to run on live data.
+
+**What did not change**
+- `Rendering Failure` is still dropped. It comes only from SES templates, and we never use them: we send our own finished mail.
+- Opens, clicks, sends and subscription news are still dropped (D-012).
+- The auto-pause counts. A reject is not a bounce and not a complaint. It counts as neither.
+
+**One side effect.** A rejected email is no longer `sent`, so it leaves the count of sent mail that the bounce rate divides by. The rate rises a little, never falls. I think this is right: the email never went out.
+
+**What this does not do yet**
+- No one is told about a rejected email (D-018 item 3). It shows in `GET /v1/emails/{id}` (D-054).
+- No retry of a rejected email. A person decides.
+
+Open questions for Mridu:
+1. **Should a rejected email be marked `failed`?** I think yes. The other option is a new status, `rejected`. A new status would change every list of statuses, so I kept `failed` and gave it its own code.
+2. **Should only the first delay be kept?** I think yes. Keeping each delay needs a different key for each one.
+3. **Should we tell the customer when SES rejects their mail?** A reject on a customer's mail is rare and may mean our own content scanner flagged it. I think we should, but it needs the "tell an owner" piece (D-018 item 3).
+
 ## D-054: Reading one email, `GET /v1/emails/{id}`
 
 **Date:** 2026-12-28
@@ -625,7 +659,7 @@ Open questions for Mridu:
 - `Bounce` with `bounceType` `Permanent` → `hard_bounce` (suppresses the address).
 - `Bounce` with `Transient` → `soft_bounce` (does not suppress, D-012).
 - `Bounce` with `Undetermined` → `soft_bounce`. I chose this because a block on an address needs a clear reason. This is question 1.
-- Anything else (`Send`, `Open`, `Click`, `Reject`, `DeliveryDelay`, `Subscription`, `Rendering Failure`) is answered 200 and dropped. Opens and clicks need their own rule (D-012 question 3).
+- Anything else (`Send`, `Open`, `Click`, `Subscription`) is answered 200 and dropped. (`Reject` and `DeliveryDelay` were dropped here too, until D-055. `Rendering Failure` is still dropped.) Opens and clicks need their own rule (D-012 question 3).
 - Mail that has no `message_id` tag, or an ID that is not valid, is answered 200 and dropped. It was not sent by us.
 
 **The key of an event.** `recordEmailEvent` saves the same key once. I use `ses:<type>:<our message ID>`, and not the EventBridge ID, because I could not confirm that EventBridge keeps the same ID when it sends the same news again. With this key, a repeat is one event whatever ID it carries. The cost: a second complaint for the same message is not saved. It would add nothing, because the address is already suppressed.
@@ -653,7 +687,7 @@ Open questions for Mridu:
 **Not done here.**
 - The EventBridge rule, its connection and API destination, the SES configuration set and its event destination, and the route or domain of the edge Worker. These belong in `infra/` (OpenTofu), which is not started. The two settings `SES_EVENTS_SECRET` and `SES_EVENTS_MAX_BYTES` are not in `wrangler.jsonc` on purpose.
 - The 5-minute check that pauses a stream after too many bounces or complaints (`checkAutoPause` exists, the job that calls it does not).
-- `Reject`, `Rendering Failure` and `DeliveryDelay`. A message that SES rejects stays `sent`. A person cannot see why.
+- `Reject`, `Rendering Failure` and `DeliveryDelay`. A message that SES rejects stays `sent`. A person cannot see why. (`Reject` and `DeliveryDelay` are built in D-055. `Rendering Failure` is not needed: we use no SES templates.)
 - An alert for the dead-letter queue.
 - A test that sends news through the real queue from the edge Worker to the pipeline Worker. Each side is tested against the same job checker.
 - No deploy.
@@ -1432,7 +1466,7 @@ Open questions for Mridu:
 `recordEmailEvent` in `packages/core` saves what happened to one email after we sent it. It is the base for the SES events path. The edge Worker will verify an SES event and call this. Verifying is not done here. (Built in D-037.)
 
 - **A new table, `email_events`** (`evt_` IDs). One row per event: the message, the type, a key from the source, the time the source gave, and the time we saved it. The same key twice in one account is one event, enforced by the database. The message must be in the same account, also enforced by the database. The migration is additive. It adds one type, one table and one unique key on `messages (account_id, id)`, which cannot fail because `id` is already unique. Drizzle wrote the new foreign key before the unique key it needs, so I moved that one line by hand. The migration test caught it.
-- **Types:** `delivered`, `hard_bounce`, `soft_bounce`, `complaint`.
+- **Types:** `delivered`, `hard_bounce`, `soft_bounce`, `complaint`. (`reject` and `delivery_delay` were added in D-055.)
 - **Hard bounces and complaints suppress the address at once**, with the reason `bounce` or `complaint`. The address comes from our own contact row, never from the event. The first suppression reason stays.
 - **A soft bounce does not suppress.** It is saved and the status stays. A full mailbox is not a reason to block an address forever. This is my answer to D-007 question 2. Please confirm.
 - **The status only moves up:** queued, sent, delivered, bounced, complained. SES events can arrive late or out of order, so a late "delivered" cannot undo a bounce. A complaint is the last word. The rule is in one SQL statement, so two events at once cannot undo each other.

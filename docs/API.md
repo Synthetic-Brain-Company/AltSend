@@ -78,9 +78,9 @@ Reads one email of your account. Scope: `emails:read` (D-054). A key with only `
 }
 ```
 
-- `status` is `queued`, `sent`, `delivered`, `bounced`, `complained` or `failed`. It only moves up: a late "delivered" never undoes a bounce.
+- `status` is `queued`, `sent`, `delivered`, `bounced`, `complained` or `failed`. It only moves up: a late "delivered" never undoes a bounce. The one exception is a reject, which moves `queued` or `sent` to `failed`.
 - `fromName` is `null` when the email was sent from a plain address. `sentAt` is `null` until SES takes the email. `failureCode` is a short code such as `recipient_suppressed`, or `null`.
-- `events` is what SES told us, oldest first, at most 100. `type` is `delivered`, `hard_bounce`, `soft_bounce` or `complaint`.
+- `events` is what SES told us, oldest first, at most 100. `type` is `delivered`, `hard_bounce`, `soft_bounce`, `complaint`, `reject` or `delivery_delay`. A `reject` means SES took the email and then refused to send it, and the status is then `failed` with the failure code `ses_reject_event`. A `delivery_delay` means SES will try again, and changes nothing else (D-055).
 - Reading is not written to the activity log.
 
 **Errors**
