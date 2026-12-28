@@ -7,7 +7,12 @@ import type { Actor, ServiceError } from "./send-transactional.js";
 
 // Add a scope here when a route or tool needs one. Never remove or rename one: keys already
 // hold them (CLAUDE.md, rule 8).
-export const API_KEY_SCOPES = ["emails:send", "emails:read"] as const;
+export const API_KEY_SCOPES = [
+  "emails:send",
+  "emails:read",
+  "contacts:write",
+  "contacts:subscribe",
+] as const;
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
 
 // Who is calling. The account comes from the key and from nowhere else, so a caller cannot ask

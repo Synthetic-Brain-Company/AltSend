@@ -50,6 +50,9 @@ function makeFakes(options: { caller?: KeyCaller; get?: AppDeps["get"] } = {}): 
     enqueue: async () => {
       throw new Error("The read route must not queue.");
     },
+    upsertContact: async () => {
+      throw new Error("The read route must not write contacts.");
+    },
     get:
       options.get ??
       (async (who, input): Promise<GetMessageResult> => {

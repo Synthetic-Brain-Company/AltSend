@@ -2,6 +2,36 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-056: Adding a contact, `POST /v1/contacts`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "You say. Pick the next 5 PRs and build". This is the fourth of the five. It is the base of the MCP tool `upsert_contact`. The route, the two scopes and the consent rule are the agent's design. **This one touches consent, so please read the questions.**
+
+Until now a contact could be made only by a transactional send, and a person could be subscribed only by code in core. A customer had no way to add a contact, or to record that a person agreed to marketing mail.
+
+- **The route:** `POST /v1/contacts`, with an email, and optionally `subscribe` and `consentNote`. The contract is in `docs/API.md`. It is additive.
+- **Two new scopes.** `contacts:write` adds or finds a contact. `contacts:subscribe` is needed on top of it to record consent. A key made only to add contacts, such as one for an agent, **cannot subscribe anyone**. The customer chooses which keys get `contacts:subscribe`.
+- **A new contact is `never_subscribed`,** the same as one that a transactional send makes. Marketing goes only to a contact with a stored opt-in (CLAUDE.md, rule 4).
+- **`subscribe: true` uses `recordOptIn`** (D-008) with the source `api`. It saves one consent row, with the note, and logs `contact.subscribed` by the key. A note is **required**, so every opt-in made through the API says how the person agreed. This is stricter than `recordOptIn`, where a note is optional.
+- **All checks come first.** A key without the scope, a bad address or a missing note changes nothing. No contact is made by a refused call.
+- **A suppressed address can be added as a plain contact but cannot be subscribed.** The answer is `recipient_suppressed`. This keeps "nothing re-adds a suppressed address". A person who unsubscribed stays out.
+- **The route never unsubscribes and never deletes.** `subscribe: false` leaves the status alone. Unsubscribing and deleting have their own paths (D-007, and the approval gate for deleting).
+- **It is safe to repeat.** The same call twice gives one contact and one consent row. Five at once do too. The route does not read an `Idempotency-Key`, because it needs none.
+- **A new contact is logged as `contact.created`** by the key, with the contact's ID. The log holds no address.
+- **The address is stored in lower case,** and the answer shows it that way.
+
+**What this does not do yet**
+- No list, no read of one contact, no change of other fields, and no delete. A contact has only an address and a status today.
+- No limit on how many contacts one key may add, and no approval for an import of more than 1,000 (CLAUDE.md, rule 2). This route adds one contact per call. The import is its own piece, and it needs the approval gate.
+- No MCP tool. The MCP server needs a new package, which needs your approval.
+- No way to make a key with these scopes through the API.
+
+Open questions for Mridu:
+1. **Should an API key be able to record consent at all?** The customer's own sign-up form needs it, and the source `api` was made for it (D-008). But a key that says "this person agreed" is a claim that we cannot check. I made it a separate scope with a required note, so it is easy to give to a back end and hard to give to an agent by mistake. I think this is right. If you prefer, we can remove `subscribe` for now, and subscribe only from a hosted form, which is not built.
+2. **Should agent keys ever get `contacts:subscribe`?** CLAUDE.md says text from outside is untrusted, and an agent may read a list from a web page. I think the dashboard should refuse to give this scope to an agent key, and the MCP tool `upsert_contact` should not offer `subscribe`. That belongs to the piece that makes keys and the MCP server.
+3. **Is a note enough proof?** Same as D-008 question 2. Double opt-in is not built.
+4. **The route does not read an `Idempotency-Key`.** The rule says every create route accepts one. This route repeats safely without it. Do you want it to read one anyway?
+
 ## D-055: A reject and a delivery delay are kept
 
 **Date:** 2026-12-28

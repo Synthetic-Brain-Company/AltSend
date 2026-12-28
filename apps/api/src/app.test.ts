@@ -50,6 +50,9 @@ function makeFakes(overrides: Partial<AppDeps> = {}): Fakes {
     enqueue: async (job) => {
       fakes.jobs.push(job);
     },
+    upsertContact: async () => {
+      throw new Error("This test does not use the contacts route.");
+    },
     get: async () => ({
       ok: false,
       error: { code: "message_not_found", message: "No email with this ID.", field: "id" },
