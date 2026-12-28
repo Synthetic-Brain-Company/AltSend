@@ -93,6 +93,9 @@ function makeFakes(
     listConsents: async () => {
       throw new Error("The event search must not list consent records.");
     },
+    listPauses: async () => {
+      throw new Error("The event search must not list pauses.");
+    },
     searchEvents:
       options.searchEvents ??
       (async (who, input): Promise<SearchEventsResult> => {

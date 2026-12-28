@@ -17,6 +17,8 @@ import type {
   ListKeysResult,
   ListMessagesInput,
   ListMessagesResult,
+  ListPausesInput,
+  ListPausesResult,
   ListSendersInput,
   ListSendersResult,
   ListSuppressionsInput,
@@ -60,6 +62,7 @@ export type AppDeps = {
   readActivity: (caller: KeyCaller, input: ReadActivityInput) => Promise<ReadActivityResult>;
   listKeys: (caller: KeyCaller, input: ListKeysInput) => Promise<ListKeysResult>;
   listConsents: (caller: KeyCaller, input: ListConsentsInput) => Promise<ListConsentsResult>;
+  listPauses: (caller: KeyCaller, input: ListPausesInput) => Promise<ListPausesResult>;
   enqueue: (job: Job) => Promise<void>;
   upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
 };
@@ -119,6 +122,17 @@ const queryTime = z
     const ms = Date.parse(value);
     return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 19) === value.slice(0, 19);
   }, "must be a real time");
+
+// The query of GET /v1/streams/pauses (D-069). The same rules as the other lists.
+const listPausesQuery = z.strictObject({
+  limit: z
+    .string()
+    .regex(/^\d{1,4}$/, "must be a whole number")
+    .optional(),
+  cursor: z.string().max(200).optional(),
+  stream: z.enum(["transactional", "marketing"]).optional(),
+  status: z.enum(["active", "lifted"]).optional(),
+});
 
 // The query of GET /v1/contacts/{id}/consents (D-068). The same rules as the other lists.
 const listConsentsQuery = z.strictObject({
@@ -860,6 +874,38 @@ export function createApp(deps: AppDeps) {
   });
 
   app.all("/v1/senders", (c) => {
+    c.header("Allow", "GET");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET for this route.",
+    });
+  });
+
+  // Lists the stream pauses of the account, newest first, one page at a time (D-069).
+  app.get("/v1/streams/pauses", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    // The scope is checked before the query. Core checks it again. A door cannot skip it.
+    if (!auth.caller.scopes.includes("emails:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot read emails. Use a key with the emails:read scope.",
+      });
+    }
+    const query = readQuery(new URL(c.req.url).searchParams, listPausesQuery);
+    if (!query.ok) return reply(c, query.error);
+    const { limit, cursor, stream, status } = query.data;
+    const page = await deps.listPauses(auth.caller, {
+      ...(limit === undefined ? {} : { limit: Number(limit) }),
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(stream === undefined ? {} : { stream }),
+      ...(status === undefined ? {} : { status }),
+    });
+    if (!page.ok) return reply(c, page.error);
+    return c.json({ data: page.pauses, nextCursor: page.nextCursor }, 200);
+  });
+
+  app.all("/v1/streams/pauses", (c) => {
     c.header("Allow", "GET");
     return reply(c, {
       code: "method_not_allowed",

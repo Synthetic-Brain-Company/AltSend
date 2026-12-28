@@ -354,6 +354,8 @@ export const streamPauses = pgTable(
     uniqueIndex("stream_pauses_one_active_idx")
       .on(t.accountId, t.stream)
       .where(sql`${t.liftedAt} is null`),
+    // For the pause history, newest first (D-069).
+    index("stream_pauses_account_id_created_at_idx").on(t.accountId, t.createdAt, t.id),
   ],
 );
 

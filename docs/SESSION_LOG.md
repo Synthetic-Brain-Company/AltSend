@@ -4,6 +4,25 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 70: The history of stream pauses (branch `feat/list-pauses`)
+
+**Date:** 2026-12-28
+**Scope:** The second of five stacked pieces (third round). It starts from `feat/read-consents` (PR 71). Merge PR 71 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/list-pauses.ts`: `listPausesAs`, newest first, one page at a time, filters `stream` and `status`. Scope `emails:read`.
+- `apps/api`: `GET /v1/streams/pauses`.
+- A new index on `stream_pauses` (account, time, ID) and its migration.
+- Docs: the route in `docs/API.md`, D-069, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none.
+**Migrations:** `0018_robust_silver_samurai.sql`, one `CREATE INDEX`. I read the SQL. It is additive.
+**Existing tests:** none removed, skipped, loosened or changed. Twelve test files got one more fake dependency (`listPauses`), which only adds.
+**Decisions:** D-069 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1516 passed, `pnpm test:db` 772 passed, `pnpm test:workers` all pass (api 215), `pnpm db:check` no drift.
+**Test strength:** 33 deliberate breaks, all caught.
+
+---
+
 ## Session 69: Reading the consent records of a contact (branch `feat/read-consents`)
 
 **Date:** 2026-12-28

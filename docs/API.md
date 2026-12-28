@@ -1,6 +1,6 @@
 # API
 
-**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Sixteen `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054), `GET /v1/events` (D-060), `GET /v1/stats` (D-062), `GET /v1/suppressions` (D-063), `GET /v1/streams` (D-064), `GET /v1/senders` (D-065), `GET /v1/activity` (D-066), `GET /v1/keys` (D-067), `GET /v1/contacts/{id}/consents` (D-068), `GET /v1/domains` (D-061), `GET /v1/domains/{id}` (D-061), `GET /v1/contacts` (D-059), `GET /v1/contacts/{id}` (D-059) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
+**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Seventeen `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054), `GET /v1/events` (D-060), `GET /v1/stats` (D-062), `GET /v1/suppressions` (D-063), `GET /v1/streams` (D-064), `GET /v1/senders` (D-065), `GET /v1/activity` (D-066), `GET /v1/keys` (D-067), `GET /v1/contacts/{id}/consents` (D-068), `GET /v1/streams/pauses` (D-069), `GET /v1/domains` (D-061), `GET /v1/domains/{id}` (D-061), `GET /v1/contacts` (D-059), `GET /v1/contacts/{id}` (D-059) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
 
 ## Rules for every route
 
@@ -399,6 +399,53 @@ A stream pauses by itself when its bounce rate or complaint rate is too high, or
 | 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
 | 403 | `missing_scope` | The key has no `emails:read` scope. |
 | 400 | `invalid_request` | Any query name. The route takes none. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `GET /v1/streams/pauses`
+
+Lists the pauses of your streams, newest first, one page at a time. Scope: `emails:read` (D-069). `GET /v1/streams` says where each stream stands now. This list is the history behind it: when each stream was paused, why, and when a person lifted the pause. A key without the scope gets `403 missing_scope`.
+
+**Query.** All fields are optional. A name we do not know is refused, and so is a name that comes twice.
+
+| Field | Meaning |
+|---|---|
+| `limit` | How many pauses in a page: a whole number from 1 to 100. The default is 20. |
+| `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
+| `stream` | Only pauses of this stream: `transactional` or `marketing`. |
+| `status` | `active` for pauses that are on, `lifted` for pauses that a person lifted. Leave it out for both. |
+
+**Answer: `200 OK`.**
+
+```json
+{
+  "data": [
+    {
+      "id": "pau_...",
+      "stream": "marketing",
+      "reason": "complaint_rate",
+      "pausedAt": "2026-12-22T09:00:00.000Z",
+      "liftedAt": null
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+- `reason` is `bounce_rate`, `complaint_rate` or `ses_block`.
+- `liftedAt` is `null` while the pause is on. A stream has at most one active pause.
+- `nextCursor` is `null` on the last page.
+- Reading is not written to the activity log.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `emails:read` scope. |
+| 400 | `invalid_request` | A query name that we do not know, a name that comes twice, a `limit` that is not digits, a `stream` or `status` that we do not know, or a `cursor` that is too long. The `field` names it. |
+| 400 | `invalid_limit` | The `limit` is below 1 or above 100. The `field` is `limit`. |
+| 400 | `invalid_cursor` | The `cursor` is not one that we gave you. The `field` is `cursor`. |
 | 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 

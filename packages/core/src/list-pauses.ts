@@ -1,0 +1,93 @@
+import { and, type Db, desc, eq, isNotNull, isNull, sql, streamPauses } from "@altsend/db";
+import type { KeyCaller } from "./api-keys.js";
+import { encodeCursor, readPage, timeText } from "./cursor.js";
+import type { PauseReason, StreamName } from "./pause-stream.js";
+import type { ServiceError } from "./send-transactional.js";
+
+const PAUSE_ID = /^pau_[0-9A-Za-z]{24}$/;
+
+// What a customer may see about one pause of a stream (D-069). A pause is active until a person
+// lifts it. Lifted pauses stay as history.
+export type PauseRead = {
+  id: string;
+  stream: StreamName;
+  reason: PauseReason;
+  pausedAt: Date;
+  // The time a person lifted the pause, or null while it is active.
+  liftedAt: Date | null;
+};
+
+export type ListPausesInput = {
+  limit?: number;
+  // The `nextCursor` of the page before.
+  cursor?: string;
+  stream?: StreamName;
+  // Only pauses that are on, or only pauses that were lifted.
+  status?: "active" | "lifted";
+};
+
+export type ListPausesResult =
+  { ok: true; pauses: PauseRead[]; nextCursor: string | null } | { ok: false; error: ServiceError };
+
+// Lists the stream pauses of the caller's account, newest first, one page at a time (D-069). It
+// checks the `emails:read` scope, and the account comes from the caller. `GET /v1/streams` says
+// where each stream stands now. This list is the history behind it. Reading is not written to the
+// activity log (D-054).
+export async function listPausesAs(
+  db: Db,
+  caller: KeyCaller,
+  input: ListPausesInput,
+): Promise<ListPausesResult> {
+  if (!caller.scopes.includes("emails:read")) {
+    return {
+      ok: false,
+      error: {
+        code: "missing_scope",
+        message: "This API key cannot read emails. Use a key with the emails:read scope.",
+      },
+    };
+  }
+  const request = readPage(input, PAUSE_ID);
+  if (!request.ok) return request;
+  const { limit, after } = request;
+
+  const rows = await db
+    .select({
+      id: streamPauses.id,
+      stream: streamPauses.stream,
+      reason: streamPauses.reason,
+      pausedAt: streamPauses.createdAt,
+      liftedAt: streamPauses.liftedAt,
+      pausedAtText: timeText(streamPauses.createdAt),
+    })
+    .from(streamPauses)
+    .where(
+      and(
+        eq(streamPauses.accountId, caller.accountId),
+        input.stream === undefined ? undefined : eq(streamPauses.stream, input.stream),
+        input.status === undefined
+          ? undefined
+          : input.status === "active"
+            ? isNull(streamPauses.liftedAt)
+            : isNotNull(streamPauses.liftedAt),
+        after === null
+          ? undefined
+          : sql`(${streamPauses.createdAt}, ${streamPauses.id}) < (${after.time}::timestamptz, ${after.id})`,
+      ),
+    )
+    // The ID only breaks a tie between two pauses made in the same microsecond. It is never used
+    // as an order by itself.
+    .orderBy(desc(streamPauses.createdAt), desc(streamPauses.id))
+    // One more than a page, to learn if there is a next page.
+    .limit(limit + 1);
+
+  const page = rows.slice(0, limit);
+  const last = page[page.length - 1];
+  const nextCursor =
+    rows.length > limit && last !== undefined ? encodeCursor(last.pausedAtText, last.id) : null;
+  return {
+    ok: true,
+    pauses: page.map(({ pausedAtText: _time, ...pause }) => pause),
+    nextCursor,
+  };
+}

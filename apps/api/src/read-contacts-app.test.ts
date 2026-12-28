@@ -101,6 +101,9 @@ function makeFakes(
     listConsents: async () => {
       throw new Error("The contact reads must not list consent records.");
     },
+    listPauses: async () => {
+      throw new Error("The contact reads must not list pauses.");
+    },
     listContacts:
       options.listContacts ??
       (async (who, input): Promise<ListContactsResult> => {
