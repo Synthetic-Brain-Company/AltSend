@@ -2,6 +2,45 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-052: Lifting a pause, and counting from the lift
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "You say" and chose "Lift a pause" from four options. The rules come from D-016 item 2 (an owner or an admin lifts a pause) and D-018 item 11 (only mail after the lift counts), which Mridu confirmed. How they are built is the agent's design. Please review once.
+
+Until now a pause could not be lifted. A stream that stopped for bounces or complaints stayed stopped for good, unless someone edited the database by hand. Now a person can lift it, and the auto-pause check does not stop the stream again over the same old mail.
+
+**Who may lift**
+- **Only a person who is an owner or an admin.** A developer, a marketer and every agent key are refused, even a key with every scope. The check is in `liftStreamPause` in `packages/core`, so the API, the dashboard and the MCP server cannot skip it.
+- **A new caller type, `PersonCaller`:** the account, the user ID and a role (`owner`, `admin`, `developer`, `marketer`, from D-016). Sign-in is not built, so nothing makes one in production yet. A key still has scopes and never a role.
+- **A new error code, `missing_role`** (403): "Only an owner or an admin can lift a pause. Ask one of them to do it." It is added to the API's list. Nothing was renamed or removed.
+- **The approval gate.** D-016 says "through the approval gate", and that gate does not exist. I read it this way: the owner or admin who lifts the pause is the person who approves, so no second step is needed. An agent can never do it. This is question 1 below.
+
+**What a lift does**
+- It lifts the active pause on **one stream of the caller's account**. The account comes from the caller only, so another account's pause cannot be named or touched. The other stream stays as it was.
+- The pause row stays as history (`lifted_at` is set). A later pause is a new row.
+- The activity log gets `stream.lifted.<stream>`, naming the pause and the person by ID. It holds no address.
+- The stream sends again at once. Mail that waited in the queue while the stream was paused goes out when its job retries.
+- A second call finds no active pause and changes nothing (`lifted: false`). Five calls at once make one lift and one log entry.
+- Any reason can be lifted, also `ses_block`. If SES still blocks the account, the next send fails again and the stream pauses again.
+
+**What the check counts after a lift** (`checkAutoPause`)
+- It looks up the **latest lift of that stream** in that account. A stream that was never lifted counts as before.
+- Only mail that **SES took after the lift** counts: the sent count and the 500-email bounce window both use the time SES took the email (`sent_at`). An email that was queued before the lift but taken after it counts, because it is new mail for the stream. An email with no SES time does not count.
+- A complaint still counts by **the time it arrived** (D-015), but not before the lift. So a late complaint about old mail counts if it arrives after the lift. I think that is right: it is real news.
+- The 30-day window still applies. A lift older than 30 days changes nothing.
+- While a stream is paused again after a lift, the check still counts from the last lift.
+
+**What this does not do yet**
+- **No route and no button.** A route needs a signed-in person, and sign-in is not built. The function is tested through core only.
+- **No one is told** when a stream pauses or when it is lifted (D-018 item 3).
+- **No request step.** An agent cannot ask for a lift, and a developer cannot ask an owner.
+- **No written reason** for a lift.
+
+Open questions for Mridu:
+1. **Is a direct lift by an owner or an admin enough, or do you want a request and approve step?** I think a direct lift is enough: the person who clicks is the person who approves. A request step (an agent or a developer asks, an owner approves) is a bigger piece that also covers other approvals, so it can come with the approval gate.
+2. **Should a lift need a written reason that is kept in the log?** I think not yet. Free text can hold an address, and the log must not. A fixed list of reasons could come later.
+3. **Should mail that waited during the pause count after the lift?** I think yes. It is sent after the lift, and bad news about it should be able to pause the stream again.
+
 ## D-051: The unsubscribe page
 
 **Date:** 2026-12-28
@@ -88,7 +127,7 @@ A stream that is already paused is looked at again. That is safe: the first paus
 
 **What it does not do**
 - **No one is told.** The email to owners and admins and the dashboard banner (D-018 item 3) are not built. A paused stream is only visible in the database, the activity log and the send refusals.
-- **Lifting a pause is not built.** After a lift, the same old mail would pause the stream again at once (D-018 item 11). Fix that when lifting is built.
+- **Lifting a pause was not built here.** It is built now, with the count from the lift (D-052).
 - **Marketing bounces are not judged** (they are judged per send, and broadcasts do not exist). Marketing complaints are judged.
 - **An SES account block is not turned into a `ses_block` pause** yet.
 - **A stream with no new news is not judged.** A stream that stays quiet keeps its state.
@@ -996,7 +1035,7 @@ These answers close the open questions in D-019, D-020, D-021, D-022, D-023 and 
 10. **A message does not point back to its sender identity yet.** It keeps the address and the name. No `sender_id` column. Built. (D-021 question 2)
 
 **Pauses (D-019)**
-11. **After a person lifts a pause, only mail sent after the lift counts.** The same old bounces must not stop the stream again at once. **Not built.** Lifting is not built. When it is, `checkAutoPause` must count from the lift time. (D-019 question 1)
+11. **After a person lifts a pause, only mail sent after the lift counts.** The same old bounces must not stop the stream again at once. **Not built.** Lifting is not built. When it is, `checkAutoPause` must count from the lift time. (D-019 question 1) **Built:** see D-052.
 12. **The last-500-emails window has no age limit.** The job checks only streams that sent mail since the last check, so old mail is rarely a problem. Built. (D-019 question 2)
 
 **Older questions (D-002, D-005, D-006, D-008, D-012)**
@@ -1231,7 +1270,7 @@ Mridu answered 16 questions. Fifteen took the agent's recommendation. One was le
 
 **Auto-pause (D-013, D-014, D-015)**
 1. **A transactional stream may pause** on its own numbers. A person is alerted at once. (Built: the pause. Not built: the alert.)
-2. **An owner or an admin may lift a pause,** through the approval gate. A developer, a marketer or an agent key never can. (Not built.)
+2. **An owner or an admin may lift a pause,** through the approval gate. A developer, a marketer or an agent key never can. (Built in `packages/core`: D-052. No route yet.)
 3. **`minSample` is 1,000 emails.** It goes in settings. The caller passes it to `evaluateAutoPause`. (Not built: the setting.)
 4. **A soft bounce does not suppress an address** (D-012). This is how the code works today.
 5. **A complaint counts when it arrived in the last 30 days,** even if its message is older (D-015). This is how the code works today.

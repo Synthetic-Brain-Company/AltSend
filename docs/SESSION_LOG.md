@@ -4,6 +4,27 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 53: Lifting a pause (branch `feat/lift-pause`)
+
+**Date:** 2026-12-28
+**Scope:** I offered four next pieces. Mridu said "You say", then chose "Lift a pause" from the four options. It builds D-016 item 2 and D-018 item 11.
+**Done:**
+- `packages/core`: `liftStreamPause`. Only a person who is an owner or an admin may call it. A developer, a marketer and every key are refused with the new code `missing_role`. It lifts one stream of the caller's account, keeps the pause as history, and logs `stream.lifted.<stream>` by ID.
+- `packages/core`: `PersonCaller` and the four roles (D-016). Nothing makes one in production yet, because sign-in is not built.
+- `checkAutoPause` now counts only mail that SES took after the latest lift of that stream (the sent count and the 500-email bounce window). A complaint counts by its arrival time and not before the lift. The 30-day window still applies.
+- `apps/api/src/errors.ts`: `missing_role` is 403. `packages/db`: `isNotNull` is exported. Comments in `schema.ts` and `pause-stream.ts` now say lifting exists.
+- Docs: D-052, D-016 and D-018 notes, glossary, roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none (`pnpm db:check` says no drift; I changed one comment in `schema.ts`).
+**Decisions:** D-052 (Proposed). Three open questions: a direct lift by an owner or admin is the approval, no written reason yet, and whether mail that waited during the pause counts after the lift.
+**Checked:**
+- Lint clean (184 files). Typecheck 15 of 15. `pnpm test`: 962 passed in 37 files (no new plain tests). `pnpm test:db`: 412 passed in 19 files (377 plus 35, in two new files). `pnpm test:workers`: all pass.
+- **Test strength:** 32 deliberate breaks. All 32 caught. One break (the role check written without the kind check) first looked like a break that changes nothing, but a test with an unknown caller kind that carries the owner role catches it. One of my first breaks was badly written and failed for the wrong reason, so I wrote it again properly and it is caught.
+- **Existing tests:** none changed, skipped or loosened. In `apps/api/src/errors.test.ts` I added one assertion (`missing_role` is 403) to an existing test.
+- **Not checked:** a real run in Cloudflare. There is no route and no button, so nothing calls the lift yet.
+
+---
+
 ## Session 52: The unsubscribe page (branch `feat/unsubscribe-page`)
 
 **Date:** 2026-12-28

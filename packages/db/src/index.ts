@@ -6,6 +6,7 @@ export {
   eq,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lt,
   ne,

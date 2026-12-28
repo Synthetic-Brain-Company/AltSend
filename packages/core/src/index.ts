@@ -48,6 +48,11 @@ export {
 } from "./deliver-message.js";
 export { domainOf, normalizeEmail } from "./email.js";
 export { type ActiveStream, findActiveStreams } from "./find-active-streams.js";
+export {
+  type LiftStreamPauseInput,
+  type LiftStreamPauseResult,
+  liftStreamPause,
+} from "./lift-stream-pause.js";
 export { loadSenderDomainConfig } from "./load-sender-domain-config.js";
 export {
   type PauseReason,
@@ -56,6 +61,7 @@ export {
   pauseStream,
   type StreamName,
 } from "./pause-stream.js";
+export { PERSON_ROLES, type PersonCaller, type PersonRole } from "./person-caller.js";
 export {
   type EmailEventType,
   type RecordEmailEventInput,

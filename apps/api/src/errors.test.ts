@@ -5,6 +5,7 @@ describe("errors", () => {
   it("uses 401 for a bad key, 403 for a missing scope, and 404 for a missing resource", () => {
     expect(statusFor("invalid_key")).toBe(401);
     expect(statusFor("missing_scope")).toBe(403);
+    expect(statusFor("missing_role")).toBe(403);
     expect(statusFor("sender_domain_not_found")).toBe(404);
     expect(statusFor("sender_not_found")).toBe(404);
     expect(statusFor("key_not_found")).toBe(404);

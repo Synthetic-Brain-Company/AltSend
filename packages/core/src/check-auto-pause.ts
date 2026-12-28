@@ -8,7 +8,9 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
   messages,
+  streamPauses,
 } from "@altsend/db";
 import {
   type AutoPauseConfig,
@@ -59,8 +61,13 @@ export type CheckAutoPauseResult = {
 // judged per send, and that needs broadcasts, which do not exist yet. A marketing stream is
 // told it has no sends, so the rules leave its bounce rate out.
 //
-// Not done here yet: the job that calls this, who is told, who may lift the pause, and what
-// a lifted pause counts from. After a lift, the same old mail would pause the stream again.
+// After a person lifts a pause, only mail that SES took after the lift counts (D-052). Without
+// this, the same old bounces would pause the stream again at once. The counts below use the latest
+// lift of this stream, and a stream that was never lifted counts as before. A complaint still
+// counts by the time it arrived (D-015), so a late complaint about old mail counts if it arrives
+// after the lift.
+//
+// Not done here yet: who is told when a stream pauses.
 export async function checkAutoPause(
   db: Db,
   config: CheckAutoPauseConfig,
@@ -77,13 +84,36 @@ export async function checkAutoPause(
   }
   const since = new Date(now.getTime() - WINDOW_DAYS * DAY_MS);
 
+  const [lastLift] = await db
+    .select({ liftedAt: streamPauses.liftedAt })
+    .from(streamPauses)
+    .where(
+      and(
+        eq(streamPauses.accountId, accountId),
+        eq(streamPauses.stream, stream),
+        isNotNull(streamPauses.liftedAt),
+      ),
+    )
+    .orderBy(desc(streamPauses.liftedAt))
+    .limit(1);
+  const liftedAt = lastLift?.liftedAt ?? null;
+  // Mail that SES took before the lift is not counted. A message with no `sentAt` was never taken
+  // by SES, so it cannot be counted after a lift either.
+  const afterLift = liftedAt === null ? undefined : gte(messages.sentAt, liftedAt);
+  const complaintsSince = liftedAt !== null && liftedAt > since ? liftedAt : since;
+
   const inStream = and(eq(messages.accountId, accountId), eq(messages.stream, stream));
 
   const [sentRow] = await db
     .select({ value: count() })
     .from(messages)
     .where(
-      and(inStream, inArray(messages.status, [...SENT_STATUSES]), gte(messages.createdAt, since)),
+      and(
+        inStream,
+        inArray(messages.status, [...SENT_STATUSES]),
+        gte(messages.createdAt, since),
+        afterLift,
+      ),
     );
 
   // One message counts once, even when SES sends the complaint twice.
@@ -94,7 +124,13 @@ export async function checkAutoPause(
       messages,
       and(eq(messages.accountId, emailEvents.accountId), eq(messages.id, emailEvents.messageId)),
     )
-    .where(and(inStream, eq(emailEvents.type, "complaint"), gte(emailEvents.occurredAt, since)));
+    .where(
+      and(
+        inStream,
+        eq(emailEvents.type, "complaint"),
+        gte(emailEvents.occurredAt, complaintsSince),
+      ),
+    );
 
   const sent = sentRow?.value ?? 0;
   const complaints = complaintRow?.value ?? 0;
@@ -104,7 +140,7 @@ export async function checkAutoPause(
     const latest = await db
       .select({ id: messages.id })
       .from(messages)
-      .where(and(inStream, inArray(messages.status, [...SENT_STATUSES])))
+      .where(and(inStream, inArray(messages.status, [...SENT_STATUSES]), afterLift))
       .orderBy(desc(messages.createdAt))
       .limit(bounceWindow);
     const ids = latest.map((row) => row.id);
