@@ -25,6 +25,8 @@ const settings = {
   SES_CONFIGURATION_SET: "example-config-set",
   PAUSED_RETRY_AFTER_MS: "60000",
   SES_RETRY_AFTER_MS: "5000",
+  // One test here runs the queue Worker, which needs this setting (D-053).
+  SES_BLOCK_ERROR_TYPES: "AccountSuspendedException,SendingPausedException",
   SWEEP_MIN_AGE_MS: "900000",
   SWEEP_BATCH_SIZE: "500",
   STUCK_CLAIM_MIN_AGE_MS: "900000",

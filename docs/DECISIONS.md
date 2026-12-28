@@ -28,6 +28,33 @@ Open questions for Mridu:
 2. **Is the recipient address right in the answer?** I think yes. Without it a customer cannot tell which person an email went to.
 3. **Is 100 events enough?** One email has a handful. The cap only stops a long run of soft bounces from making a huge answer.
 
+## D-053: An SES account block pauses the stream
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "You say. Pick the next 5 PRs and build". This is the first of the five. The rule comes from D-018 item 7, which Mridu confirmed: only errors that say the whole account cannot send pause a stream, the list is a setting, and the reason is `ses_block`. How it is built is the agent's design. Please review once.
+
+**The problem.** When SES says that the whole sending account cannot send, for example `AccountSuspendedException`, SES answers with a plain "refused" (HTTP 400). Until now the queue job read that as "this email is bad" and marked it **failed for good**. So while an account was blocked, every email would have been lost, one by one.
+
+**What happens now**
+- The setting `SES_BLOCK_ERROR_TYPES` lists the SES error names that mean "the whole account cannot send", separated by commas. I recommend `AccountSuspendedException,SendingPausedException` (the two names in D-018). The list can grow without a code change.
+- When SES answers with a name on the list, the email was not taken. So the job **gives the claim back, pauses the transactional stream with the reason `ses_block`, and holds the email** like any email on a paused stream. Nothing is failed and nothing is lost.
+- The next emails are held without a call to SES. New sends are refused at the door with `stream_paused` (D-014). This is the one way that CLAUDE.md allows to stop transactional mail ("an SES block").
+- The pause is lifted by an owner or an admin (D-052). The held emails go out when their jobs retry.
+- Five emails that hit the block at once make one pause. The log has one `stream.paused.transactional` entry by the system, naming the pause by ID.
+- An error that may have come after SES took the email still fails with `outcome_unknown`. It is never read as a block, so an email is never sent twice.
+- A name must be plain letters. A list entry that is not is refused when the Worker starts, and the message does not show the value.
+- The setting is **required in the queue Worker**, with no default. A missing one makes the Worker stop at the first batch, so a forgotten setting is found at once. The sweep and the auto-pause job do not need it. A message that is not on the list changes nothing: it fails or is held as before.
+
+**What this does not do yet**
+- **Marketing.** Only the transactional queue exists. The same rule must be added when the marketing queue exists.
+- **No one is told** that a stream paused (D-018 item 3).
+- **No check that the account is working again.** A person lifts the pause.
+
+Open questions for Mridu:
+1. **Our SES account is shared by all customers.** If SES blocks our whole account, each customer's stream pauses when its first email hits the block, and an owner or admin of each customer has to lift the pause. Is that acceptable? I think yes for now: a block of the whole account is rare, and the pause stops the losses at once. A later piece could add one switch for the whole platform that we lift ourselves.
+2. **Is the list of two names right?** `AccountSuspendedException` and `SendingPausedException`, from D-018. Tell me if SES gives other names for this case.
+3. **Should the stream lift itself when SES works again?** I think no. D-016 says a person lifts a pause, and a block that clears for a minute and comes back would flip the stream on and off.
+
 ## D-052: Lifting a pause, and counting from the lift
 
 **Date:** 2026-12-28
@@ -155,7 +182,7 @@ A stream that is already paused is looked at again. That is safe: the first paus
 - **No one is told.** The email to owners and admins and the dashboard banner (D-018 item 3) are not built. A paused stream is only visible in the database, the activity log and the send refusals.
 - **Lifting a pause was not built here.** It is built now, with the count from the lift (D-052).
 - **Marketing bounces are not judged** (they are judged per send, and broadcasts do not exist). Marketing complaints are judged.
-- **An SES account block is not turned into a `ses_block` pause** yet.
+- **An SES account block was not turned into a `ses_block` pause here.** It is now (D-053).
 - **A stream with no new news is not judged.** A stream that stays quiet keeps its state.
 
 **What was checked**
@@ -1243,7 +1270,7 @@ These answers close open questions in D-009, D-010, D-011, D-015 and D-017, and 
 4. **Transactional goes first** when both streams wait for the send rate. (Not built.) (D-011 question 1)
 5. **One limiter for our whole SES account, plus a cap for each account.** The caps are settings. (Not built.) (D-011 question 2)
 6. **The warm-up cap comes from a table of daily limits in settings.** The code holds no numbers. The agent proposes a safe starting list in the PR that builds it. (D-011 question 3)
-7. **Only errors that say the whole account cannot send pause a stream:** `AccountSuspendedException` and `SendingPausedException`. A throttle or a bad address does not. The list is a setting and can grow. They become the pause reason `ses_block`. (Not built.) (D-010 question 2)
+7. **Only errors that say the whole account cannot send pause a stream:** `AccountSuspendedException` and `SendingPausedException`. A throttle or a bad address does not. The list is a setting and can grow. They become the pause reason `ses_block`. (Built for the transactional queue: D-053.) (D-010 question 2)
 8. **Sender identity has three parts: the from domain, the from email and the from name.** Mridu said they live "in settings or wherever you think".
    - The agent's design (Proposed): a table of sender identities for each account. Each one belongs to a verified domain. The from email must be on that domain. The from name is the display name.
    - So display names are in the first release. The email builder needs a quoting rule for names with commas, quotes and accents, and it must refuse line breaks. (Not built.) (D-009 question 1)
