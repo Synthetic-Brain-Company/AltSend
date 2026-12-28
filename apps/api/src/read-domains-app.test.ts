@@ -128,6 +128,9 @@ function makeFakes(
     getSuppression: async () => {
       throw new Error("The domain reads must not read a suppression.");
     },
+    getKey: async () => {
+      throw new Error("The domain reads must not read a key.");
+    },
     getDomain:
       options.getDomain ??
       (async (who, input): Promise<GetDomainResult> => {

@@ -101,6 +101,9 @@ function makeFakes(options: { caller?: KeyCaller; get?: AppDeps["get"] } = {}): 
     getSuppression: async () => {
       throw new Error("The read route must not read a suppression.");
     },
+    getKey: async () => {
+      throw new Error("The read route must not read a key.");
+    },
     get:
       options.get ??
       (async (who, input): Promise<GetMessageResult> => {

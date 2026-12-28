@@ -4,6 +4,7 @@ import {
   findUnsubscribeTarget,
   getContactAs,
   getDomainAs,
+  getKeyAs,
   getMessageAs,
   getSenderAs,
   getStatsAs,
@@ -132,6 +133,7 @@ export default {
       listPauses: (caller, input) => listPausesAs(db, caller, input),
       getSender: (caller, input) => getSenderAs(db, caller, input),
       getSuppression: (caller, input) => getSuppressionAs(db, caller, input),
+      getKey: (caller, input) => getKeyAs(db, caller, input),
       enqueue: async (job) => {
         await env.TRANSACTIONAL_QUEUE.send(job);
       },

@@ -110,6 +110,9 @@ function makeFakes(
     getSuppression: async () => {
       throw new Error("The contact reads must not read a suppression.");
     },
+    getKey: async () => {
+      throw new Error("The contact reads must not read a key.");
+    },
     listContacts:
       options.listContacts ??
       (async (who, input): Promise<ListContactsResult> => {

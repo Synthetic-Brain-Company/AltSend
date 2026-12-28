@@ -97,6 +97,9 @@ function makeFakes(
     getSuppression: async () => {
       throw new Error("The add route must not read a suppression.");
     },
+    getKey: async () => {
+      throw new Error("The add route must not read a key.");
+    },
     upsertContact: async (caller, input) => {
       fakes.calls.push({ caller, input });
       return options.result ?? { ok: true, contact, created: true };
