@@ -1,0 +1,342 @@
+import type {
+  AuthenticateResult,
+  DomainRead,
+  GetDomainResult,
+  KeyCaller,
+  ListDomainsInput,
+  ListDomainsResult,
+} from "@altsend/core";
+import { describe, expect, it } from "vitest";
+import { type AppDeps, createApp } from "./app.js";
+
+// The GET /v1/domains and GET /v1/domains/{id} routes, with every dependency faked (D-061).
+const SECRET = `sk_${"A".repeat(43)}`;
+const READER: KeyCaller = {
+  kind: "key",
+  accountId: "acc_example",
+  keyId: "key_example",
+  scopes: ["domains:read"],
+};
+const OTHER_SCOPES: KeyCaller = { ...READER, scopes: ["emails:read", "contacts:read"] };
+const DOMAIN_ID = "dom_abcdefghijklmnopqrstuvwx";
+
+const domain: DomainRead = {
+  id: DOMAIN_ID,
+  name: "mail.example.com",
+  status: "verified",
+  createdAt: new Date("2026-12-22T09:00:09.000Z"),
+};
+const domainJson = {
+  id: DOMAIN_ID,
+  name: "mail.example.com",
+  status: "verified",
+  createdAt: "2026-12-22T09:00:09.000Z",
+};
+const MISSING_SCOPE = {
+  error: {
+    code: "missing_scope",
+    message: "This API key cannot read domains. Use a key with the domains:read scope.",
+  },
+};
+
+type Fakes = {
+  deps: AppDeps;
+  authenticated: string[];
+  lists: { caller: KeyCaller; input: ListDomainsInput }[];
+  gets: { caller: KeyCaller; input: { domainId: string } }[];
+};
+
+function makeFakes(
+  options: {
+    caller?: KeyCaller;
+    listDomains?: AppDeps["listDomains"];
+    getDomain?: AppDeps["getDomain"];
+  } = {},
+): Fakes {
+  const fakes: Fakes = {
+    deps: undefined as unknown as AppDeps,
+    authenticated: [],
+    lists: [],
+    gets: [],
+  };
+  const caller = options.caller ?? READER;
+  fakes.deps = {
+    maxRequestBytes: 2000,
+    authenticate: async (secret): Promise<AuthenticateResult> => {
+      fakes.authenticated.push(secret);
+      return secret === SECRET
+        ? { ok: true, caller }
+        : { ok: false, error: { code: "invalid_key", message: "The API key is not valid." } };
+    },
+    send: async () => {
+      throw new Error("The domain reads must not send.");
+    },
+    enqueue: async () => {
+      throw new Error("The domain reads must not queue.");
+    },
+    upsertContact: async () => {
+      throw new Error("The domain reads must not write contacts.");
+    },
+    get: async () => {
+      throw new Error("The domain reads must not read an email.");
+    },
+    list: async () => {
+      throw new Error("The domain reads must not list emails.");
+    },
+    listContacts: async () => {
+      throw new Error("The domain reads must not list contacts.");
+    },
+    getContact: async () => {
+      throw new Error("The domain reads must not read a contact.");
+    },
+    searchEvents: async () => {
+      throw new Error("The domain reads must not search events.");
+    },
+    listDomains:
+      options.listDomains ??
+      (async (who, input): Promise<ListDomainsResult> => {
+        fakes.lists.push({ caller: who, input });
+        return { ok: true, domains: [domain], nextCursor: "next-cursor_1" };
+      }),
+    getDomain:
+      options.getDomain ??
+      (async (who, input): Promise<GetDomainResult> => {
+        fakes.gets.push({ caller: who, input });
+        return { ok: true, domain };
+      }),
+  };
+  return fakes;
+}
+
+const call = (fakes: Fakes, path: string, init: { method?: string; auth?: string | null } = {}) =>
+  createApp(fakes.deps).request(path, {
+    method: init.method ?? "GET",
+    headers: init.auth === null ? {} : { authorization: init.auth ?? `Bearer ${SECRET}` },
+  });
+
+describe("GET /v1/domains", () => {
+  it("answers 200 with the page, with dates as ISO text and no store header", async () => {
+    const fakes = makeFakes();
+    const response = await call(fakes, "/v1/domains");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual({ data: [domainJson], nextCursor: "next-cursor_1" });
+  });
+
+  it("answers an empty page and a null cursor at the end of the list", async () => {
+    const fakes = makeFakes({
+      listDomains: async () => ({ ok: true, domains: [], nextCursor: null }),
+    });
+    expect(await (await call(fakes, "/v1/domains")).json()).toEqual({
+      data: [],
+      nextCursor: null,
+    });
+  });
+
+  it("gives core the caller from the key, and only the fields that were sent", async () => {
+    const fakes = makeFakes();
+    await call(fakes, "/v1/domains");
+    expect(fakes.lists).toEqual([{ caller: READER, input: {} }]);
+    expect(fakes.authenticated).toEqual([SECRET]);
+  });
+
+  it("gives core the limit as a number, and the cursor and status as they are", async () => {
+    const fakes = makeFakes();
+    await call(fakes, "/v1/domains?limit=25&cursor=abc_-123&status=pending");
+    expect(fakes.lists[0]?.input).toEqual({ limit: 25, cursor: "abc_-123", status: "pending" });
+  });
+
+  it.each(["0", "101", "0007"])("leaves the range of the limit %s to core", async (limit) => {
+    const fakes = makeFakes();
+    expect((await call(fakes, `/v1/domains?limit=${limit}`)).status).toBe(200);
+    expect(fakes.lists[0]?.input).toEqual({ limit: Number(limit) });
+  });
+
+  it.each(["pending", "verified", "failed"])("accepts the status %s", async (status) => {
+    const fakes = makeFakes();
+    expect((await call(fakes, `/v1/domains?status=${status}`)).status).toBe(200);
+    expect(fakes.lists[0]?.input).toEqual({ status });
+  });
+
+  describe("who is calling", () => {
+    it("answers 401 invalid_key with no Authorization header, and asks for no key check", async () => {
+      const fakes = makeFakes();
+      const response = await call(fakes, "/v1/domains", { auth: null });
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({
+        error: {
+          code: "invalid_key",
+          message: "Send your API key in the Authorization header, as: Bearer <key>.",
+          field: "Authorization",
+        },
+      });
+      expect(fakes.authenticated).toEqual([]);
+      expect(fakes.lists).toEqual([]);
+    });
+
+    it.each(["Basic abc", "Bearer", "Bearer a b", SECRET])(
+      "answers 401 for the header %j",
+      async (header) => {
+        const fakes = makeFakes();
+        expect((await call(fakes, "/v1/domains", { auth: header })).status).toBe(401);
+        expect(fakes.lists).toEqual([]);
+      },
+    );
+
+    it("answers 401 for a key we do not know", async () => {
+      const fakes = makeFakes();
+      const response = await call(fakes, "/v1/domains", { auth: `Bearer sk_${"B".repeat(43)}` });
+      expect(response.status).toBe(401);
+      expect(fakes.lists).toEqual([]);
+    });
+
+    it("answers 403 missing_scope for a key that may not read domains, and does not look at the query", async () => {
+      const fakes = makeFakes({ caller: OTHER_SCOPES });
+      const response = await call(fakes, "/v1/domains?nonsense=1&limit=abc");
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual(MISSING_SCOPE);
+      expect(fakes.lists).toEqual([]);
+    });
+  });
+
+  describe("the query", () => {
+    it.each([
+      ["a name we do not know", "?page=2", "page"],
+      ["a limit with letters", "?limit=abc", "limit"],
+      ["a limit with a decimal point", "?limit=2.5", "limit"],
+      ["a limit with an exponent", "?limit=1e1", "limit"],
+      ["an empty limit", "?limit=", "limit"],
+      ["a status we do not know", "?status=deleted", "status"],
+      ["a status in capitals", "?status=VERIFIED", "status"],
+      ["a cursor that is too long", `?cursor=${"A".repeat(201)}`, "cursor"],
+      ["a name that comes twice", "?status=pending&status=failed", "status"],
+    ])("answers 400 invalid_request for %s, naming the field", async (_name, query, field) => {
+      const fakes = makeFakes();
+      const response = await call(fakes, `/v1/domains${query}`);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: { code: "invalid_request", field } });
+      expect(fakes.lists).toEqual([]);
+    });
+  });
+
+  describe("what core says", () => {
+    it.each([
+      ["invalid_limit", "limit"],
+      ["invalid_cursor", "cursor"],
+    ] as const)("passes %s through as 400, with its field", async (code, field) => {
+      const fakes = makeFakes({
+        listDomains: async () => ({
+          ok: false,
+          error: { code, message: "Example message.", field },
+        }),
+      });
+      const response = await call(fakes, "/v1/domains");
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        error: { code, message: "Example message.", field },
+      });
+    });
+  });
+
+  it.each(["POST", "PUT", "DELETE", "PATCH"])(
+    "answers 405 for %s, saying GET is allowed",
+    async (method) => {
+      const fakes = makeFakes();
+      const response = await call(fakes, "/v1/domains", { method });
+      expect(response.status).toBe(405);
+      expect(response.headers.get("allow")).toBe("GET");
+      expect(fakes.lists).toEqual([]);
+    },
+  );
+});
+
+describe("GET /v1/domains/{id}", () => {
+  it("answers 200 with the domain, with the date as ISO text and no store header", async () => {
+    const fakes = makeFakes();
+    const response = await call(fakes, `/v1/domains/${DOMAIN_ID}`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual(domainJson);
+  });
+
+  it("gives core the caller from the key and the ID from the path", async () => {
+    const fakes = makeFakes();
+    await call(fakes, `/v1/domains/${DOMAIN_ID}`);
+    expect(fakes.gets).toEqual([{ caller: READER, input: { domainId: DOMAIN_ID } }]);
+  });
+
+  it.each(["failed", "pending"] as const)("answers a domain that is %s", async (status) => {
+    const fakes = makeFakes({
+      getDomain: async () => ({ ok: true, domain: { ...domain, status } }),
+    });
+    const response = await call(fakes, `/v1/domains/${DOMAIN_ID}`);
+    expect(await response.json()).toEqual({ ...domainJson, status });
+  });
+
+  it("answers 404 domain_not_found when core says so", async () => {
+    const fakes = makeFakes({
+      getDomain: async () => ({
+        ok: false,
+        error: {
+          code: "domain_not_found",
+          message: "No domain with this ID. Check the ID and try again.",
+          field: "id",
+        },
+      }),
+    });
+    const response = await call(fakes, `/v1/domains/${DOMAIN_ID}`);
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({
+      error: {
+        code: "domain_not_found",
+        message: "No domain with this ID. Check the ID and try again.",
+        field: "id",
+      },
+    });
+  });
+
+  it.each([
+    ["an ID of another kind", "ctc_abcdefghijklmnopqrstuvwx"],
+    ["an ID that is too short", "dom_abc"],
+    ["an ID that is too long", "dom_abcdefghijklmnopqrstuvwxy"],
+    ["an ID with a bad character", "dom_abcdefghijklmnopqrstuv-x"],
+    ["text in front of the ID", "xdom_abcdefghijklmnopqrstuvwx"],
+    ["a name and not an ID", "mail.example.com"],
+  ])("answers 404 domain_not_found for %s, without asking core", async (_name, id) => {
+    const fakes = makeFakes();
+    const response = await call(fakes, `/v1/domains/${id}`);
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({
+      error: { code: "domain_not_found", field: "id" },
+    });
+    expect(fakes.gets).toEqual([]);
+  });
+
+  it("answers 401 with no key, and does not ask core", async () => {
+    const fakes = makeFakes();
+    const response = await call(fakes, `/v1/domains/${DOMAIN_ID}`, { auth: null });
+    expect(response.status).toBe(401);
+    expect(fakes.gets).toEqual([]);
+  });
+
+  it("answers 403 missing_scope for a key that may not read domains, even for a bad ID", async () => {
+    const fakes = makeFakes({ caller: OTHER_SCOPES });
+    for (const id of [DOMAIN_ID, "nonsense"]) {
+      const response = await call(fakes, `/v1/domains/${id}`);
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual(MISSING_SCOPE);
+    }
+    expect(fakes.gets).toEqual([]);
+  });
+
+  it.each(["POST", "PUT", "DELETE", "PATCH"])(
+    "gives the no-such-route answer for %s, as nothing else is on this path yet",
+    async (method) => {
+      const fakes = makeFakes();
+      const response = await call(fakes, `/v1/domains/${DOMAIN_ID}`, { method });
+      expect(response.status).toBe(404);
+      expect(await response.json()).toMatchObject({ error: { code: "not_found" } });
+      expect(fakes.gets).toEqual([]);
+    },
+  );
+});

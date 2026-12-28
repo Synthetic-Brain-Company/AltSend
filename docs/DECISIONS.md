@@ -2,6 +2,31 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-061: Reading sending domains, `GET /v1/domains` and `GET /v1/domains/{id}`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "Pick next five". This is the fourth of the five. It uses the same cursor and page rules as D-058 to D-060. It is the core of the MCP tool `get_domain_status`. Please review once.
+
+**What it does.** A customer, or an agent with a key, can ask "is this domain verified yet?". They can list their domains, with an optional status filter, or read one by its ID. The contract is in `docs/API.md`. The core functions are `listDomainsAs` and `getDomainAs` in `packages/core`.
+
+**The choices**
+- **A new scope, `domains:read`.** A domain is not an email and not a contact. Whether a key may see the domains of an account, and whether it may send mail, are two different questions. An agent that only sends should not need to see domains, and one that only checks the setup should not need to send. A new scope is additive. Keys that exist keep what they have. Nobody gets the new scope until they ask for it.
+- **A domain shows `id`, `name`, `status` and `createdAt`.** Nothing else. The DNS records and the SES tokens are not in the table yet, and when they are, they are for a person to read in the dashboard (D-018).
+- **Reading only.** Adding a domain, checking its DNS records and removing a domain change what the account can send, so they go through the approval gate (CLAUDE.md, rule 2). They come in later pieces. The paths `/v1/domains` and `/v1/domains/{id}` give `405` and `404` for other methods for now, and the later pieces will take them.
+- **No new index and no migration.** An account has a few domains, not thousands, and the table already has an index that starts with the account. The list sorts a few rows. If this changes, an index is easy to add later, and it is additive.
+- **One answer for "not yours" and "not there".** A domain of another account gives `404 domain_not_found`, the same as an ID that does not exist (CLAUDE.md, tenant isolation). An ID that cannot be one of ours is answered at the door, with no database call.
+- Reading is not written to the activity log, as for D-054.
+
+**What this does not do yet**
+- No add, verify or remove.
+- No DNS records and no reason for a `failed` status.
+- No MCP tool.
+
+Open questions for Mridu:
+1. **Should `domains:read` be its own scope?** I think yes, for the reason above. The other choice is to let `emails:read` read domains. That is less to learn, but a key that reads email would also read the setup of the account.
+2. **Should a `failed` domain say why?** A customer who sees `failed` will ask why. The reason is not stored yet. It comes with the verify piece.
+3. **Should the list ever show domains of other members of the account?** For now every domain of the account is shown to any key with the scope. Roles come with sign-in.
+
 ## D-060: Searching email events, `GET /v1/events`
 
 **Date:** 2026-12-28

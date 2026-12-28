@@ -3,8 +3,10 @@ import {
   createR2BodyStore,
   findUnsubscribeTarget,
   getContactAs,
+  getDomainAs,
   getMessageAs,
   listContactsAs,
+  listDomainsAs,
   listMessagesAs,
   searchEventsAs,
   sendTransactionalAs,
@@ -108,6 +110,8 @@ export default {
       listContacts: (caller, input) => listContactsAs(db, caller, input),
       getContact: (caller, input) => getContactAs(db, caller, input),
       searchEvents: (caller, input) => searchEventsAs(db, caller, input),
+      listDomains: (caller, input) => listDomainsAs(db, caller, input),
+      getDomain: (caller, input) => getDomainAs(db, caller, input),
       enqueue: async (job) => {
         await env.TRANSACTIONAL_QUEUE.send(job);
       },

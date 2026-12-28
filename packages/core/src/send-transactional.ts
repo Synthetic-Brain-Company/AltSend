@@ -56,6 +56,7 @@ export type ServiceError = {
     | "sender_exists"
     | "message_not_found"
     | "contact_not_found"
+    | "domain_not_found"
     | "stream_paused"
     | "sender_domain_not_allowed"
     | "sender_domain_not_found"
