@@ -24,6 +24,45 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 55: Reading one email (branch `feat/get-email`)
+
+**Date:** 2026-12-28
+**Scope:** The second of the five pieces that Mridu told me to pick ("You say. Pick the next 5 PRs and build"). It does not need the first piece (PR 56), so it starts from `main`. The session numbers 54 and 55 follow the order I build in. The log and decision files will clash when the pieces merge. I fix that by merging `main` into the branch.
+**Done:**
+- `packages/core`: `getMessageAs`. It checks the new scope `emails:read`, takes the account from the key, and gives back one email with its events. No body and no SES ID. Another account's email gives `message_not_found`, the same as an email that does not exist.
+- `API_KEY_SCOPES` has a second scope, `emails:read`. The old scope and old keys are untouched.
+- `apps/api`: the route `GET /v1/emails/{id}`. It checks the key, then the ID shape, then asks core. `POST` and the other methods on that path get 405 with `Allow: GET`. The send route did not change.
+- `packages/db` exports `asc`.
+- Docs: D-054, the route in `docs/API.md`, the glossary entry for scope, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests:** none removed, skipped or loosened. `apps/api/src/app.test.ts` gets one more fake dependency (`get`), because the app now needs it. Nothing else in it changed.
+**Decisions:** D-054 (Proposed). Three open questions: reads in the activity log, the recipient address in the answer, and the cap of 100 events.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 992 passed, `pnpm test:db` 427 passed, `pnpm test:workers` all pass (api 39), `pnpm db:check` no drift. **Test strength:** 35 deliberate breaks. 32 caught at first. One was a real gap (an ID with text in front of it passed the shape check), and I added a test for it. Two are equivalent: the database already forces an event and a contact to belong to the same account as the email, so the extra account filters in two places change nothing today. I kept them as a second guard.
+**Not checked:** a real call from outside.
+
+---
+
+## Session 54: An SES account block pauses the stream (branch `feat/ses-block-pause`)
+
+**Date:** 2026-12-28
+**Scope:** Mridu said "You say. Pick the next 5 PRs and build". I picked five pieces that do not need each other, so each one starts from `main`. This is the first. It builds D-018 item 7.
+**Done:**
+- `deliverMessage`: when SES answers with an error name on a list, the email is not failed. The claim is given back, the transactional stream is paused with the reason `ses_block`, and the email is held until a person lifts the pause (D-052). Before this, such an error would have failed every email for good.
+- `apps/pipeline`: the new setting `SES_BLOCK_ERROR_TYPES` (required in the queue Worker, no default), read by `readSesBlockErrorTypes`. I recommend `AccountSuspendedException,SendingPausedException`.
+- `assertDeliverMessageConfig` now checks the two waits by name, and checks the list of names.
+- Docs: D-053, `docs/DEPLOYMENT.md` (the setting), D-018 item 7, roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests:** none removed, skipped or loosened. Two Workers test files (`queue-worker.workers.test.ts`, `sweep.workers.test.ts`) run the queue Worker, so I added the new setting to their settings. Nothing else in them changed.
+**Decisions:** D-053 (Proposed). Three open questions: one shared SES account means each customer lifts its own pause, the list of two names, and no automatic lift.
+**Checked:**
+- Lint clean (187 files). Typecheck 15 of 15. `pnpm test`: 975 passed in 38 files (962 plus 13). `pnpm test:db`: 432 passed in 20 files (412 plus 20). `pnpm test:workers`: all pass, 71 in the pipeline Worker (3 new, in a new file).
+- **Test strength:** 25 deliberate breaks. All 25 caught.
+- **Not checked:** a real SES answer. The error name and the answer shape come from the SES documentation and D-018, not from a live call.
+
+---
+
 ## Session 53: Lifting a pause (branch `feat/lift-pause`)
 
 **Date:** 2026-12-28

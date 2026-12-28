@@ -15,6 +15,7 @@ import {
   type PipelineSettings,
   readAutoPauseJobConfig,
   readDeliverConfig,
+  readSesBlockErrorTypes,
   readSesConfig,
   readSweepConfig,
 } from "./pipeline-settings.js";
@@ -121,7 +122,7 @@ export default {
     // Settings first. A missing or bad one throws before the database is opened or a message is
     // claimed, so the queue tries the whole batch again later and nothing is lost.
     const sesConfig = readSesConfig(env);
-    const config = readDeliverConfig(env);
+    const config = { ...readDeliverConfig(env), sesBlockErrorTypes: readSesBlockErrorTypes(env) };
     const connectionString = env.HYPERDRIVE?.connectionString;
     if (typeof connectionString !== "string" || connectionString === "") {
       throw new Error(
