@@ -20,6 +20,14 @@ describe("parseSesEventJob", () => {
     },
   );
 
+  it.each(["reject", "delivery_delay"])("accepts the new type %s (D-055)", (type) => {
+    expect(parseSesEventJob({ ...good, type })?.type).toBe(type);
+  });
+
+  it.each(["Reject", "rendering_failure", "delay", ""])("refuses the type %j", (type) => {
+    expect(parseSesEventJob({ ...good, type })).toBeNull();
+  });
+
   it("drops extra fields, so nothing unknown travels on", () => {
     expect(parseSesEventJob({ ...good, email: "person@example.org" })).toEqual(good);
   });

@@ -13,7 +13,14 @@ export type SesEventJob = {
 };
 
 const ID = /^[A-Za-z0-9_]{1,64}$/;
-const TYPES: readonly EmailEventType[] = ["delivered", "hard_bounce", "soft_bounce", "complaint"];
+const TYPES: readonly EmailEventType[] = [
+  "delivered",
+  "hard_bounce",
+  "soft_bounce",
+  "complaint",
+  "reject",
+  "delivery_delay",
+];
 const MAX_SOURCE_EVENT_ID_LENGTH = 200;
 // A date and a time with a zone, such as 2026-12-23T12:00:00Z or 2026-12-23T12:00:00.123+00:00.
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;

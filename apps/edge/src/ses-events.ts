@@ -149,8 +149,10 @@ export async function handleSesEvent(request: Request, deps: SesEventDeps): Prom
   if (!parsed.success) return reject(deps, "invalid_request");
   const event = parsed.data;
 
-  // Only these three change what we know about an email. Sends, opens, clicks, delays and the
-  // rest are answered and dropped (D-037). An open or click needs its own rule (D-012).
+  // Only these change what we know about an email. Sends, opens, clicks and the rest are answered
+  // and dropped (D-037). An open or click needs its own rule (D-012). A reject and a delay are
+  // news we keep (D-055). "Rendering Failure" is dropped: it comes only from SES templates, and we
+  // send our own finished mail.
   let type: SesEventJob["type"] | null;
   switch (event.detail.eventType) {
     case "Delivery":
@@ -158,6 +160,12 @@ export async function handleSesEvent(request: Request, deps: SesEventDeps): Prom
       break;
     case "Complaint":
       type = "complaint";
+      break;
+    case "Reject":
+      type = "reject";
+      break;
+    case "DeliveryDelay":
+      type = "delivery_delay";
       break;
     case "Bounce":
       type = event.detail.bounce === undefined ? null : bounceType(event.detail.bounce.bounceType);

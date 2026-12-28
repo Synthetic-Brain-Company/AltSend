@@ -4,6 +4,26 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 56: A reject and a delivery delay (branch `feat/ses-reject-events`)
+
+**Date:** 2026-12-28
+**Scope:** The third of the five pieces that Mridu told me to pick ("You say. Pick the next 5 PRs and build"). It does not need the others, so it starts from `main`. The log and decision files will clash with the other pieces when they merge. I fix that by merging `main` into the branch.
+**Done:**
+- A migration (`0013`) adds two values to the event type list: `reject` and `delivery_delay`. It only adds values. I read the SQL.
+- `apps/edge`: `Reject` and `DeliveryDelay` are queued, with no text from SES. `Rendering Failure` stays dropped.
+- `packages/core`: `recordEmailEvent` moves a `queued` or `sent` email to `failed` (code `ses_reject_event`) on a reject, and does not suppress the address. A delay is saved and changes nothing else. `parseSesEventJob` accepts both types.
+- Docs: D-055, and three lines in D-037 and D-038 that said these were not built.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none.
+**Migrations:** one, additive.
+**Existing tests:** none removed, skipped or loosened. In `apps/edge/src/ses-events.test.ts` the list of ignored news lost two names (`Reject`, `DeliveryDelay`), because they are not ignored now. The same file has new tests for both, with the same checks and more. Nothing else in it changed.
+**Decisions:** D-055 (Proposed). Three open questions: `failed` or a new status, only the first delay, and telling the customer.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 975 passed, `pnpm test:db` 434 passed, `pnpm test:workers` all pass (pipeline 72), `pnpm db:check` no drift.
+**Test strength:** 21 deliberate breaks. All 21 caught.
+**Not checked:** a real SES news item. The shapes of the two events come from the SES documentation.
+
+---
+
 ## Session 53: Lifting a pause (branch `feat/lift-pause`)
 
 **Date:** 2026-12-28
