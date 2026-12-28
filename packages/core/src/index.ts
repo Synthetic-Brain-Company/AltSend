@@ -94,6 +94,12 @@ export {
   recordOptIn,
 } from "./record-opt-in.js";
 export {
+  type EventView,
+  type SearchEventsInput,
+  type SearchEventsResult,
+  searchEventsAs,
+} from "./search-events.js";
+export {
   type Actor,
   type SendTransactionalDeps,
   type SendTransactionalInput,

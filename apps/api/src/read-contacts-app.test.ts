@@ -71,6 +71,9 @@ function makeFakes(
     list: async () => {
       throw new Error("The contact reads must not list emails.");
     },
+    searchEvents: async () => {
+      throw new Error("The contact reads must not search events.");
+    },
     listContacts:
       options.listContacts ??
       (async (who, input): Promise<ListContactsResult> => {

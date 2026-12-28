@@ -4,6 +4,25 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 61: Searching email events (branch `feat/search-events`)
+
+**Date:** 2026-12-28
+**Scope:** The third of the five stacked pieces ("Pick next five"). It starts from `feat/read-contacts` (PR 62), so it uses the same cursor and page rules. Merge PR 61, then PR 62, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/search-events.ts`: `searchEventsAs`, newest first by when the event happened, one page at a time, filters `type`, `messageId`, `since` and `until`. Scope `emails:read`.
+- `apps/api`: `GET /v1/events`, with times in one strict shape.
+- Migration `0016`: one index on `email_events (account_id, occurred_at, id)`.
+- Docs: the route in `docs/API.md`, D-060, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** `0016` (one additive `CREATE INDEX`; I read the SQL).
+**Existing tests:** none removed, skipped, loosened or changed. Five test files got one more fake dependency (`searchEvents`), which only adds.
+**Decisions:** D-060 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1215 passed, `pnpm test:db` 571 passed, `pnpm test:workers` all pass (api 96), `pnpm db:check` no drift.
+**Test strength:** 40 deliberate breaks. Two real findings while writing the tests: JavaScript accepts `24:00:00` as a time, and it moves 30 February to 2 March. The door now refuses both. Four breaks survived at first (a looser range for the hour, minute, month and day in the time pattern). They were equivalent, because the round-trip check already refuses those times. So I removed those ranges from the pattern, and the breaks are gone. Every other break is caught.
+**Not checked:** a large table. The index is there, but I did not measure it.
+
+---
+
 ## Session 60: Reading contacts (branch `feat/read-contacts`)
 
 **Date:** 2026-12-28

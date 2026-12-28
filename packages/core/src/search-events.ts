@@ -1,0 +1,93 @@
+import { and, type Db, desc, emailEvents, eq, gte, lt, sql } from "@altsend/db";
+import type { KeyCaller } from "./api-keys.js";
+import { encodeCursor, readPage, timeText } from "./cursor.js";
+import type { ServiceError } from "./send-transactional.js";
+
+const EVENT_ID = /^evt_[0-9A-Za-z]{24}$/;
+
+// What a customer may see about one event (D-060): what SES told us about one email. It holds no
+// address and no text from SES. To see the address, read the email (D-054).
+export type EventView = {
+  id: string;
+  // The email this event is about.
+  messageId: string;
+  type: "delivered" | "hard_bounce" | "soft_bounce" | "complaint" | "reject" | "delivery_delay";
+  // When it happened, as SES says. Not when we saved it.
+  occurredAt: Date;
+};
+
+export type SearchEventsInput = {
+  limit?: number;
+  // The `nextCursor` of the page before.
+  cursor?: string;
+  type?: EventView["type"];
+  messageId?: string;
+  // Only events at or after this time.
+  since?: Date;
+  // Only events before this time.
+  until?: Date;
+};
+
+export type SearchEventsResult =
+  { ok: true; events: EventView[]; nextCursor: string | null } | { ok: false; error: ServiceError };
+
+// Searches the email events of the caller's account, newest first, one page at a time (D-060). It
+// checks the `emails:read` scope, and the account comes from the caller. A `messageId` of another
+// account matches nothing: the query is always scoped to the caller's account, so the answer is
+// an empty page, the same as for an email that does not exist. Reading is not written to the
+// activity log.
+export async function searchEventsAs(
+  db: Db,
+  caller: KeyCaller,
+  input: SearchEventsInput,
+): Promise<SearchEventsResult> {
+  if (!caller.scopes.includes("emails:read")) {
+    return {
+      ok: false,
+      error: {
+        code: "missing_scope",
+        message: "This API key cannot read emails. Use a key with the emails:read scope.",
+      },
+    };
+  }
+  const request = readPage(input, EVENT_ID);
+  if (!request.ok) return request;
+  const { limit, after } = request;
+
+  const rows = await db
+    .select({
+      id: emailEvents.id,
+      messageId: emailEvents.messageId,
+      type: emailEvents.type,
+      occurredAt: emailEvents.occurredAt,
+      occurredAtText: timeText(emailEvents.occurredAt),
+    })
+    .from(emailEvents)
+    .where(
+      and(
+        eq(emailEvents.accountId, caller.accountId),
+        input.type === undefined ? undefined : eq(emailEvents.type, input.type),
+        input.messageId === undefined ? undefined : eq(emailEvents.messageId, input.messageId),
+        input.since === undefined ? undefined : gte(emailEvents.occurredAt, input.since),
+        input.until === undefined ? undefined : lt(emailEvents.occurredAt, input.until),
+        after === null
+          ? undefined
+          : sql`(${emailEvents.occurredAt}, ${emailEvents.id}) < (${after.time}::timestamptz, ${after.id})`,
+      ),
+    )
+    // The ID only breaks a tie between two events at the same microsecond. It is never used as an
+    // order by itself.
+    .orderBy(desc(emailEvents.occurredAt), desc(emailEvents.id))
+    // One more than a page, to learn if there is a next page.
+    .limit(limit + 1);
+
+  const page = rows.slice(0, limit);
+  const last = page[page.length - 1];
+  const nextCursor =
+    rows.length > limit && last !== undefined ? encodeCursor(last.occurredAtText, last.id) : null;
+  return {
+    ok: true,
+    events: page.map(({ occurredAtText: _time, ...event }) => event),
+    nextCursor,
+  };
+}

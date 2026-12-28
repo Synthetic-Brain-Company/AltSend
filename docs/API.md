@@ -1,6 +1,6 @@
 # API
 
-**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Six `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054), `GET /v1/contacts` (D-059), `GET /v1/contacts/{id}` (D-059) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
+**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Seven `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054), `GET /v1/events` (D-060), `GET /v1/contacts` (D-059), `GET /v1/contacts/{id}` (D-059) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
 
 ## Rules for every route
 
@@ -142,6 +142,57 @@ Reads one email of your account. Scope: `emails:read` (D-054). A key with only `
 | 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
 | 403 | `missing_scope` | The key has no `emails:read` scope. |
 | 404 | `message_not_found` | No such email in your account. An email of another account, an ID that is not one of ours and an ID that does not exist all give this same answer. The `field` is `id`. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `GET /v1/events`
+
+Searches what SES told us about your emails: deliveries, bounces, complaints, rejects and delays. Newest first, one page at a time. Scope: `emails:read` (D-060). A key with only `emails:send` gets `403 missing_scope`.
+
+**Query.** All fields are optional. A name we do not know is refused, and so is a name that comes twice.
+
+| Field | Meaning |
+|---|---|
+| `limit` | How many events in a page: a whole number from 1 to 100. The default is 20. |
+| `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
+| `type` | Only events of this type: `delivered`, `hard_bounce`, `soft_bounce`, `complaint`, `reject` or `delivery_delay`. |
+| `messageId` | Only events of this email (an ID that starts with `msg_`). |
+| `since` | Only events that happened at or after this time. |
+| `until` | Only events that happened before this time. |
+
+A time is in UTC, to the second, with up to three digits after it: `2026-12-22T09:00:00Z` or `2026-12-22T09:00:00.123Z`. No other zone and no other shape. A day that does not exist, such as 30 February, is refused.
+
+**Answer: `200 OK`.**
+
+```json
+{
+  "data": [
+    {
+      "id": "evt_...",
+      "messageId": "msg_...",
+      "type": "hard_bounce",
+      "occurredAt": "2026-12-22T09:00:09.000Z"
+    }
+  ],
+  "nextCursor": "MjAyNi0xMi0yMlQwOTowMDowOS4wMDAwMDBafGV2dF8uLi4"
+}
+```
+
+- `occurredAt` is when it happened, as SES says. It is not when we saved it. The list is in that order.
+- An event holds no address and no text from SES. To see the address of the email, read the email (`GET /v1/emails/{id}`).
+- An email ID of another account, or one that does not exist, gives an empty page. It is the same answer for both.
+- `nextCursor` is `null` on the last page.
+- Reading is not written to the activity log.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `emails:read` scope. |
+| 400 | `invalid_request` | A query name that we do not know, a name that comes twice, a `limit` that is not digits, a `type` that we do not know, a `messageId` that is not an email ID, a time in a wrong shape, or a `cursor` that is too long. The `field` names it. |
+| 400 | `invalid_limit` | The `limit` is below 1 or above 100. The `field` is `limit`. |
+| 400 | `invalid_cursor` | The `cursor` is not one that we gave you. The `field` is `cursor`. |
 | 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 

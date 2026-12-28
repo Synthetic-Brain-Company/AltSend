@@ -1,0 +1,1 @@
+CREATE INDEX "email_events_account_id_occurred_at_idx" ON "email_events" USING btree ("account_id","occurred_at","id");
