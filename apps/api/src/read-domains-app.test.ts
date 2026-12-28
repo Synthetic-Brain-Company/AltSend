@@ -122,6 +122,9 @@ function makeFakes(
     listPauses: async () => {
       throw new Error("The domain reads must not list pauses.");
     },
+    getSender: async () => {
+      throw new Error("The domain reads must not read a sender.");
+    },
     getDomain:
       options.getDomain ??
       (async (who, input): Promise<GetDomainResult> => {

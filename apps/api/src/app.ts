@@ -3,6 +3,7 @@ import type {
   GetContactResult,
   GetDomainResult,
   GetMessageResult,
+  GetSenderResult,
   GetStatsInput,
   GetStatsResult,
   GetStreamsResult,
@@ -63,6 +64,7 @@ export type AppDeps = {
   listKeys: (caller: KeyCaller, input: ListKeysInput) => Promise<ListKeysResult>;
   listConsents: (caller: KeyCaller, input: ListConsentsInput) => Promise<ListConsentsResult>;
   listPauses: (caller: KeyCaller, input: ListPausesInput) => Promise<ListPausesResult>;
+  getSender: (caller: KeyCaller, input: { senderId: string }) => Promise<GetSenderResult>;
   enqueue: (job: Job) => Promise<void>;
   upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
 };
@@ -238,6 +240,7 @@ const searchEventsQuery = z.strictObject({
 const MESSAGE_ID = /^msg_[0-9A-Za-z]{24}$/;
 const CONTACT_ID = /^ctc_[0-9A-Za-z]{24}$/;
 const DOMAIN_ID = /^dom_[0-9A-Za-z]{24}$/;
+const SENDER_ID = /^snd_[0-9A-Za-z]{24}$/;
 const IDEMPOTENCY_KEY = /^[\x21-\x7E]{1,255}$/;
 const BEARER = /^Bearer ([^\s]+)$/i;
 
@@ -871,6 +874,32 @@ export function createApp(deps: AppDeps) {
       code: "method_not_allowed",
       message: "Use GET for this route.",
     });
+  });
+
+  // Reads one sender identity by its ID (D-070). Only GET is on this path for now. Another method
+  // gets the "no such route" answer, because the next pieces (change, remove) will take it.
+  app.get("/v1/senders/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("domains:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot read domains. Use a key with the domains:read scope.",
+      });
+    }
+    const id = c.req.param("id");
+    // An ID that cannot be one of ours gets the same answer as a sender that does not exist,
+    // without a database call.
+    if (!SENDER_ID.test(id)) {
+      return reply(c, {
+        code: "sender_not_found",
+        message: "No sender with this ID. Check the ID and try again.",
+        field: "id",
+      });
+    }
+    const found = await deps.getSender(auth.caller, { senderId: id });
+    if (!found.ok) return reply(c, found.error);
+    return c.json(found.sender, 200);
   });
 
   app.all("/v1/senders", (c) => {

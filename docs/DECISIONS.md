@@ -2,6 +2,31 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-070: Reading one sender identity, `GET /v1/senders/{id}`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "Pick next five". This is the third of the third round of five stacked pieces. Please review once.
+
+**What it does.** `GET /v1/senders` (D-065) lists the senders. This reads one by its ID. A program that holds a `senderId` (for example the one it passes to `POST /v1/emails`) can check it without paging through the list. It follows the pattern of `GET /v1/domains/{id}` (D-061). The contract is in `docs/API.md`. The core function is `getSenderAs` in `packages/core`.
+
+**The choices**
+- **Scope `domains:read`, no new scope.** The same as the list.
+- **The answer is the same as one entry of the list.** It is not wrapped in `data`, as for the other reads of one item.
+- **A sender of another account, a sender that does not exist and an ID of the wrong shape all give `404 sender_not_found`.** The wrong shape is answered without a database call. The scope is checked first, so a key without the scope cannot learn anything about IDs.
+- **No read by address.** An address in a URL would reach the logs of every proxy on the way (D-059 has the same rule for contacts).
+- **No new error code and no migration.** `sender_not_found` already exists. The table is read by its ID.
+- **Only GET is on this path for now.** Another method gets the "no such route" answer, because later pieces (change, remove) will take this path.
+- Reading is not written to the activity log, as for D-054.
+
+**What this does not do yet**
+- No route to make, change or remove a sender. Changing a sending domain goes through the approval gate, and that gate is not built.
+- No MCP tool.
+
+Open questions for Mridu:
+1. **Should the answer say if the domain of the sender is verified?** It saves a second call. It is also an easy field to add later.
+2. **Should a sender that was removed give a different answer from one that never existed?** Senders cannot be removed yet, so this is for later.
+3. **Should the list and the one-item read use one shared type?** They already share `SenderRead`, so the two cannot drift apart.
+
 ## D-069: The history of stream pauses, `GET /v1/streams/pauses`
 
 **Date:** 2026-12-28

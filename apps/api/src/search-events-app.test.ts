@@ -96,6 +96,9 @@ function makeFakes(
     listPauses: async () => {
       throw new Error("The event search must not list pauses.");
     },
+    getSender: async () => {
+      throw new Error("The event search must not read a sender.");
+    },
     searchEvents:
       options.searchEvents ??
       (async (who, input): Promise<SearchEventsResult> => {

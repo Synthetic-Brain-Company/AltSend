@@ -95,6 +95,9 @@ function makeFakes(options: { caller?: KeyCaller; get?: AppDeps["get"] } = {}): 
     listPauses: async () => {
       throw new Error("The read route must not list pauses.");
     },
+    getSender: async () => {
+      throw new Error("The read route must not read a sender.");
+    },
     get:
       options.get ??
       (async (who, input): Promise<GetMessageResult> => {

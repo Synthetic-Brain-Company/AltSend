@@ -107,6 +107,9 @@ function makeFakes(options: { caller?: KeyCaller; getStats?: AppDeps["getStats"]
     listPauses: async () => {
       throw new Error("The stats route must not list pauses.");
     },
+    getSender: async () => {
+      throw new Error("The stats route must not read a sender.");
+    },
     getStats:
       options.getStats ??
       (async (who, input): Promise<GetStatsResult> => {

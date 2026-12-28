@@ -88,3 +88,50 @@ export async function listSendersAs(
     nextCursor,
   };
 }
+
+export type GetSenderResult = { ok: true; sender: SenderRead } | { ok: false; error: ServiceError };
+
+// Reads one sender identity of the caller's account by its ID (D-070). A sender of another account
+// gets the same answer as a sender that does not exist: `sender_not_found`. There is no read by
+// address, because an address in a URL would reach the logs of every proxy on the way.
+export async function getSenderAs(
+  db: Db,
+  caller: KeyCaller,
+  input: { senderId: string },
+): Promise<GetSenderResult> {
+  if (!caller.scopes.includes("domains:read")) {
+    return {
+      ok: false,
+      error: {
+        code: "missing_scope",
+        message: "This API key cannot read domains. Use a key with the domains:read scope.",
+      },
+    };
+  }
+  const [row] = await db
+    .select({
+      id: senderIdentities.id,
+      domainId: senderIdentities.domainId,
+      fromEmail: senderIdentities.fromEmail,
+      fromName: senderIdentities.fromName,
+      createdAt: senderIdentities.createdAt,
+    })
+    .from(senderIdentities)
+    .where(
+      and(
+        eq(senderIdentities.accountId, caller.accountId),
+        eq(senderIdentities.id, input.senderId),
+      ),
+    );
+  if (!row) {
+    return {
+      ok: false,
+      error: {
+        code: "sender_not_found",
+        message: "No sender with this ID. Check the ID and try again.",
+        field: "id",
+      },
+    };
+  }
+  return { ok: true, sender: row };
+}
