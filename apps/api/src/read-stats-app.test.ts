@@ -110,6 +110,9 @@ function makeFakes(options: { caller?: KeyCaller; getStats?: AppDeps["getStats"]
     getSender: async () => {
       throw new Error("The stats route must not read a sender.");
     },
+    getSuppression: async () => {
+      throw new Error("The stats route must not read a suppression.");
+    },
     getStats:
       options.getStats ??
       (async (who, input): Promise<GetStatsResult> => {

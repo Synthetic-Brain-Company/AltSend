@@ -107,6 +107,9 @@ function makeFakes(
     getSender: async () => {
       throw new Error("The contact reads must not read a sender.");
     },
+    getSuppression: async () => {
+      throw new Error("The contact reads must not read a suppression.");
+    },
     listContacts:
       options.listContacts ??
       (async (who, input): Promise<ListContactsResult> => {

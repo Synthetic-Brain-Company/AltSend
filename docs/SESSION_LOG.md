@@ -4,6 +4,24 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 72: Reading one suppression (branch `feat/read-suppression`)
+
+**Date:** 2026-12-28
+**Scope:** The fourth of five stacked pieces (third round). It starts from `feat/read-sender` (PR 73). Merge PRs 71, 72 and 73 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/list-suppressions.ts`: `getSuppressionAs`, next to the list. Scope `contacts:read`.
+- `apps/api`: `GET /v1/suppressions/{id}`.
+- A new error code, `suppression_not_found` (404), in core and in the API status map.
+- Docs: the route in `docs/API.md`, D-071, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests:** none removed, skipped, loosened or changed. Thirteen test files got one more fake dependency (`getSuppression`), and `apps/api/src/errors.test.ts` got one more line that checks the status of the new code. Those only add.
+**Decisions:** D-071 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1556 passed, `pnpm test:db` 789 passed, `pnpm test:workers` all pass (api 229), `pnpm db:check` no drift.
+**Test strength:** 19 deliberate breaks, all caught.
+
+---
+
 ## Session 71: Reading one sender identity (branch `feat/read-sender`)
 
 **Date:** 2026-12-28

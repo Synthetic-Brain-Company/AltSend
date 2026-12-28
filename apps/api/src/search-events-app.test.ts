@@ -99,6 +99,9 @@ function makeFakes(
     getSender: async () => {
       throw new Error("The event search must not read a sender.");
     },
+    getSuppression: async () => {
+      throw new Error("The event search must not read a suppression.");
+    },
     searchEvents:
       options.searchEvents ??
       (async (who, input): Promise<SearchEventsResult> => {

@@ -7,6 +7,7 @@ import type {
   GetStatsInput,
   GetStatsResult,
   GetStreamsResult,
+  GetSuppressionResult,
   KeyCaller,
   ListConsentsInput,
   ListConsentsResult,
@@ -65,6 +66,10 @@ export type AppDeps = {
   listConsents: (caller: KeyCaller, input: ListConsentsInput) => Promise<ListConsentsResult>;
   listPauses: (caller: KeyCaller, input: ListPausesInput) => Promise<ListPausesResult>;
   getSender: (caller: KeyCaller, input: { senderId: string }) => Promise<GetSenderResult>;
+  getSuppression: (
+    caller: KeyCaller,
+    input: { suppressionId: string },
+  ) => Promise<GetSuppressionResult>;
   enqueue: (job: Job) => Promise<void>;
   upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
 };
@@ -241,6 +246,7 @@ const MESSAGE_ID = /^msg_[0-9A-Za-z]{24}$/;
 const CONTACT_ID = /^ctc_[0-9A-Za-z]{24}$/;
 const DOMAIN_ID = /^dom_[0-9A-Za-z]{24}$/;
 const SENDER_ID = /^snd_[0-9A-Za-z]{24}$/;
+const SUPPRESSION_ID = /^sup_[0-9A-Za-z]{24}$/;
 const IDEMPOTENCY_KEY = /^[\x21-\x7E]{1,255}$/;
 const BEARER = /^Bearer ([^\s]+)$/i;
 
@@ -948,6 +954,32 @@ export function createApp(deps: AppDeps) {
       code: "method_not_allowed",
       message: "Use GET for this route.",
     });
+  });
+
+  // Reads one suppression by its ID (D-071). Only GET is on this path for now. Another method gets
+  // the "no such route" answer, because later pieces may take it.
+  app.get("/v1/suppressions/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("contacts:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot read suppressions. Use a key with the contacts:read scope.",
+      });
+    }
+    const id = c.req.param("id");
+    // An ID that cannot be one of ours gets the same answer as a suppression that does not exist,
+    // without a database call.
+    if (!SUPPRESSION_ID.test(id)) {
+      return reply(c, {
+        code: "suppression_not_found",
+        message: "No suppression with this ID. Check the ID and try again.",
+        field: "id",
+      });
+    }
+    const found = await deps.getSuppression(auth.caller, { suppressionId: id });
+    if (!found.ok) return reply(c, found.error);
+    return c.json(found.suppression, 200);
   });
 
   app.all("/v1/suppressions", (c) => {
