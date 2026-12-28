@@ -73,6 +73,7 @@ function makeFakes(
     getDomain: never("read a domain"),
     getStats: never("read stats"),
     getStreams: never("read streams"),
+    listSenders: never("list senders"),
     listSuppressions:
       options.listSuppressions ??
       (async (who, input): Promise<ListSuppressionsResult> => {

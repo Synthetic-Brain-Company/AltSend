@@ -107,6 +107,9 @@ function makeFakes(
     getStreams: async () => {
       throw new Error("The domain reads must not read streams.");
     },
+    listSenders: async () => {
+      throw new Error("The domain reads must not list senders.");
+    },
     getDomain:
       options.getDomain ??
       (async (who, input): Promise<GetDomainResult> => {

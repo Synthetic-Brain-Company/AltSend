@@ -2,6 +2,32 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-065: Listing sender identities, `GET /v1/senders`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "Pick next five". This is the third of the next five stacked pieces. Please review once.
+
+**What it does.** A customer, or an agent with a key, can see which from addresses and names an account can send from. An agent that prepares an email needs to know them. The contract is in `docs/API.md`. The core function is `listSendersAs` in `packages/core`.
+
+**The choices**
+- **Scope `domains:read`, no new scope.** A sender identity is a from address on a domain. It is part of the sending setup, not of the mail itself.
+- **The list shows `id`, `domainId`, `fromEmail`, `fromName` and `createdAt`.**
+- **A `domainId` filter,** with the same cursor and page rules as the other lists. A domain of another account gives an empty page, the same as a domain that does not exist.
+- **No new index and no migration.** An account has a few senders. The table has a unique key that starts with the account.
+- **Reading only.** Making a sender already exists in `packages/core` (D-020), but it has no route. Changing a sending domain goes through the approval gate, and that gate is not built.
+- Reading is not written to the activity log, as for D-054.
+
+**What this does not do yet**
+- No read of one sender by ID.
+- No way to make or remove a sender through the API.
+- The send route does not take a sender ID yet. That is a separate piece.
+- No MCP tool.
+
+Open questions for Mridu:
+1. **Should senders use `domains:read` or their own scope?** I kept the number of scopes small.
+2. **Should the list say if the domain of a sender is verified?** It would save a second call. It is easy to add as a field later.
+3. **Should the send route take a sender ID next?** Then an agent can pick one of these senders and send as it.
+
 ## D-064: Reading the stream status, `GET /v1/streams`
 
 **Date:** 2026-12-28

@@ -63,6 +63,12 @@ export {
   type MessageListItem,
 } from "./list-messages.js";
 export {
+  type ListSendersInput,
+  type ListSendersResult,
+  listSendersAs,
+  type SenderRead,
+} from "./list-senders.js";
+export {
   type ListSuppressionsInput,
   type ListSuppressionsResult,
   listSuppressionsAs,

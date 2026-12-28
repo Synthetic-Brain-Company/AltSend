@@ -76,6 +76,9 @@ function makeFakes(
     getStreams: async () => {
       throw new Error("The add route must not read streams.");
     },
+    listSenders: async () => {
+      throw new Error("The add route must not list senders.");
+    },
     upsertContact: async (caller, input) => {
       fakes.calls.push({ caller, input });
       return options.result ?? { ok: true, contact, created: true };
