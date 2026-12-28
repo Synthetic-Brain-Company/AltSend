@@ -1,4 +1,4 @@
-import { and, contacts, type Db, desc, eq, messages, sql } from "@altsend/db";
+import { and, contacts, type Db, desc, eq, gte, lt, messages, sql } from "@altsend/db";
 import type { KeyCaller } from "./api-keys.js";
 import { encodeCursor, readPage, timeText } from "./cursor.js";
 import type { MessageView } from "./get-message.js";
@@ -18,6 +18,10 @@ export type ListMessagesInput = {
   cursor?: string;
   status?: MessageView["status"];
   stream?: MessageView["stream"];
+  // Only emails made at or after this time (D-077).
+  since?: Date;
+  // Only emails made before this time (D-077).
+  until?: Date;
 };
 
 export type ListMessagesResult =
@@ -72,6 +76,8 @@ export async function listMessagesAs(
         eq(messages.accountId, accountId),
         input.status === undefined ? undefined : eq(messages.status, input.status),
         input.stream === undefined ? undefined : eq(messages.stream, input.stream),
+        input.since === undefined ? undefined : gte(messages.createdAt, input.since),
+        input.until === undefined ? undefined : lt(messages.createdAt, input.until),
         after === null
           ? undefined
           : sql`(${messages.createdAt}, ${messages.id}) < (${after.time}::timestamptz, ${after.id})`,

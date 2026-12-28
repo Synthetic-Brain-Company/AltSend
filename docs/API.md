@@ -68,6 +68,10 @@ Lists the emails of your account, newest first, one page at a time. Scope: `emai
 | `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
 | `status` | Only emails with this status: `queued`, `sent`, `delivered`, `bounced`, `complained` or `failed`. |
 | `stream` | Only emails of this stream: `transactional` or `marketing`. |
+| `since` | Only emails made at or after this time. |
+| `until` | Only emails made before this time. |
+
+A time is in UTC, to the second, with up to three digits after it: `2026-12-22T09:00:00Z` or `2026-12-22T09:00:00.123Z`. No other zone and no other shape. A day that does not exist, such as 30 February, is refused. The time is when the email was made (`createdAt`). `since` is in the window and `until` is not. If `since` is after `until`, the page is empty. The time filters work with every other filter and with `cursor` (D-077).
 
 **Answer: `200 OK`.** Each email has the same fields as one email read alone (`GET /v1/emails/{id}`), without `events`. To see the events of an email, read that email. No body text is given back, and no SES ID.
 
@@ -102,7 +106,7 @@ Lists the emails of your account, newest first, one page at a time. Scope: `emai
 |---|---|---|
 | 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
 | 403 | `missing_scope` | The key has no `emails:read` scope. |
-| 400 | `invalid_request` | A query name that we do not know, a name that comes twice, a `limit` that is not digits, a `status` or `stream` that we do not know, or a `cursor` that is too long. The `field` names it. |
+| 400 | `invalid_request` | A query name that we do not know, a name that comes twice, a `limit` that is not digits, a `status` or `stream` that we do not know, a time in a wrong shape, or a `cursor` that is too long. The `field` names it. |
 | 400 | `invalid_limit` | The `limit` is below 1 or above 100. The `field` is `limit`. |
 | 400 | `invalid_cursor` | The `cursor` is not one that we gave you. The `field` is `cursor`. |
 | 405 | `method_not_allowed` | Another method. The `Allow` header says `GET, POST`. |

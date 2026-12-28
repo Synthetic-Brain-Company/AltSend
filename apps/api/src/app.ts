@@ -104,29 +104,6 @@ const upsertContactSchema = z.strictObject({
   consentNote: z.string().optional(),
 });
 
-// The query of GET /v1/emails (D-058). Unknown names are refused, like unknown body fields. The
-// limit is digits only, so "2.5" and "1e1" are not read as numbers. Core checks the range and the
-// cursor.
-const listEmailsQuery = z.strictObject({
-  limit: z
-    .string()
-    .regex(/^\d{1,4}$/, "must be a whole number")
-    .optional(),
-  cursor: z.string().max(200).optional(),
-  status: z.enum(["queued", "sent", "delivered", "bounced", "complained", "failed"]).optional(),
-  stream: z.enum(["transactional", "marketing"]).optional(),
-});
-
-// The query of GET /v1/contacts (D-059). The same rules as the email list.
-const listContactsQuery = z.strictObject({
-  limit: z
-    .string()
-    .regex(/^\d{1,4}$/, "must be a whole number")
-    .optional(),
-  cursor: z.string().max(200).optional(),
-  subscriptionStatus: z.enum(["never_subscribed", "subscribed", "unsubscribed"]).optional(),
-});
-
 // A time in a query: UTC, to the second, with up to three digits after it. No other zone and no
 // other shape, so every program writes it the same way. The pattern checks the shape. The check
 // below it makes sure that the time is a real one: a time that JavaScript would move (30
@@ -140,6 +117,31 @@ const queryTime = z
     const ms = Date.parse(value);
     return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 19) === value.slice(0, 19);
   }, "must be a real time");
+
+// The query of GET /v1/emails (D-058). Unknown names are refused, like unknown body fields. The
+// limit is digits only, so "2.5" and "1e1" are not read as numbers. Core checks the range and the
+// cursor.
+const listEmailsQuery = z.strictObject({
+  limit: z
+    .string()
+    .regex(/^\d{1,4}$/, "must be a whole number")
+    .optional(),
+  cursor: z.string().max(200).optional(),
+  status: z.enum(["queued", "sent", "delivered", "bounced", "complained", "failed"]).optional(),
+  stream: z.enum(["transactional", "marketing"]).optional(),
+  since: queryTime.optional(),
+  until: queryTime.optional(),
+});
+
+// The query of GET /v1/contacts (D-059). The same rules as the email list.
+const listContactsQuery = z.strictObject({
+  limit: z
+    .string()
+    .regex(/^\d{1,4}$/, "must be a whole number")
+    .optional(),
+  cursor: z.string().max(200).optional(),
+  subscriptionStatus: z.enum(["never_subscribed", "subscribed", "unsubscribed"]).optional(),
+});
 
 // The query of GET /v1/streams/pauses (D-069). The same rules as the other lists.
 const listPausesQuery = z.strictObject({
@@ -529,12 +531,14 @@ export function createApp(deps: AppDeps) {
     }
     const query = readQuery(new URL(c.req.url).searchParams, listEmailsQuery);
     if (!query.ok) return reply(c, query.error);
-    const { limit, cursor, status, stream } = query.data;
+    const { limit, cursor, status, stream, since, until } = query.data;
     const page = await deps.list(auth.caller, {
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
       ...(status === undefined ? {} : { status }),
       ...(stream === undefined ? {} : { stream }),
+      ...(since === undefined ? {} : { since: new Date(since) }),
+      ...(until === undefined ? {} : { until: new Date(until) }),
     });
     if (!page.ok) return reply(c, page.error);
     return c.json({ data: page.messages, nextCursor: page.nextCursor }, 200);

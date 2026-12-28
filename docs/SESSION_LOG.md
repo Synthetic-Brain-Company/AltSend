@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 78: A time range on the email list (branch `feat/emails-time-range`)
+
+**Date:** 2026-12-28
+**Scope:** The fifth and last of five stacked pieces (fourth round). It starts from `feat/activity-time-range` (PR 79). Merge PRs 76, 77, 78 and 79 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/list-messages.ts`: `since` and `until` in `listMessagesAs`, on the time the email was made.
+- `apps/api`: the two query fields on `GET /v1/emails`, with the same time rules as `GET /v1/events`. The time check moved above the email query in `app.ts`, because the email query now uses it.
+- Docs: the query table in `docs/API.md`, D-077, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. No new error code.
+**Existing tests:** none removed, skipped, loosened or changed, and none touched. The new tests are in three new files.
+**Decisions:** D-077 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1688 passed, `pnpm test:db` 835 passed, `pnpm test:workers` all pass (api 284), `pnpm db:check` no drift.
+**Test strength:** 18 deliberate breaks, all caught.
+
+---
+
 ## Session 77: A time range on the activity log (branch `feat/activity-time-range`)
 
 **Date:** 2026-12-28
