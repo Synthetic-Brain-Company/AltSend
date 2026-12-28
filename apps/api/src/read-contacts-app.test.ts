@@ -83,6 +83,9 @@ function makeFakes(
     getStats: async () => {
       throw new Error("The contact reads must not read stats.");
     },
+    listSuppressions: async () => {
+      throw new Error("The contact reads must not list suppressions.");
+    },
     listContacts:
       options.listContacts ??
       (async (who, input): Promise<ListContactsResult> => {

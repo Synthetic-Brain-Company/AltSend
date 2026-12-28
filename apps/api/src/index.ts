@@ -9,6 +9,7 @@ import {
   listContactsAs,
   listDomainsAs,
   listMessagesAs,
+  listSuppressionsAs,
   searchEventsAs,
   sendTransactionalAs,
   unsubscribeByMessage,
@@ -114,6 +115,7 @@ export default {
       listDomains: (caller, input) => listDomainsAs(db, caller, input),
       getDomain: (caller, input) => getDomainAs(db, caller, input),
       getStats: (caller, input) => getStatsAs(db, caller, input),
+      listSuppressions: (caller, input) => listSuppressionsAs(db, caller, input),
       enqueue: async (job) => {
         await env.TRANSACTIONAL_QUEUE.send(job);
       },

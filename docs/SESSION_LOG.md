@@ -4,6 +4,25 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 64: Listing suppressed addresses (branch `feat/list-suppressions`)
+
+**Date:** 2026-12-28
+**Scope:** The first of five stacked pieces ("Pick next five", second round). It starts from `main`. The next four branches start from this one, one after the other. Merge them in order, each with a merge commit.
+**Done:**
+- `packages/core/src/list-suppressions.ts`: `listSuppressionsAs`, newest first, one page at a time, filters `reason` and `scope`. Scope `contacts:read`.
+- `apps/api`: `GET /v1/suppressions`.
+- Migration `0017`: one index on `suppressions (account_id, created_at, id)`.
+- Docs: the route in `docs/API.md`, D-063, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** `0017` (one additive `CREATE INDEX`; I read the SQL).
+**Existing tests:** none removed, skipped, loosened or changed. Eight test files got one more fake dependency (`listSuppressions`), which only adds.
+**Decisions:** D-063 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1323 passed, `pnpm test:db` 638 passed, `pnpm test:workers` all pass (api 139), `pnpm db:check` no drift.
+**Test strength:** 31 deliberate breaks, all caught.
+**Not checked:** a large table. The index is there, but I did not measure it.
+
+---
+
 ## Session 63: Counting emails and events (branch `feat/read-stats`)
 
 **Date:** 2026-12-28

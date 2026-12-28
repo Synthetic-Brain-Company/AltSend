@@ -101,6 +101,9 @@ function makeFakes(
     getStats: async () => {
       throw new Error("The domain reads must not read stats.");
     },
+    listSuppressions: async () => {
+      throw new Error("The domain reads must not list suppressions.");
+    },
     getDomain:
       options.getDomain ??
       (async (who, input): Promise<GetDomainResult> => {

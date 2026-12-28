@@ -2,6 +2,31 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-063: Listing suppressed addresses, `GET /v1/suppressions`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "Pick next five". This is the first of the next five stacked pieces. It uses the same cursor and page rules as D-058 to D-062. Please review once.
+
+**What it does.** A customer, or an agent with a key, can see which addresses are blocked and why. Before this, the only way to know was to try to send. The contract is in `docs/API.md`. The core function is `listSuppressionsAs` in `packages/core`.
+
+**The choices**
+- **Scope `contacts:read`, no new scope.** A suppression entry is an address with a note about it, the same kind of data as a contact. A key that may read contacts may read this.
+- **The list shows `id`, `email`, `reason`, `scope` and `createdAt`.** The address is shown, as in the contact list (D-059). It is never written to a log.
+- **Filters `reason` and `scope`,** and they work with the cursor.
+- **Reading only.** Blocking an address by hand is a different piece. Removing an entry is not offered at all: nothing re-adds a suppressed address (CLAUDE.md, rule 4).
+- **A new index** (migration `0017`, one `CREATE INDEX`): `suppressions (account_id, created_at, id)`. Additive.
+- Reading is not written to the activity log, as for D-054.
+
+**What this does not do yet**
+- No read of one entry by ID, and no search by address. An address in a URL reaches proxy logs.
+- No manual block.
+- No MCP tool.
+
+Open questions for Mridu:
+1. **Should this list have its own scope?** I reused `contacts:read` to keep the number of scopes small. The cost: a key that may read contacts may also see who bounced.
+2. **Should the list show the reason for a bounce (hard or soft)?** It is not stored on the entry. The events show it (`GET /v1/events`).
+3. **Is it right to show the address?** The other choice is to show only the ID and make the caller read the contact. I think the address is what a customer needs.
+
 ## D-062: Counting emails and events, `GET /v1/stats`
 
 **Date:** 2026-12-28

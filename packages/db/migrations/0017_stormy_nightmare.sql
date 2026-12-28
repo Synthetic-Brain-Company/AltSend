@@ -1,0 +1,1 @@
+CREATE INDEX "suppressions_account_id_created_at_idx" ON "suppressions" USING btree ("account_id","created_at","id");

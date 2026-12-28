@@ -12,6 +12,8 @@ import type {
   ListDomainsResult,
   ListMessagesInput,
   ListMessagesResult,
+  ListSuppressionsInput,
+  ListSuppressionsResult,
   SearchEventsInput,
   SearchEventsResult,
   SendAsInput,
@@ -40,6 +42,10 @@ export type AppDeps = {
   listDomains: (caller: KeyCaller, input: ListDomainsInput) => Promise<ListDomainsResult>;
   getDomain: (caller: KeyCaller, input: { domainId: string }) => Promise<GetDomainResult>;
   getStats: (caller: KeyCaller, input: GetStatsInput) => Promise<GetStatsResult>;
+  listSuppressions: (
+    caller: KeyCaller,
+    input: ListSuppressionsInput,
+  ) => Promise<ListSuppressionsResult>;
   enqueue: (job: Job) => Promise<void>;
   upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
 };
@@ -99,6 +105,17 @@ const queryTime = z
     const ms = Date.parse(value);
     return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 19) === value.slice(0, 19);
   }, "must be a real time");
+
+// The query of GET /v1/suppressions (D-063). The same rules as the other lists.
+const listSuppressionsQuery = z.strictObject({
+  limit: z
+    .string()
+    .regex(/^\d{1,4}$/, "must be a whole number")
+    .optional(),
+  cursor: z.string().max(200).optional(),
+  reason: z.enum(["unsubscribe", "bounce", "complaint", "manual"]).optional(),
+  scope: z.enum(["all", "marketing"]).optional(),
+});
 
 // The query of GET /v1/stats (D-062). Both times are needed: there is no default time, so an
 // answer never depends on the day that the question was asked.
@@ -601,6 +618,38 @@ export function createApp(deps: AppDeps) {
     });
     if (!result.ok) return reply(c, result.error);
     return c.json(result.stats, 200);
+  });
+
+  // Lists the suppressed addresses of the account, newest first, one page at a time (D-063).
+  app.get("/v1/suppressions", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    // The scope is checked before the query. Core checks it again. A door cannot skip it.
+    if (!auth.caller.scopes.includes("contacts:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot read suppressions. Use a key with the contacts:read scope.",
+      });
+    }
+    const query = readQuery(new URL(c.req.url).searchParams, listSuppressionsQuery);
+    if (!query.ok) return reply(c, query.error);
+    const { limit, cursor, reason, scope } = query.data;
+    const page = await deps.listSuppressions(auth.caller, {
+      ...(limit === undefined ? {} : { limit: Number(limit) }),
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(reason === undefined ? {} : { reason }),
+      ...(scope === undefined ? {} : { scope }),
+    });
+    if (!page.ok) return reply(c, page.error);
+    return c.json({ data: page.suppressions, nextCursor: page.nextCursor }, 200);
+  });
+
+  app.all("/v1/suppressions", (c) => {
+    c.header("Allow", "GET");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET for this route.",
+    });
   });
 
   app.all("/v1/stats", (c) => {

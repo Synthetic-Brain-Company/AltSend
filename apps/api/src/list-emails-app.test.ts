@@ -78,6 +78,9 @@ function makeFakes(options: { caller?: KeyCaller; list?: AppDeps["list"] } = {})
     getStats: async () => {
       throw new Error("The list route must not read stats.");
     },
+    listSuppressions: async () => {
+      throw new Error("The list route must not list suppressions.");
+    },
     list:
       options.list ??
       (async (who, input): Promise<ListMessagesResult> => {
