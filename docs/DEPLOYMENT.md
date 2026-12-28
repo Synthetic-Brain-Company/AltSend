@@ -334,7 +334,7 @@ The workflow is `.github/workflows/migration-edit.yml` (D-044). It makes sure th
 - The list file `meta/_journal.json` may **grow at the end**. Its old entries must stay in the same place, unchanged, and the settings at the top must not change.
 - If there is a problem and the pull request has no **`approved-migration-edit`** label, the check fails. It prints the file names and a short reason, never what is in the file. Names with special characters are shown in quotes as codes, the same as in the label check (D-045).
 
-**The label.** Only you add `approved-migration-edit`, and I never do. Use it when you really must change a file that is in `main`, for example a typo in a migration that has not run on any database. The check does not look at who added the label. It runs again when a label is added or removed. This is a different label from `destructive-migration`: that one says that you read SQL that deletes data (see "The migration label check" above). A pull request can need both.
+**The label.** I add `approved-migration-edit` myself, only when the check flags a change I made on purpose and the pull request description names the file and says why (D-050, `CLAUDE.md` hard rule 7). You can add it too. Use it when you really must change a file that is in `main`, for example a typo in a migration that has not run on any database. The check does not look at who added the label. It runs again when a label is added or removed. This is a different label from `destructive-migration`: that one says that you read SQL that deletes data (see "The migration label check" above). A pull request can need both.
 
 **What it does not do.** It does not know which migrations ran on a database. A file that is in `main` but not applied yet is locked too. It does not read the SQL. It does not stop a pull request that changes the schema file but forgets the migration (`pnpm db:check` does that in CI).
 
@@ -368,7 +368,7 @@ The workflow is `.github/workflows/test-change.yml` (D-046). It makes sure that 
 
 New tests, new snapshots, new setting files and new or changed workflow files never fail (apart from the `continue-on-error` rule). The check prints the file names and a short reason, never what is in a file. A file name with special characters is shown in quotes (D-045).
 
-**The label.** Only you add `approved-test-change`, and I never do. `CLAUDE.md` says to add it only for a change that you named in the session. The check does not look at who added it. It runs again when a label is added or removed. It is a different label from the other two migration labels. A pull request can need more than one.
+**The label.** I add `approved-test-change` myself, only when the check flags a change I made on purpose and the pull request description names the file and says why (D-050, `CLAUDE.md` hard rule 7). A label never covers a test I skipped, removed or loosened. That still needs your plain words in the session. You can add it too. The check does not look at who added it. It runs again when a label is added or removed. It is a different label from the other two migration labels. A pull request can need more than one.
 
 **What it does not do.** A script cannot judge if a test is weaker. It counts. A check made looser without changing the count, rows removed from an `it.each` table, a change inside an inline snapshot, a changed test script in `package.json`, and a workflow file that stays but has its test steps taken out or its trigger changed, are not caught. A person who reads the pull request must see these. It is a net, not a proof.
 

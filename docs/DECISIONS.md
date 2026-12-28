@@ -5,7 +5,7 @@
 ## D-050: Claude adds the approval labels
 
 **Date:** 2026-12-26
-**Status:** Confirmed by Mridu in the session, in these words: "Some tests failed. So not merging. Also you add the labels now and in future." The limits below are the agent's reading, so please review them once.
+**Status:** Confirmed by Mridu in the session, in these words: "Some tests failed. So not merging. Also you add the labels now and in future." Mridu then answered "Yes, change it" to question 1, so `CLAUDE.md` hard rule 7 now says this. The limits below are the agent's reading, so please review them once.
 
 **What happened.** PR 53 changed a protected test setting file, and the "Test change check" failed until the label `approved-test-change` was on it. Mridu told the agent to add the labels. None of the three labels existed in the repository.
 
@@ -18,13 +18,14 @@
 - **The agent never adds a label to hide a change.** It does not skip, remove or loosen a test and then add the label. The label is only for a change that the PR description names.
 - **`destructive-migration` stays with Mridu.** `CLAUDE.md` says "never add `destructive-migration`: only Mridu does". The agent read "the labels" as the two approval labels and did not add this one to any PR. This is a question below.
 
-**A conflict with `CLAUDE.md`.** Hard rule 7 says the agent adds `approved-test-change` "only for a change Mridu named in this session". This answer goes further, because it covers future sessions. `CLAUDE.md` is the highest authority, so the agent did **not** change it. Until Mridu changes rule 7, the agent treats this answer as the permission for **every session after this one too**, and says so in each PR that uses it.
+**A conflict with `CLAUDE.md`, now settled.** Hard rule 7 said the agent adds `approved-test-change` "only for a change Mridu named in this session". This answer goes further, because it covers future sessions. `CLAUDE.md` is the highest authority, so the agent asked first. Mridu said yes, and rule 7 was changed in the same pull request. It now says the agent adds `approved-test-change` and `approved-migration-edit` itself, only when a check flags a change it made on purpose and the PR description names the flagged file and says why. A label never covers a test that was skipped, removed or loosened. `destructive-migration` stays with Mridu.
 
-**What this changes.** The two labels were a way for a person to agree to a risky change. With this decision the agent adds them, so Mridu's merge is the only human step. The PR description must make the flagged change easy to see. Text in the repository that says "only Mridu adds the label" (in the three workflow comments, `docs/DEPLOYMENT.md`, D-043, D-044 and D-046) is now out of date. I left it alone, because the workflow files are protected, and I will fix it once Mridu answers question 1.
+**What this changes.** The two labels were a way for a person to agree to a risky change. With this decision the agent adds them, so Mridu's merge is the only human step. The PR description must make the flagged change easy to see. Text that said "only Mridu adds the label" was updated for the two approval labels: the comments in `migration-edit.yml` and `test-change.yml` (comments only, no change to what they do) and `docs/DEPLOYMENT.md`. The comment in `migration-label.yml` stays, because that label is still only Mridu's. The older entries D-043, D-044 and D-046 say "only Mridu" as it was then. This entry replaces that.
 
-Open questions for Mridu:
-1. **Should `CLAUDE.md` hard rule 7 be changed to say the agent adds `approved-test-change` and `approved-migration-edit` itself, with the limits above?** I recommend yes. A rule that says the opposite of what we do will confuse the next session.
-2. **Should `destructive-migration` stay with Mridu only?** I recommend yes. It allows SQL that destroys data.
+1. **(Answered: yes. `CLAUDE.md` hard rule 7 was changed.)** Should rule 7 say the agent adds the two approval labels itself, with the limits above?
+
+Open question for Mridu:
+2. **Should `destructive-migration` stay with Mridu only?** I recommend yes. It allows SQL that destroys data. Rule 7 says so now.
 
 ## D-049: The auto-pause job
 

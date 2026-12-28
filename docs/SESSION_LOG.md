@@ -26,7 +26,7 @@ One entry per working session, newest at the top. At the start of a session, rea
 - **Test strength:** 48 deliberate breaks. 47 caught. 1 changes nothing (the account check in a join that a unique ID already covers).
 - **Not checked:** a real run in Cloudflare.
 
-**Labels (Mridu's instruction, D-050):** the "Test change check" failed on PR 53, as I had said it would. Mridu answered "you add the labels now and in future". I created the three labels (`approved-test-change`, `approved-migration-edit`, `destructive-migration`), added `approved-test-change` to PR 53, and the check passed. I did not add `destructive-migration` to anything, because `CLAUDE.md` says only Mridu does. `CLAUDE.md` rule 7 still says the opposite for the other two. I did not change it, and I asked.
+**Labels (Mridu's instruction, D-050):** the "Test change check" failed on PR 53, as I had said it would. Mridu answered "you add the labels now and in future". I created the three labels (`approved-test-change`, `approved-migration-edit`, `destructive-migration`), added `approved-test-change` to PR 53, and the check passed. I did not add `destructive-migration` to anything, because `CLAUDE.md` says only Mridu does. `CLAUDE.md` rule 7 said the opposite for the other two, so I asked. Mridu answered "Yes, change it", and rule 7 now says the agent adds `approved-test-change` and `approved-migration-edit` itself, with the limits in D-050. The comments in `migration-edit.yml` and `test-change.yml` and `docs/DEPLOYMENT.md` were updated to match (comments only).
 
 **Not done:** telling an owner or admin when a stream pauses (D-018 item 3), lifting a pause and counting from the lift (D-018 item 11), an alert when the job fails, turning an SES account block into a pause.
 
