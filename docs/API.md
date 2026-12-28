@@ -1,6 +1,6 @@
 # API
 
-**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Twenty-one `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054), `GET /v1/events` (D-060), `GET /v1/stats` (D-062), `GET /v1/suppressions` (D-063), `GET /v1/streams` (D-064), `GET /v1/senders` (D-065), `GET /v1/activity` (D-066), `GET /v1/keys` (D-067), `GET /v1/contacts/{id}/consents` (D-068), `GET /v1/streams/pauses` (D-069), `GET /v1/senders/{id}` (D-070), `GET /v1/suppressions/{id}` (D-071), `GET /v1/keys/{id}` (D-072), `GET /v1/activity/{id}` (D-073), `GET /v1/domains` (D-061), `GET /v1/domains/{id}` (D-061), `GET /v1/contacts` (D-059), `GET /v1/contacts/{id}` (D-059) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
+**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Twenty-two `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054), `GET /v1/events` (D-060), `GET /v1/stats` (D-062), `GET /v1/suppressions` (D-063), `GET /v1/streams` (D-064), `GET /v1/senders` (D-065), `GET /v1/activity` (D-066), `GET /v1/keys` (D-067), `GET /v1/contacts/{id}/consents` (D-068), `GET /v1/streams/pauses` (D-069), `GET /v1/senders/{id}` (D-070), `GET /v1/suppressions/{id}` (D-071), `GET /v1/keys/{id}` (D-072), `GET /v1/activity/{id}` (D-073), `GET /v1/events/{id}` (D-074), `GET /v1/domains` (D-061), `GET /v1/domains/{id}` (D-061), `GET /v1/contacts` (D-059), `GET /v1/contacts/{id}` (D-059) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
 
 ## Rules for every route
 
@@ -194,6 +194,35 @@ A time is in UTC, to the second, with up to three digits after it: `2026-12-22T0
 | 400 | `invalid_limit` | The `limit` is below 1 or above 100. The `field` is `limit`. |
 | 400 | `invalid_cursor` | The `cursor` is not one that we gave you. The `field` is `cursor`. |
 | 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `GET /v1/events/{id}`
+
+Reads one email event of your account by its ID. Scope: `emails:read` (D-074), the same as the search.
+
+**Answer: `200 OK`.** The same fields as one entry of `GET /v1/events`, not wrapped in `data`.
+
+```json
+{
+  "id": "evt_...",
+  "messageId": "msg_...",
+  "type": "hard_bounce",
+  "occurredAt": "2026-12-22T09:00:09.000Z"
+}
+```
+
+- `occurredAt` is when it happened, as SES says. It is not when we saved it.
+- An event holds no address and no text from SES. To see the address of the email, read the email (`GET /v1/emails/{id}`).
+- Reading is not written to the activity log.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `emails:read` scope. This is checked before the ID. |
+| 404 | `event_not_found` | No event with this ID in your account. An event of another account, and an ID that cannot be one of ours, get the same answer. The `field` is `id`. |
+| 404 | `not_found` | Another method. Nothing else is on this path. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `GET /v1/contacts`

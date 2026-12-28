@@ -91,3 +91,44 @@ export async function searchEventsAs(
     nextCursor,
   };
 }
+
+export type GetEventResult = { ok: true; event: EventView } | { ok: false; error: ServiceError };
+
+// Reads one email event of the caller's account by its ID (D-074). An event of another account
+// gets the same answer as one that does not exist: `event_not_found`. It shows the same fields as
+// the search: no address and no text from SES.
+export async function getEventAs(
+  db: Db,
+  caller: KeyCaller,
+  input: { eventId: string },
+): Promise<GetEventResult> {
+  if (!caller.scopes.includes("emails:read")) {
+    return {
+      ok: false,
+      error: {
+        code: "missing_scope",
+        message: "This API key cannot read emails. Use a key with the emails:read scope.",
+      },
+    };
+  }
+  const [row] = await db
+    .select({
+      id: emailEvents.id,
+      messageId: emailEvents.messageId,
+      type: emailEvents.type,
+      occurredAt: emailEvents.occurredAt,
+    })
+    .from(emailEvents)
+    .where(and(eq(emailEvents.accountId, caller.accountId), eq(emailEvents.id, input.eventId)));
+  if (!row) {
+    return {
+      ok: false,
+      error: {
+        code: "event_not_found",
+        message: "No event with this ID. Check the ID and try again.",
+        field: "id",
+      },
+    };
+  }
+  return { ok: true, event: row };
+}

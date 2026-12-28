@@ -2,6 +2,26 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-074: Reading one email event, `GET /v1/events/{id}`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "Pick next five". This is the second of five stacked pieces (fourth round). Please review once.
+
+**What it does.** `GET /v1/events` (D-060) searches the events. This reads one by its ID. It follows the pattern of `GET /v1/activity/{id}` (D-073). The contract is in `docs/API.md`. The core function is `getEventAs` in `packages/core`.
+
+**The choices**
+- **Scope `emails:read`, no new scope.** The same as the search.
+- **The answer is the same as one entry of the search.** It is not wrapped in `data`. It shows the email, the type and when it happened. It shows no address, no SES ID and no source key.
+- **An event of another account, one that does not exist and an ID of the wrong shape all give `404 event_not_found`.** The wrong shape is answered without a database call. The scope is checked first.
+- **One new error code, `event_not_found`.** It is added, and nothing is renamed. No migration.
+- **Only GET is on this path.** Another method gets the "no such route" answer.
+- Reading is not written to the activity log, as for D-054.
+
+Open questions for Mridu:
+1. **Should the answer say which email address the event is about?** It is useful, but then an event shows an address. Today a reader gets it from the email (`GET /v1/emails/{id}`).
+2. **Should the answer say why a bounce happened?** SES gives a reason, such as "mailbox full". We do not keep it yet. Keeping it needs a new column and a rule about what text is safe to show.
+3. **Should we mark an event that is likely machine activity?** Opens and clicks are not stored yet (CLAUDE.md, gotchas). Decide before we store them.
+
 ## D-073: Reading one activity entry, `GET /v1/activity/{id}`
 
 **Date:** 2026-12-28

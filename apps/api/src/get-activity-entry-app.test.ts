@@ -96,6 +96,7 @@ function makeFakes(
     listSenders: never("list senders"),
     readActivity: never("read the activity log"),
     getKey: never("read a key"),
+    getEvent: never("read an event"),
     getActivityEntry:
       options.getActivityEntry ??
       (async (who, input): Promise<GetActivityEntryResult> => {

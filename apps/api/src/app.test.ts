@@ -117,6 +117,9 @@ function makeFakes(overrides: Partial<AppDeps> = {}): Fakes {
         "This test does not use the event search, and it must not read an activity entry.",
       );
     },
+    getEvent: async () => {
+      throw new Error("This test does not use the event search, and it must not read an event.");
+    },
     get: async () => ({
       ok: false,
       error: { code: "message_not_found", message: "No email with this ID.", field: "id" },

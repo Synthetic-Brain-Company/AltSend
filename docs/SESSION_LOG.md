@@ -4,6 +4,24 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 75: Reading one email event (branch `feat/read-event`)
+
+**Date:** 2026-12-28
+**Scope:** The second of five stacked pieces (fourth round). It starts from `feat/read-activity-entry` (PR 76). Merge PR 76 first, then this one, with a merge commit.
+**Done:**
+- `packages/core/src/search-events.ts`: `getEventAs`, next to the search. Scope `emails:read`.
+- New error code `event_not_found` (404).
+- `apps/api`: `GET /v1/events/{id}`.
+- Docs: the route in `docs/API.md`, D-074, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests:** none removed, skipped, loosened or changed. Fifteen test files got one more fake dependency (`getEvent`), and `apps/api/src/errors.test.ts` got one more line that checks the status of the new code. Those only add.
+**Decisions:** D-074 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1616 passed, `pnpm test:db` 814 passed, `pnpm test:workers` all pass (api 255), `pnpm db:check` no drift.
+**Test strength:** 19 deliberate breaks, all caught.
+
+---
+
 ## Session 74: Reading one activity entry (branch `feat/read-activity-entry`)
 
 **Date:** 2026-12-28
