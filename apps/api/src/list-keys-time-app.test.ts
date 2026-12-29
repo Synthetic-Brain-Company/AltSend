@@ -1,0 +1,196 @@
+import type {
+  AuthenticateResult,
+  KeyCaller,
+  KeyRead,
+  ListKeysInput,
+  ListKeysResult,
+} from "@altsend/core";
+import { describe, expect, it } from "vitest";
+import { type AppDeps, createApp } from "./app.js";
+
+// The GET /v1/keys route, with every dependency faked (D-067).
+const SECRET = `sk_${"A".repeat(43)}`;
+const READER: KeyCaller = {
+  kind: "key",
+  accountId: "acc_example",
+  keyId: "key_example",
+  scopes: ["keys:read"],
+};
+const OTHER_SCOPES: KeyCaller = {
+  ...READER,
+  scopes: ["emails:read", "contacts:read", "domains:read"],
+};
+
+const entry: KeyRead = {
+  id: "key_abcdefghijklmnopqrstuvwx",
+  name: "Example key",
+  last4: "ab12",
+  scopes: ["emails:read"],
+  createdAt: new Date("2026-12-22T09:00:09.000Z"),
+  revokedAt: null,
+};
+type Fakes = {
+  deps: AppDeps;
+  authenticated: string[];
+  lists: { caller: KeyCaller; input: ListKeysInput }[];
+};
+
+function makeFakes(options: { caller?: KeyCaller; listKeys?: AppDeps["listKeys"] } = {}): Fakes {
+  const fakes: Fakes = { deps: undefined as unknown as AppDeps, authenticated: [], lists: [] };
+  const caller = options.caller ?? READER;
+  const never = (what: string) => async () => {
+    throw new Error(`The key list must not ${what}.`);
+  };
+  fakes.deps = {
+    maxRequestBytes: 2000,
+    authenticate: async (secret): Promise<AuthenticateResult> => {
+      fakes.authenticated.push(secret);
+      return secret === SECRET
+        ? { ok: true, caller }
+        : { ok: false, error: { code: "invalid_key", message: "The API key is not valid." } };
+    },
+    send: never("send"),
+    enqueue: never("queue"),
+    upsertContact: never("write contacts"),
+    get: never("read an email"),
+    list: never("list emails"),
+    listContacts: never("list contacts"),
+    getContact: never("read a contact"),
+    searchEvents: never("search events"),
+    listDomains: never("list domains"),
+    getDomain: never("read a domain"),
+    getStats: never("read stats"),
+    listConsents: never("list consent records"),
+    listPauses: never("list pauses"),
+    getSender: never("read a sender"),
+    getSuppression: never("read a suppression"),
+    getPause: never("read a pause"),
+    getEvent: never("read an event"),
+    getActivityEntry: never("read an activity entry"),
+    getKey: never("read a key"),
+    getStreams: never("read streams"),
+    listSuppressions: never("list suppressions"),
+    listSenders: never("list senders"),
+    readActivity: never("read the activity log"),
+    listKeys:
+      options.listKeys ??
+      (async (who, input): Promise<ListKeysResult> => {
+        fakes.lists.push({ caller: who, input });
+        return { ok: true, keys: [entry], nextCursor: "next-cursor_1" };
+      }),
+  };
+  return fakes;
+}
+
+const call = (fakes: Fakes, query = "", init: { method?: string; auth?: string | null } = {}) =>
+  createApp(fakes.deps).request(`/v1/keys${query}`, {
+    method: init.method ?? "GET",
+    headers: init.auth === null ? {} : { authorization: init.auth ?? `Bearer ${SECRET}` },
+  });
+
+describe("GET /v1/keys with a time range", () => {
+  it("gives core the since and until times as dates", async () => {
+    const fakes = makeFakes();
+    const response = await call(
+      fakes,
+      "?since=2026-12-20T00:00:00Z&until=2026-12-22T09:00:00.123Z",
+    );
+    expect(response.status).toBe(200);
+    expect(fakes.lists).toEqual([
+      {
+        caller: READER,
+        input: {
+          since: new Date("2026-12-20T00:00:00.000Z"),
+          until: new Date("2026-12-22T09:00:00.123Z"),
+        },
+      },
+    ]);
+  });
+
+  it("gives core only the time that was sent", async () => {
+    const fakes = makeFakes();
+    await call(fakes, "?since=2026-12-20T00:00:00Z");
+    await call(fakes, "?until=2026-12-22T00:00:00Z");
+    expect(fakes.lists.map((list) => list.input)).toEqual([
+      { since: new Date("2026-12-20T00:00:00.000Z") },
+      { until: new Date("2026-12-22T00:00:00.000Z") },
+    ]);
+  });
+
+  it("gives core no time when none was sent", async () => {
+    const fakes = makeFakes();
+    await call(fakes, "?status=active");
+    expect(fakes.lists[0]?.input).toEqual({ status: "active" });
+  });
+
+  it("works with the other filters and with a cursor", async () => {
+    const fakes = makeFakes();
+    await call(
+      fakes,
+      "?limit=5&cursor=abc_-123&status=revoked&since=2026-12-20T00:00:00Z&until=2026-12-23T00:00:00Z",
+    );
+    expect(fakes.lists[0]?.input).toEqual({
+      limit: 5,
+      cursor: "abc_-123",
+      status: "revoked",
+      since: new Date("2026-12-20T00:00:00.000Z"),
+      until: new Date("2026-12-23T00:00:00.000Z"),
+    });
+  });
+
+  it.each(["2026-12-22T09:00:00Z", "2026-12-22T09:00:00.1Z", "2026-12-22T09:00:00.12Z"])(
+    "accepts the time %s",
+    async (time) => {
+      const fakes = makeFakes();
+      expect((await call(fakes, `?since=${time}`)).status).toBe(200);
+      expect(fakes.lists[0]?.input.since).toEqual(new Date(time));
+    },
+  );
+
+  it("accepts 29 February in a leap year", async () => {
+    const fakes = makeFakes();
+    expect((await call(fakes, "?since=2028-02-29T00:00:00Z")).status).toBe(200);
+  });
+
+  it.each([
+    ["a time with no Z", "?since=2026-12-22T09:00:00", "since"],
+    ["a time with an offset", "?since=2026-12-22T09:00:00%2B00:00", "since"],
+    ["a time that is only a date", "?since=2026-12-22", "since"],
+    ["a time with four digits after the point", "?until=2026-12-22T09:00:00.1234Z", "until"],
+    ["a time that is not a moment", "?until=2026-13-45T09:00:00Z", "until"],
+    ["a time of 24 hours", "?until=2026-12-22T24:00:00Z", "until"],
+    ["a time of 60 minutes", "?until=2026-12-22T09:60:00Z", "until"],
+    ["a time of 60 seconds", "?until=2026-12-22T09:00:60Z", "until"],
+    ["a day that the month does not have", "?until=2026-02-30T09:00:00Z", "until"],
+    ["a day that April does not have", "?since=2026-04-31T09:00:00Z", "since"],
+    ["29 February in a year that is not a leap year", "?since=2026-02-29T00:00:00Z", "since"],
+    ["month 00", "?since=2026-00-10T09:00:00Z", "since"],
+    ["day 00", "?since=2026-12-00T09:00:00Z", "since"],
+    ["an empty time", "?since=", "since"],
+    ["words", "?until=yesterday", "until"],
+    ["a time that comes twice", "?since=2026-12-22T09:00:00Z&since=2026-12-23T09:00:00Z", "since"],
+  ])(
+    "answers 400 invalid_request for %s, naming the field, without asking core",
+    async (_name, query, field) => {
+      const fakes = makeFakes();
+      const response = await call(fakes, query);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ error: { code: "invalid_request", field } });
+      expect(fakes.lists).toEqual([]);
+    },
+  );
+
+  it("does not refuse a window where since is after until, and leaves that to core", async () => {
+    const fakes = makeFakes();
+    const response = await call(fakes, "?since=2026-12-23T00:00:00Z&until=2026-12-22T00:00:00Z");
+    expect(response.status).toBe(200);
+    expect(fakes.lists).toHaveLength(1);
+  });
+
+  it("still checks the scope before the time", async () => {
+    const fakes = makeFakes({ caller: OTHER_SCOPES });
+    const response = await call(fakes, "?since=nonsense");
+    expect(response.status).toBe(403);
+    expect(fakes.lists).toEqual([]);
+  });
+});
