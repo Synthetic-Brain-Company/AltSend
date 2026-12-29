@@ -298,6 +298,13 @@ export const messages = pgTable(
       t.createdAt,
       t.id,
     ),
+    // For the emails of one domain (D-085): that domain's emails, newest first.
+    index("messages_account_id_domain_id_created_at_idx").on(
+      t.accountId,
+      t.domainId,
+      t.createdAt,
+      t.id,
+    ),
     unique("messages_account_id_idempotency_key_key").on(t.accountId, t.idempotencyKey),
     // Lets other tables link to (account, message) together.
     unique("messages_account_id_id_key").on(t.accountId, t.id),

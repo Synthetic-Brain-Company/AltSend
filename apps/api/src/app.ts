@@ -133,6 +133,10 @@ const listEmailsQuery = z.strictObject({
     .string()
     .regex(/^ctc_[0-9A-Za-z]{24}$/, "must be a contact ID")
     .optional(),
+  domainId: z
+    .string()
+    .regex(/^dom_[0-9A-Za-z]{24}$/, "must be a domain ID")
+    .optional(),
   since: queryTime.optional(),
   until: queryTime.optional(),
 });
@@ -549,13 +553,14 @@ export function createApp(deps: AppDeps) {
     }
     const query = readQuery(new URL(c.req.url).searchParams, listEmailsQuery);
     if (!query.ok) return reply(c, query.error);
-    const { limit, cursor, status, stream, contactId, since, until } = query.data;
+    const { limit, cursor, status, stream, contactId, domainId, since, until } = query.data;
     const page = await deps.list(auth.caller, {
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
       ...(status === undefined ? {} : { status }),
       ...(stream === undefined ? {} : { stream }),
       ...(contactId === undefined ? {} : { contactId }),
+      ...(domainId === undefined ? {} : { domainId }),
       ...(since === undefined ? {} : { since: new Date(since) }),
       ...(until === undefined ? {} : { until: new Date(until) }),
     });
