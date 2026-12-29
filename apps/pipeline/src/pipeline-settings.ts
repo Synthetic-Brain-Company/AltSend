@@ -33,6 +33,12 @@ export type PipelineSettings = {
   // The auto-pause job (D-049). It looks at each stream that had new mail, a hard bounce or a
   // complaint within this time, in milliseconds. It must be longer than the time between runs.
   AUTO_PAUSE_LOOKBACK_MS?: string;
+  // The body cleanup job (D-109). The days that Alt Send keeps the body of an email that ended. It
+  // is optional: when it is not set, no body is ever deleted. When it is set, the batch size below
+  // is required too.
+  BODY_RETENTION_DAYS?: string;
+  // The most bodies one cleanup run deletes.
+  BODY_CLEANUP_BATCH_SIZE?: string;
 };
 
 type SettingName = keyof PipelineSettings;
@@ -134,4 +140,28 @@ export type AutoPauseJobConfig = { lookbackMs: number };
 // The rules (rates and sample sizes) are not settings. They are in `packages/safeguards` (D-049).
 export function readAutoPauseJobConfig(settings: PipelineSettings): AutoPauseJobConfig {
   return { lookbackMs: wholeNumber(settings, "AUTO_PAUSE_LOOKBACK_MS") };
+}
+
+export type BodyCleanupConfig = { retentionMs: number; batchSize: number };
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+// The body cleanup (D-109) is off until `BODY_RETENTION_DAYS` is set, so a deploy never deletes
+// anything by surprise. When it is set, it must be a whole number of days above 0, and the batch
+// size must be set too. A bad value throws before the database is opened. An error names the
+// setting and never shows a value.
+export function readBodyCleanupConfig(settings: PipelineSettings): BodyCleanupConfig | null {
+  const days = settings.BODY_RETENTION_DAYS;
+  if (days === undefined || days === "") return null;
+  const count = Number(days);
+  if (!WHOLE_NUMBER.test(days) || !Number.isSafeInteger(count) || count <= 0) {
+    throw new Error(
+      "The setting BODY_RETENTION_DAYS must be a whole number of days above 0, such as 30. Fix it, or remove it to keep every body.",
+    );
+  }
+  const retentionMs = count * MS_PER_DAY;
+  if (!Number.isSafeInteger(retentionMs)) {
+    throw new Error("The setting BODY_RETENTION_DAYS is too big. Use a smaller number of days.");
+  }
+  return { retentionMs, batchSize: wholeNumber(settings, "BODY_CLEANUP_BATCH_SIZE") };
 }

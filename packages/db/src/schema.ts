@@ -316,6 +316,9 @@ export const messages = pgTable(
     lastQueuedAt: timestamp("last_queued_at", { withTimezone: true }),
     // The broadcast that this email belongs to (D-105). Empty for a transactional email.
     broadcastId: text("broadcast_id"),
+    // When the body of this email was deleted from the body store (D-109). Empty while the body is
+    // kept. It is set after the delete worked, so a failed delete is tried again.
+    bodyDeletedAt: timestamp("body_deleted_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -338,6 +341,10 @@ export const messages = pgTable(
     index("messages_stuck_claim_idx")
       .on(t.sendingStartedAt)
       .where(sql`${t.status} = 'queued' and ${t.sendingStartedAt} is not null`),
+    // For the body cleanup (D-109): the emails that ended and still have a body, oldest first.
+    index("messages_body_cleanup_idx")
+      .on(t.createdAt)
+      .where(sql`${t.status} <> 'queued' and ${t.bodyDeletedAt} is null`),
     // The domain and the contact must belong to the same account as the message.
     foreignKey({
       name: "messages_domain_fk",

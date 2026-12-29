@@ -43,9 +43,12 @@ export {
 } from "./approvals.js";
 export {
   type BodyBucket,
+  type BodyDeleteBucket,
+  type BodyEraser,
   type BodyRef,
   type BodyStore,
   bodyKey,
+  createR2BodyEraser,
   createR2BodyStore,
   isEmptyBody,
   type MessageBody,
@@ -107,6 +110,12 @@ export {
   type CreateSenderIdentityResult,
   createSenderIdentity,
 } from "./create-sender-identity.js";
+export {
+  type DeleteOldBodiesDeps,
+  type DeleteOldBodiesInput,
+  type DeleteOldBodiesSummary,
+  deleteOldBodies,
+} from "./delete-old-bodies.js";
 export { type DeliverMarketingDeps, deliverMarketingMessage } from "./deliver-marketing.js";
 export {
   assertDeliverMessageConfig,
