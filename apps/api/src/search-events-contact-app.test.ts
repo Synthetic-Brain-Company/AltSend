@@ -1,0 +1,194 @@
+import type {
+  AuthenticateResult,
+  EventView,
+  KeyCaller,
+  SearchEventsInput,
+  SearchEventsResult,
+} from "@altsend/core";
+import { describe, expect, it } from "vitest";
+import { type AppDeps, createApp } from "./app.js";
+
+// The contact filter of GET /v1/events, with every dependency faked (D-079).
+const SECRET = `sk_${"A".repeat(43)}`;
+const READER: KeyCaller = {
+  kind: "key",
+  accountId: "acc_example",
+  keyId: "key_example",
+  scopes: ["emails:read"],
+};
+const SENDER_ONLY: KeyCaller = { ...READER, scopes: ["emails:send", "contacts:read"] };
+const MESSAGE = "msg_abcdefghijklmnopqrstuvwx";
+
+const event: EventView = {
+  id: "evt_abcdefghijklmnopqrstuvwx",
+  messageId: MESSAGE,
+  type: "delivered",
+  occurredAt: new Date("2026-12-22T09:00:09.000Z"),
+};
+
+type Fakes = {
+  deps: AppDeps;
+  authenticated: string[];
+  searches: { caller: KeyCaller; input: SearchEventsInput }[];
+};
+
+function makeFakes(
+  options: { caller?: KeyCaller; searchEvents?: AppDeps["searchEvents"] } = {},
+): Fakes {
+  const fakes: Fakes = { deps: undefined as unknown as AppDeps, authenticated: [], searches: [] };
+  const caller = options.caller ?? READER;
+  fakes.deps = {
+    maxRequestBytes: 2000,
+    authenticate: async (secret): Promise<AuthenticateResult> => {
+      fakes.authenticated.push(secret);
+      return secret === SECRET
+        ? { ok: true, caller }
+        : { ok: false, error: { code: "invalid_key", message: "The API key is not valid." } };
+    },
+    send: async () => {
+      throw new Error("The event search must not send.");
+    },
+    enqueue: async () => {
+      throw new Error("The event search must not queue.");
+    },
+    upsertContact: async () => {
+      throw new Error("The event search must not write contacts.");
+    },
+    get: async () => {
+      throw new Error("The event search must not read an email.");
+    },
+    list: async () => {
+      throw new Error("The event search must not list emails.");
+    },
+    listContacts: async () => {
+      throw new Error("The event search must not list contacts.");
+    },
+    getContact: async () => {
+      throw new Error("The event search must not read a contact.");
+    },
+    listDomains: async () => {
+      throw new Error("The event search must not list domains.");
+    },
+    getDomain: async () => {
+      throw new Error("The event search must not read a domain.");
+    },
+    getStats: async () => {
+      throw new Error("The event search must not read stats.");
+    },
+    listSuppressions: async () => {
+      throw new Error("The event search must not list suppressions.");
+    },
+    getStreams: async () => {
+      throw new Error("The event search must not read streams.");
+    },
+    listSenders: async () => {
+      throw new Error("The event search must not list senders.");
+    },
+    readActivity: async () => {
+      throw new Error("The event search must not read the activity log.");
+    },
+    listKeys: async () => {
+      throw new Error("The event search must not list keys.");
+    },
+    listConsents: async () => {
+      throw new Error("The event search must not list consent records.");
+    },
+    listPauses: async () => {
+      throw new Error("The event search must not list pauses.");
+    },
+    getSender: async () => {
+      throw new Error("The event search must not read a sender.");
+    },
+    getSuppression: async () => {
+      throw new Error("The event search must not read a suppression.");
+    },
+    getKey: async () => {
+      throw new Error("The event search must not read a key.");
+    },
+    getPause: async () => {
+      throw new Error("The event search must not read a pause.");
+    },
+    getEvent: async () => {
+      throw new Error("The event search must not read an event.");
+    },
+    getActivityEntry: async () => {
+      throw new Error("The event search must not read an activity entry.");
+    },
+    searchEvents:
+      options.searchEvents ??
+      (async (who, input): Promise<SearchEventsResult> => {
+        fakes.searches.push({ caller: who, input });
+        return { ok: true, events: [event], nextCursor: "next-cursor_1" };
+      }),
+  };
+  return fakes;
+}
+
+const call = (fakes: Fakes, query = "", init: { method?: string; auth?: string | null } = {}) =>
+  createApp(fakes.deps).request(`/v1/events${query}`, {
+    method: init.method ?? "GET",
+    headers: init.auth === null ? {} : { authorization: init.auth ?? `Bearer ${SECRET}` },
+  });
+
+const CONTACT = "ctc_abcdefghijklmnopqrstuvwx";
+
+describe("GET /v1/events for one contact", () => {
+  it("gives core the contact ID", async () => {
+    const fakes = makeFakes();
+    const response = await call(fakes, `?contactId=${CONTACT}`);
+    expect(response.status).toBe(200);
+    expect(fakes.searches).toEqual([{ caller: READER, input: { contactId: CONTACT } }]);
+  });
+
+  it("gives core no contact ID when none was sent", async () => {
+    const fakes = makeFakes();
+    await call(fakes, "?type=delivered");
+    expect(fakes.searches[0]?.input).toEqual({ type: "delivered" });
+  });
+
+  it("works with every other filter and with a cursor", async () => {
+    const fakes = makeFakes();
+    await call(
+      fakes,
+      `?limit=5&cursor=abc_-123&type=hard_bounce&messageId=${MESSAGE}&contactId=${CONTACT}&since=2026-12-20T00:00:00Z&until=2026-12-23T00:00:00Z`,
+    );
+    expect(fakes.searches[0]?.input).toEqual({
+      limit: 5,
+      cursor: "abc_-123",
+      type: "hard_bounce",
+      messageId: MESSAGE,
+      contactId: CONTACT,
+      since: new Date("2026-12-20T00:00:00.000Z"),
+      until: new Date("2026-12-23T00:00:00.000Z"),
+    });
+  });
+
+  it.each([
+    ["an ID of another kind", "?contactId=msg_abcdefghijklmnopqrstuvwx"],
+    ["an ID that is too short", "?contactId=ctc_abc"],
+    ["an ID that is too long", `?contactId=${CONTACT}y`],
+    ["an ID with a bad character", "?contactId=ctc_abcdefghijklmnopqrstuv-x"],
+    ["text in front of the ID", `?contactId=x${CONTACT}`],
+    ["an address", "?contactId=person%40example.org"],
+    ["an empty ID", "?contactId="],
+    ["an ID that comes twice", `?contactId=${CONTACT}&contactId=${CONTACT}`],
+  ])(
+    "answers 400 invalid_request for %s, naming the field, without asking core",
+    async (_name, query) => {
+      const fakes = makeFakes();
+      const response = await call(fakes, query);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        error: { code: "invalid_request", field: "contactId" },
+      });
+      expect(fakes.searches).toEqual([]);
+    },
+  );
+
+  it("still checks the scope before the contact ID", async () => {
+    const fakes = makeFakes({ caller: SENDER_ONLY });
+    const response = await call(fakes, "?contactId=nonsense");
+    expect(response.status).toBe(403);
+    expect(fakes.searches).toEqual([]);
+  });
+});

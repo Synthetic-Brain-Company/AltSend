@@ -164,10 +164,13 @@ Searches what SES told us about your emails: deliveries, bounces, complaints, re
 | `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
 | `type` | Only events of this type: `delivered`, `hard_bounce`, `soft_bounce`, `complaint`, `reject` or `delivery_delay`. |
 | `messageId` | Only events of this email (an ID that starts with `msg_`). |
+| `contactId` | Only events of the emails to this contact. It must be a contact ID, such as `ctc_` and 24 letters or digits. An address is not accepted (D-071). |
 | `since` | Only events that happened at or after this time. |
 | `until` | Only events that happened before this time. |
 
 A time is in UTC, to the second, with up to three digits after it: `2026-12-22T09:00:00Z` or `2026-12-22T09:00:00.123Z`. No other zone and no other shape. A day that does not exist, such as 30 February, is refused.
+
+A contact of another account, or one that does not exist, gives an empty page and no error. The two cases look the same (D-079). `contactId` and `messageId` can be used together: the event must be of that email, and that email must be to that contact.
 
 **Answer: `200 OK`.**
 

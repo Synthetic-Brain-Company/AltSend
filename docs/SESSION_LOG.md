@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 80: The events of one contact (branch `feat/events-by-contact`)
+
+**Date:** 2026-12-29
+**Scope:** The second of five stacked pieces (fifth round). It starts from `feat/emails-by-contact` (PR 81). Merge PR 81 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/search-events.ts`: `contactId` in `searchEventsAs`. The events are those of the emails to that contact, looked up in the caller's account only.
+- `apps/api`: the `contactId` query field on `GET /v1/events`, with the shape of a contact ID.
+- Docs: the query table in `docs/API.md`, D-079, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. No new error code.
+**Existing tests:** none removed, skipped, loosened or changed, and none touched. The new tests are in three new files.
+**Decisions:** D-079 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1713 passed, `pnpm test:db` 851 passed, `pnpm test:workers` all pass (api 303), `pnpm db:check` no drift.
+**Test strength:** 15 deliberate breaks. 14 caught. One survived: removing the account check inside the email sub-query. It cannot change an answer, because the event query is already scoped to the account and an event and its email are always in one account. It stays as a second lock.
+
+---
+
 ## Session 79: The emails of one contact (branch `feat/emails-by-contact`)
 
 **Date:** 2026-12-29
