@@ -80,7 +80,8 @@ describe("a list holds no consent", () => {
   });
 
   it("is never read by the send code, which still checks the opt-in on its own", () => {
-    // Only the broadcast draft code and the import read list members, and neither one sends.
+    // Only the broadcast draft code, the import and the contact list read list members, and none of
+    // them sends. The contact list only narrows a read, with the list filter (D-112).
     const readers = where(/listMembers/).filter(
       (file) => !file.startsWith("packages/db/") && !file.endsWith("index.ts"),
     );
@@ -88,6 +89,7 @@ describe("a list holds no consent", () => {
       "packages/core/src/broadcasts.ts",
       "packages/core/src/contact-changes.ts",
       LISTS,
+      "packages/core/src/read-contacts.ts",
     ]);
   });
 });

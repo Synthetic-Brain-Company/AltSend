@@ -255,6 +255,8 @@ Lists the contacts of your account, newest first, one page at a time. Scope: `co
 | `limit` | How many contacts in a page: a whole number from 1 to 100. The default is 20. |
 | `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
 | `subscriptionStatus` | Only contacts with this status: `never_subscribed`, `subscribed` or `unsubscribed`. |
+| `listId` | Only contacts that are on this list (D-112). It must be a list ID, such as `lst_` and 24 letters or digits. A list of another account, and a list that does not exist, give an empty page and no error. The two cases look the same. |
+| `blocked` | `true` or `false` (D-112). `true`: only contacts whose address is blocked for all mail (a bounce, a complaint or a manual block). `false`: only the others. An unsubscribe blocks marketing only, so it does not count here. Use `subscriptionStatus=unsubscribed` for it. Any other value gives `400 invalid_request` with the field `blocked`. |
 | `since` | Only contacts made at or after this time. |
 | `until` | Only contacts made before this time. |
 

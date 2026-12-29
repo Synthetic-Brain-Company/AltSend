@@ -2,6 +2,38 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-112: Two filters on the contact list: by list and by block
+
+**Date:** 2026-12-29
+**Status:** Proposed. Fifth of five pieces that Mridu asked for with "Pick next five". It starts from the bulk block (D-111). Please review once.
+
+**Why.** A customer who makes a list (D-103) and blocks addresses (D-108, D-111) could not see the result. `GET /v1/contacts` could not say who is on a list, or whose address is blocked. The only way was to read every contact and every list member by hand.
+
+**What it does**
+- **`listId`** on `GET /v1/contacts`: only the contacts that are on this list.
+- **`blocked`** on `GET /v1/contacts`: `true` gives the contacts whose address is blocked for all mail (a bounce, a complaint or a manual block). `false` gives the others.
+- Both work with each other and with `subscriptionStatus`, `since` and `until`. Paging is the same.
+- **Only a read.** No new route, no write, no new field in an answer. Nothing sends, queues or approves.
+- **A list of another account**, and one that does not exist, give an empty page and no error. The two cases look the same. Both look-ups (list members and suppressions) are tied to the account of the contact, so one account cannot see another account's rows.
+- **An unsubscribe does not count as blocked.** It stops marketing only (D-016). `subscriptionStatus=unsubscribed` already finds it.
+- **There is no filter by address.** An address in a URL would reach the logs of every proxy on the way, so the contact read has no search by address (D-059). A source test keeps it that way.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** A read. Nothing here sends or releases anything.
+- **Transactional mail is never held.** A read changes nothing about any email.
+
+**Existing test changed on purpose (one):** `tests/approval/lists.test.ts` lists the files that may read list members, to make sure the send code never does. `packages/core/src/read-contacts.ts` is now in that list, because the contact list reads list members to narrow a page. It sends nothing. The test still refuses any other file, so the send code still cannot read lists.
+
+**Not done**
+- A filter by a list on `GET /v1/emails`.
+- A filter on the contact list by a block reason.
+- Showing the lists of a contact in its answer.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should `blocked` also count an unsubscribe (marketing only)? Default: no.
+2. Should a list that is not yours answer `404` instead of an empty page? Default: an empty page, like the other filters.
+3. Should the contact list also filter by a block reason (bounce, complaint, manual)? Default: not yet.
+
 ## D-111: Block many addresses and unsubscribe many contacts in one call
 
 **Date:** 2026-12-29
