@@ -505,8 +505,10 @@ Lists the pauses of your streams, newest first, one page at a time. Scope: `emai
 | `status` | `active` for pauses that are on, `lifted` for pauses that a person lifted. Leave it out for both. |
 | `since` | Only pauses that began at or after this time. |
 | `until` | Only pauses that began before this time. |
+| `liftedSince` | Only pauses that a person lifted at or after this time (D-097). A pause that is still on is never in the list when this is set. |
+| `liftedUntil` | Only pauses that a person lifted before this time (D-097). The same rule. |
 
-A time is in UTC, to the second, with up to three digits after it: `2026-12-22T09:00:00Z` or `2026-12-22T09:00:00.123Z`. No other zone and no other shape. A day that does not exist, such as 30 February, is refused. The time is when the pause began (`pausedAt`), not when it was lifted. `since` is in the window and `until` is not. If `since` is after `until`, the page is empty. The time filters work with `stream`, `status` and `cursor` (D-084).
+A time is in UTC, to the second, with up to three digits after it: `2026-12-22T09:00:00Z` or `2026-12-22T09:00:00.123Z`. No other zone and no other shape. A day that does not exist, such as 30 February, is refused. The time of `since` and `until` is when the pause began (`pausedAt`). The time of `liftedSince` and `liftedUntil` is when a person lifted it (`liftedAt`), in the same shape. In each window the first time is in and the last is not. A pause that is still on has no lift time, so it is left out when `liftedSince` or `liftedUntil` is sent. With `status=active` the answer is then always empty. If `since` is after `until`, the page is empty. The time filters work with `stream`, `status` and `cursor` (D-084).
 
 **Answer: `200 OK`.**
 
@@ -702,6 +704,87 @@ A time is in UTC, to the second, with up to three digits after it: `2026-12-22T0
 | 400 | `invalid_limit` | The `limit` is below 1 or above 100. The `field` is `limit`. |
 | 400 | `invalid_cursor` | The `cursor` is not one that we gave you. The `field` is `cursor`. |
 | 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `GET /v1/approvals`
+
+Lists the approval requests of your account, newest first, one page at a time. Scope: `approvals:read` (D-098). An approval request is how an agent or a key asks a person to approve an action: a broadcast send, the release of a held send, a contact import over 1,000, a delete or merge, or a change of a sending domain. The action does not run until a person approves. **No route makes, approves or rejects a request.** Only a person who is an owner or an admin decides, in the dashboard, and no key can, whatever its scopes.
+
+**Query.** All fields are optional. A name we do not know is refused, and so is a name that comes twice.
+
+| Field | Meaning |
+|---|---|
+| `limit` | How many requests in a page: a whole number from 1 to 100. The default is 20. |
+| `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
+| `status` | `pending`, `approved` or `rejected`. |
+| `kind` | `broadcast_send`, `release_hold`, `contact_import`, `delete_data`, `merge_data` or `domain_change`. |
+| `since` | Only requests made at or after this time. |
+| `until` | Only requests made before this time. |
+
+A time is in UTC, to the second, with up to three digits after it: `2026-12-22T09:00:00Z` or `2026-12-22T09:00:00.123Z`. No other zone and no other shape.
+
+**Answer: `200 OK`.**
+
+```json
+{
+  "data": [
+    {
+      "id": "apr_...",
+      "kind": "broadcast_send",
+      "status": "approved",
+      "subjectType": "broadcast",
+      "subjectId": "bct_...",
+      "summary": "Send the spring sale email to 120 people.",
+      "requestedByType": "agent",
+      "requestedById": "key_...",
+      "createdAt": "2026-12-22T09:00:00.000Z",
+      "decidedAt": "2026-12-22T09:05:00.000Z",
+      "decidedById": "usr_...",
+      "decisionNote": "Fine.",
+      "usedAt": null
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+- `subjectType` and `subjectId` say what the request is about. The ID is an opaque ID. It is never an address or a body.
+- `summary` is one plain sentence for the person who decides.
+- `requestedByType` is `person`, `agent`, `key` or `system`. `requestedById` is `null` when there is no ID.
+- `decidedAt`, `decidedById` and `decisionNote` are `null` while the request is `pending`. `decidedById` is the user ID of the person who decided.
+- `usedAt` is the time the approved action ran. It is `null` until then. An approval runs one action, once.
+- Asking twice for the same action gives the same request, so a retry does not fill the list.
+- `nextCursor` is `null` on the last page.
+- Reading is not written to the activity log.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `approvals:read` scope. |
+| 400 | `invalid_request` | A query name that we do not know, a name that comes twice, a `limit` that is not digits, a `status`, `kind` or time that we do not know, or a `cursor` that is too long. The `field` names it. |
+| 400 | `invalid_limit` | The `limit` is below 1 or above 100. The `field` is `limit`. |
+| 400 | `invalid_cursor` | The `cursor` is not one that we gave you. The `field` is `cursor`. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+**Codes that other routes give when an approval is missing.** `approval_required` (409): the action needs a person to approve it first. `approval_not_found` (404): no request with this ID in your account. `approval_already_decided` (409): a person decided the other way already. `invalid_approval` (400): a subject or summary that is not allowed.
+
+## `GET /v1/approvals/{id}`
+
+Reads one approval request of your account by its ID. Scope: `approvals:read` (D-098), the same as the list.
+
+**Answer: `200 OK`.** The same fields as one entry of `GET /v1/approvals`, not wrapped in `data`.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `approvals:read` scope. This is checked before the ID. |
+| 404 | `approval_not_found` | No request with this ID in your account. A request of another account, and an ID that cannot be one of ours, get the same answer. The `field` is `id`. |
+| 404 | `not_found` | Another method, or a path such as `/v1/approvals/{id}/approve`. No route changes a request. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `GET /v1/keys/{id}`

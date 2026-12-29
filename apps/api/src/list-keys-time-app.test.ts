@@ -72,6 +72,12 @@ function makeFakes(options: { caller?: KeyCaller; listKeys?: AppDeps["listKeys"]
     listSuppressions: never("list suppressions"),
     listSenders: never("list senders"),
     readActivity: never("read the activity log"),
+    listApprovals: async () => {
+      throw new Error("This test must not list approval requests.");
+    },
+    getApproval: async () => {
+      throw new Error("This test must not read an approval request.");
+    },
     listKeys:
       options.listKeys ??
       (async (who, input): Promise<ListKeysResult> => {

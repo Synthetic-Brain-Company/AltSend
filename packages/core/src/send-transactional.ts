@@ -71,6 +71,10 @@ export type ServiceError = {
     | "invalid_key_name"
     | "invalid_scopes"
     | "key_not_found"
+    | "approval_not_found"
+    | "approval_already_decided"
+    | "approval_required"
+    | "invalid_approval"
     | "missing_scope"
     | "missing_role";
   message: string;

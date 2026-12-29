@@ -148,6 +148,13 @@
       "when": 1798518096597,
       "tag": "0020_mighty_sunfire",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798523384628,
+      "tag": "0021_fat_miracleman",
+      "breakpoints": true
     }
   ]
 }

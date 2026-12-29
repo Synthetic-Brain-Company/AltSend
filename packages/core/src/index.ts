@@ -13,6 +13,25 @@ export {
   revokeApiKey,
 } from "./api-keys.js";
 export {
+  type ApprovalKind,
+  type ApprovalRead,
+  type ApprovalStatus,
+  type DecideApprovalInput,
+  type DecideApprovalResult,
+  decideApprovalAs,
+  type GetApprovalResult,
+  getApprovalAs,
+  type ListApprovalsInput,
+  type ListApprovalsResult,
+  listApprovalsAs,
+  type OpenApprovalInput,
+  type OpenApprovalResult,
+  openApproval,
+  type UseApprovalInput,
+  type UseApprovalResult,
+  useApproval,
+} from "./approvals.js";
+export {
   type BodyBucket,
   type BodyRef,
   type BodyStore,

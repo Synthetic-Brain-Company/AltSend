@@ -2,10 +2,60 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-098: The approval gate: a request, a person decides, the action runs once
+
+**Date:** 2026-12-29
+**Status:** Proposed. Mridu asked for five separate pull requests, in this order: the approval gate, domain setup, key control, broadcast drafts, contact changes. This is the first. Please review once.
+
+**Why.** `CLAUDE.md`, rule 2, says that a broadcast send, the release of a held send, a contact import over 1,000, a delete or a merge, and a change of a sending domain all go through one approval gate in `packages/core`. D-016 and D-052 name the gate, and several earlier decisions say "the gate is not built". The next four pull requests need it, so it comes first.
+
+**What it is.** Three functions in `packages/core/src/approvals.ts`, and one table, `approval_requests`:
+1. `openApproval`: whoever prepares an action asks. It saves a `pending` request and a log entry. It runs nothing. Asking twice for the same action gives the same request, even when five asks come at once.
+2. `decideApprovalAs`: approves or rejects. **Only a person who is an owner or an admin can.** A key is refused with `missing_role`, whatever its scopes. A developer and a marketer are refused too. The check is in core, so the API, the dashboard and the MCP server cannot skip it. Safe to send twice, safe to send five times at once.
+3. `useApproval`: the action calls this before it runs, inside the same database transaction. It finds an approved request for exactly this account, kind and subject that nobody used, and marks it used in one statement. If the action then fails, the use is rolled back and the approval stays good. A second try, a pending or rejected request, another subject or another account gets `approval_required`.
+
+**What a customer can see.** Two read routes, `GET /v1/approvals` and `GET /v1/approvals/{id}`, with a new key scope `approvals:read`. They show the request, who asked, who decided, and when the action ran. **There is no route to make, approve or reject a request.** Sign-in is not built, so no person can call the decision function yet. That is on purpose, the same as lifting a pause (D-052).
+
+**The choices**
+- **Six kinds:** `broadcast_send`, `release_hold`, `contact_import`, `delete_data`, `merge_data`, `domain_change`. These are the ones that `CLAUDE.md` names. A new kind is added later, never renamed or removed.
+- **A subject is an ID.** A request names its subject by kind and ID, and holds one plain sentence for the person. The checks refuse an address, a space, a new line or more than 300 characters. A request never holds a body or an address (CLAUDE.md, rule 6).
+- **One open request per action.** The database allows one request that is `pending`, or `approved` and not yet used, for the same account, kind and subject. After the approval is used, or after a rejection, a new request can be made.
+- **A rejected request stays rejected.** It cannot be turned into an approval. A person who changed their mind asks again.
+- **Every step is in the activity log:** `approval.requested.<kind>`, `approval.approved.<kind>`, `approval.rejected.<kind>`, `approval.used.<kind>`. Each names the actor and the request ID.
+- **Another account's request is `404`.** It gets the same answer as one that does not exist, as for every other resource.
+- **Tests.** `pnpm test:approval` is new. It runs `tests/approval`: a source check (nothing outside `packages/core/src/approvals.ts` changes a request, no app calls the decision function, no route can approve) and a story for each kind (the agent asks, nothing runs, its own key cannot approve, a person approves, the action runs once).
+- The migration `0021` only adds two types, one table and two indexes.
+
+**What this does not do yet.** No feature calls `useApproval` yet. The next four pull requests do, one each: domain change, key control, broadcast send and contact import. No MCP tool exists (CLAUDE.md, rule 2: none of the 8 tools sends a broadcast).
+
+Open questions for Mridu:
+1. **Should an approval run out?** Today an approved request stays good until it is used. An agent could wait a month and then run it. I recommend a limit of 7 days, added with the first feature that uses the gate.
+2. **May the person who asked also approve?** Today yes: an owner or an admin who prepares an action can approve it. A rule of two different people would be safer for big accounts, but a one-person account could then never approve.
+3. **May a marketer approve a broadcast?** Today only an owner or an admin decides, for every kind. D-016 may want a marketer to approve marketing sends only.
+
+## D-097: The pauses lifted in a time window, `liftedSince` and `liftedUntil` on the pause history
+
+**Date:** 2026-12-29
+**Status:** Proposed. This is the fifth piece of the eighth round. Mridu then asked for bigger pull requests and no more small ones, so it ships inside the approval gate PR (D-098). Please review once.
+
+**What it does.** `GET /v1/streams/pauses` (D-069, D-084) could be cut by the time a pause began (`since`, `until`). A customer could not ask "which pauses did someone lift last week?". This adds two optional query fields, `liftedSince` and `liftedUntil`, with the same time shape as the other times. The contract is in `docs/API.md`. The change is in `listPausesAs` in `packages/core`.
+
+**The choices**
+- **The lift time, not the start time.** The two new fields look at `liftedAt`. `since` and `until` still look at when the pause began, so both windows can be used together.
+- **A pause that is still on never matches.** It has no lift time. When either new field is sent, such a pause is left out. With `status=active` the answer is empty.
+- **Same rules as the other windows.** The first time is in, the last is not. A first time after the last gives an empty page. A time with a zone, a day that does not exist or a field that comes twice is refused with `400 invalid_request` and the field name.
+- **No new index.** The pause history is short and already limited to one account.
+- The fields are optional. A call without them gives the same answer as before (CLAUDE.md, rule 8). No new error code, no new scope, no migration. Reading is not written to the activity log (D-054).
+
+Open questions for Mridu:
+1. **Should `status=active` with a lift time give an error, not an empty page?** An empty page is true, but it may hide a mistake in the call.
+2. **Should the answer show who lifted a pause?** The activity log has the person. The pause row does not.
+3. **Should the list be able to sort by the lift time?** Today it is always newest pause first.
+
 ## D-096: The emails that failed with one code, `failureCode` on the email list
 
 **Date:** 2026-12-29
-**Status:** Proposed. Mridu said "Pick next five". This is the fourth of five stacked pieces (seventh round). Please review once.
+**Status:** Proposed. Mridu answered "yessir" to building the next five. This is the fourth of five stacked pieces (eighth round). Please review once.
 
 **What it does.** `GET /v1/emails` (D-058) lists emails, and each one shows a `failureCode` when it failed, such as `recipient_suppressed` or `ses_rejected`. A customer could filter by `status=failed`, but could not ask "show me only the emails that SES rejected". This adds one optional query field, `failureCode`. The contract is in `docs/API.md`. The change is in `listMessagesAs` in `packages/core`.
 
@@ -25,7 +75,7 @@ Open questions for Mridu:
 ## D-095: The entries of one actor, `actorId` on the activity log
 
 **Date:** 2026-12-29
-**Status:** Proposed. Mridu said "Pick next five". This is the third of five stacked pieces (seventh round). Please review once.
+**Status:** Proposed. Mridu answered "yessir" to building the next five. This is the third of five stacked pieces (eighth round). Please review once.
 
 **What it does.** `GET /v1/activity` (D-066, D-076) reads the activity log. It could be cut by kind of actor (`actorType`), but not by one actor. A customer could not ask "what did this key do?" or "what did this person change?". This adds one optional query field, `actorId`, the ID of the person, agent or key that is shown in each entry. The contract is in `docs/API.md`. The change is in `readActivityAs` in `packages/core`.
 
@@ -45,7 +95,7 @@ Open questions for Mridu:
 ## D-094: The consent records from one source, `source` on the consent list
 
 **Date:** 2026-12-29
-**Status:** Proposed. Mridu said "Pick next five". This is the second of five stacked pieces (seventh round). Please review once.
+**Status:** Proposed. Mridu answered "yessir" to building the next five. This is the second of five stacked pieces (eighth round). Please review once.
 
 **What it does.** `GET /v1/contacts/{id}/consents` (D-068, D-089) lists the consent records of one contact, and each record shows how we learned of the consent: `api`, `form`, `import` or `dashboard`. A customer could not ask "which of these people were added by an import?", which matters when someone asks for proof of consent. This adds one optional query field, `source`, with one of the four names the answer already shows. The contract is in `docs/API.md`. The change is in `listConsentsAs` in `packages/core`.
 
@@ -65,7 +115,7 @@ Open questions for Mridu:
 ## D-093: The pauses with one reason, `reason` on the pause history
 
 **Date:** 2026-12-29
-**Status:** Proposed. Mridu said "Pick next five". This is the first of five stacked pieces (seventh round). Please review once.
+**Status:** Proposed. Mridu answered "yessir" to building the next five. This is the first of five stacked pieces (eighth round). Please review once.
 
 **What it does.** `GET /v1/streams/pauses` (D-069) lists the pauses of the streams, with the reason of each. A customer could not ask "show me every pause that SES caused" or "how often did the bounce rate stop my marketing?". This adds one optional query field, `reason`, with one of the three reasons the answer already shows: `bounce_rate`, `complaint_rate` or `ses_block`. The contract is in `docs/API.md`. The change is in `listPausesAs` in `packages/core`.
 

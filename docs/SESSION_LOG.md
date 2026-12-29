@@ -4,10 +4,30 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 98: The approval gate (branch `feat/approval-gate`)
+
+**Date:** 2026-12-29
+**Scope:** The first of five separate pull requests that Mridu ordered (approval gate, domain setup, key control, broadcast drafts, contact changes). Mridu also asked for bigger pull requests and no more tiny ones, so the unfinished fifth read filter (D-097) is inside this one. It starts from `main` with PRs 96 to 99 merged.
+**Done:**
+- `packages/db`: the table `approval_requests` with two enums, and the migration `0021` (additive).
+- `packages/core/src/approvals.ts`: `openApproval`, `decideApprovalAs`, `useApproval`, `listApprovalsAs`, `getApprovalAs`.
+- `apps/api`: `GET /v1/approvals` and `GET /v1/approvals/{id}`, the new scope `approvals:read`, four new error codes.
+- `tests/approval` and `pnpm test:approval`.
+- D-097: `liftedSince` and `liftedUntil` on `GET /v1/streams/pauses`.
+- Docs: `docs/API.md`, D-097, D-098, the glossary, the roadmap. I also fixed the round wording in D-093 to D-096 and in sessions 94 to 97: they said "seventh round" and should say "eighth round".
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** `0021` (additive, SQL read). New error codes: `approval_required`, `approval_not_found`, `approval_already_decided`, `invalid_approval`.
+**Existing tests:** none removed, skipped, loosened or changed. Each test file that builds the app dependencies got two throwing fakes for the new reads. That is the only change to old tests.
+**Decisions:** D-097 and D-098 (Proposed). Six open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 2103 passed, `pnpm test:db` 1034 passed, `pnpm test:workers` all pass (api 487, pipeline 85, edge 9), `pnpm test:approval` 15 passed, `pnpm db:check` no drift.
+**Test strength:** 59 deliberate breaks of the code. 56 were caught on the first run. Three survived: a missing test (an approval for one kind of subject could run another kind with the same ID), which I fixed and then caught, and two that cannot change an answer: the "is it a person" check (a key has no role, so the role check already refuses it) and the ID shape check on a decision (a bad ID finds no row and gets the same not-found answer). Both stay as second locks.
+
+---
+
 ## Session 97: The emails that failed with one code (branch `feat/emails-by-failure`)
 
 **Date:** 2026-12-29
-**Scope:** The fourth of five stacked pieces (seventh round). It starts from `feat/activity-by-actor` (PR 98). Merge PRs 96, 97 and 98 first, then this one, each with a merge commit.
+**Scope:** The fourth of five stacked pieces (eighth round). It starts from `feat/activity-by-actor` (PR 98). Merge PRs 96, 97 and 98 first, then this one, each with a merge commit.
 **Done:**
 - `packages/core/src/list-messages.ts`: `failureCode` in `listMessagesAs`, an exact match.
 - `apps/api`: the `failureCode` query field on `GET /v1/emails`, checked by shape, not by a list.
@@ -24,7 +44,7 @@ One entry per working session, newest at the top. At the start of a session, rea
 ## Session 96: The entries of one actor (branch `feat/activity-by-actor`)
 
 **Date:** 2026-12-29
-**Scope:** The third of five stacked pieces (seventh round). It starts from `feat/consents-by-source` (PR 97). Merge PRs 96 and 97 first, then this one, each with a merge commit.
+**Scope:** The third of five stacked pieces (eighth round). It starts from `feat/consents-by-source` (PR 97). Merge PRs 96 and 97 first, then this one, each with a merge commit.
 **Done:**
 - `packages/core/src/read-activity.ts`: `actorId` in `readActivityAs`, an exact match.
 - `apps/api`: the `actorId` query field on `GET /v1/activity`, with the same safe shape as the other text filters.
@@ -41,7 +61,7 @@ One entry per working session, newest at the top. At the start of a session, rea
 ## Session 95: The consent records from one source (branch `feat/consents-by-source`)
 
 **Date:** 2026-12-29
-**Scope:** The second of five stacked pieces (seventh round). It starts from `feat/pauses-by-reason` (PR 96). Merge PR 96 first, then this one, each with a merge commit.
+**Scope:** The second of five stacked pieces (eighth round). It starts from `feat/pauses-by-reason` (PR 96). Merge PR 96 first, then this one, each with a merge commit.
 **Done:**
 - `packages/core/src/list-consents.ts`: `source` in `listConsentsAs`.
 - `apps/api`: the `source` query field on `GET /v1/contacts/{id}/consents`, with the four names only.
@@ -58,7 +78,7 @@ One entry per working session, newest at the top. At the start of a session, rea
 ## Session 94: The pauses with one reason (branch `feat/pauses-by-reason`)
 
 **Date:** 2026-12-29
-**Scope:** The first of five stacked pieces (seventh round). It starts from `main`, with PRs 91 to 95 merged.
+**Scope:** The first of five stacked pieces (eighth round). It starts from `main`, with PRs 91 to 95 merged.
 **Done:**
 - `packages/core/src/list-pauses.ts`: `reason` in `listPausesAs`.
 - `apps/api`: the `reason` query field on `GET /v1/streams/pauses`, with the three names only.

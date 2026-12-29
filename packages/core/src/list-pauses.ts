@@ -30,6 +30,11 @@ export type ListPausesInput = {
   since?: Date;
   // Only pauses that began before this time.
   until?: Date;
+  // Only pauses that a person lifted at or after this time (D-097). A pause that is still on has
+  // no lift time, so it never matches.
+  liftedSince?: Date;
+  // Only pauses that a person lifted before this time (D-097). The same rule.
+  liftedUntil?: Date;
 };
 
 export type ListPausesResult =
@@ -79,6 +84,8 @@ export async function listPausesAs(
             : isNotNull(streamPauses.liftedAt),
         input.since === undefined ? undefined : gte(streamPauses.createdAt, input.since),
         input.until === undefined ? undefined : lt(streamPauses.createdAt, input.until),
+        input.liftedSince === undefined ? undefined : gte(streamPauses.liftedAt, input.liftedSince),
+        input.liftedUntil === undefined ? undefined : lt(streamPauses.liftedAt, input.liftedUntil),
         after === null
           ? undefined
           : sql`(${streamPauses.createdAt}, ${streamPauses.id}) < (${after.time}::timestamptz, ${after.id})`,
