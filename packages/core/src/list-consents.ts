@@ -1,4 +1,4 @@
-import { and, consents, contacts, type Db, desc, eq, sql } from "@altsend/db";
+import { and, consents, contacts, type Db, desc, eq, gte, lt, sql } from "@altsend/db";
 import type { KeyCaller } from "./api-keys.js";
 import { encodeCursor, readPage, timeText } from "./cursor.js";
 import type { ServiceError } from "./send-transactional.js";
@@ -21,6 +21,10 @@ export type ListConsentsInput = {
   limit?: number;
   // The `nextCursor` of the page before.
   cursor?: string;
+  // Only records made at or after this time.
+  since?: Date;
+  // Only records made before this time.
+  until?: Date;
 };
 
 export type ListConsentsResult =
@@ -77,6 +81,8 @@ export async function listConsentsAs(
       and(
         eq(consents.accountId, caller.accountId),
         eq(consents.contactId, contact.id),
+        input.since === undefined ? undefined : gte(consents.createdAt, input.since),
+        input.until === undefined ? undefined : lt(consents.createdAt, input.until),
         after === null
           ? undefined
           : sql`(${consents.createdAt}, ${consents.id}) < (${after.time}::timestamptz, ${after.id})`,
