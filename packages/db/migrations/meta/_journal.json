@@ -134,6 +134,13 @@
       "when": 1798480831008,
       "tag": "0018_robust_silver_samurai",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798516224401,
+      "tag": "0019_slippery_luke_cage",
+      "breakpoints": true
     }
   ]
 }
