@@ -119,6 +119,12 @@ function makeFakes(
     verifyDomain: never("verify a domain"),
     removeDomain: never("remove a domain"),
     getDomainRecords: never("read domain records"),
+    createBroadcast: never("make a broadcast"),
+    listBroadcasts: never("list broadcasts"),
+    getBroadcast: never("read a broadcast"),
+    updateBroadcast: never("change a broadcast"),
+    discardBroadcast: never("discard a broadcast"),
+    requestBroadcastSend: never("ask for a broadcast send"),
     createKey:
       options.createKey ??
       (async (who, input): Promise<CreateApiKeyResult> => {

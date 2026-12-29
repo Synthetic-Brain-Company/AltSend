@@ -169,6 +169,13 @@
       "when": 1798525557231,
       "tag": "0023_melted_sleeper",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798526556334,
+      "tag": "0024_purple_miracleman",
+      "breakpoints": true
     }
   ]
 }

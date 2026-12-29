@@ -23,6 +23,8 @@ export {
   approvalKind,
   approvalRequests,
   approvalStatus,
+  broadcastStatus,
+  broadcasts,
   consents,
   contacts,
   domains,

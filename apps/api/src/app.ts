@@ -1,11 +1,15 @@
 import type {
   AddDomainResult,
   AuthenticateResult,
+  ChangeBroadcastResult,
   ChangeKeyResult,
   CreateApiKeyResult,
+  CreateBroadcastDraftInput,
+  CreateBroadcastDraftResult,
   CreateKeyAsInput,
   GetActivityEntryResult,
   GetApprovalResult,
+  GetBroadcastResult,
   GetContactResult,
   GetDomainRecordsResult,
   GetDomainResult,
@@ -21,6 +25,8 @@ import type {
   KeyCaller,
   ListApprovalsInput,
   ListApprovalsResult,
+  ListBroadcastsInput,
+  ListBroadcastsResult,
   ListConsentsInput,
   ListConsentsResult,
   ListContactsInput,
@@ -40,10 +46,12 @@ import type {
   ReadActivityInput,
   ReadActivityResult,
   RemoveDomainResult,
+  RequestBroadcastSendResult,
   SearchEventsInput,
   SearchEventsResult,
   SendAsInput,
   SendTransactionalResult,
+  UpdateBroadcastDraftInput,
   UpsertContactInput,
   UpsertContactResult,
   VerifyDomainResult,
@@ -68,6 +76,24 @@ export type AppDeps = {
   searchEvents: (caller: KeyCaller, input: SearchEventsInput) => Promise<SearchEventsResult>;
   listDomains: (caller: KeyCaller, input: ListDomainsInput) => Promise<ListDomainsResult>;
   getDomain: (caller: KeyCaller, input: { domainId: string }) => Promise<GetDomainResult>;
+  createBroadcast: (
+    caller: KeyCaller,
+    input: CreateBroadcastDraftInput,
+  ) => Promise<CreateBroadcastDraftResult>;
+  listBroadcasts: (caller: KeyCaller, input: ListBroadcastsInput) => Promise<ListBroadcastsResult>;
+  getBroadcast: (caller: KeyCaller, input: { broadcastId: string }) => Promise<GetBroadcastResult>;
+  updateBroadcast: (
+    caller: KeyCaller,
+    input: UpdateBroadcastDraftInput,
+  ) => Promise<ChangeBroadcastResult>;
+  discardBroadcast: (
+    caller: KeyCaller,
+    input: { broadcastId: string },
+  ) => Promise<ChangeBroadcastResult>;
+  requestBroadcastSend: (
+    caller: KeyCaller,
+    input: { broadcastId: string },
+  ) => Promise<RequestBroadcastSendResult>;
   createKey: (caller: KeyCaller, input: CreateKeyAsInput) => Promise<CreateApiKeyResult>;
   revokeKey: (caller: KeyCaller, input: { keyId: string }) => Promise<ChangeKeyResult>;
   pauseKey: (caller: KeyCaller, input: { keyId: string }) => Promise<ChangeKeyResult>;
@@ -121,6 +147,25 @@ const sendEmailSchema = z.strictObject({
 // The body of POST /v1/contacts (D-056). Unknown fields are refused. Core checks the address, the
 // note and the scopes.
 const addDomainSchema = z.strictObject({ name: z.string() });
+
+// The body of POST /v1/broadcasts (D-101). Core checks the values: lengths and characters. An
+// unknown field is refused, so a typo does not go unseen.
+const createBroadcastSchema = z.strictObject({
+  name: z.string(),
+  senderId: z.string(),
+  subject: z.string(),
+  bodyText: z.string(),
+  bodyHtml: z.string().nullable().optional(),
+});
+
+// The body of PATCH /v1/broadcasts/{id}. Only the fields that are sent change.
+const updateBroadcastSchema = z.strictObject({
+  name: z.string().optional(),
+  senderId: z.string().optional(),
+  subject: z.string().optional(),
+  bodyText: z.string().optional(),
+  bodyHtml: z.string().nullable().optional(),
+});
 
 // The body of POST /v1/keys (D-100). Core checks the values: the scopes, the mode and the limit.
 const createKeySchema = z.strictObject({
@@ -225,6 +270,18 @@ const listKeysQuery = z.strictObject({
     .optional(),
   cursor: z.string().max(200).optional(),
   status: z.enum(["active", "revoked"]).optional(),
+  since: queryTime.optional(),
+  until: queryTime.optional(),
+});
+
+// The query of GET /v1/broadcasts (D-101). The same rules as the other lists.
+const listBroadcastsQuery = z.strictObject({
+  limit: z
+    .string()
+    .regex(/^\d{1,4}$/, "must be a whole number")
+    .optional(),
+  cursor: z.string().max(200).optional(),
+  status: z.enum(["draft", "discarded"]).optional(),
   since: queryTime.optional(),
   until: queryTime.optional(),
 });
@@ -366,10 +423,24 @@ const DOMAIN_ID = /^dom_[0-9A-Za-z]{24}$/;
 const SENDER_ID = /^snd_[0-9A-Za-z]{24}$/;
 const SUPPRESSION_ID = /^sup_[0-9A-Za-z]{24}$/;
 const KEY_ID = /^key_[0-9A-Za-z]{24}$/;
+const BROADCAST_ID = /^bct_[0-9A-Za-z]{24}$/;
 const APPROVAL_ID = /^apr_[0-9A-Za-z]{24}$/;
 const ACTIVITY_ID = /^act_[0-9A-Za-z]{24}$/;
 const EVENT_ID = /^evt_[0-9A-Za-z]{24}$/;
 const PAUSE_ID = /^pau_[0-9A-Za-z]{24}$/;
+const WRITE_BROADCASTS_SCOPE: ApiError = {
+  code: "missing_scope",
+  message: "This API key cannot change broadcasts. Use a key with the broadcasts:write scope.",
+};
+const READ_BROADCASTS_SCOPE: ApiError = {
+  code: "missing_scope",
+  message: "This API key cannot read broadcasts. Use a key with the broadcasts:read scope.",
+};
+const BROADCAST_NOT_FOUND: ApiError = {
+  code: "broadcast_not_found",
+  message: "No broadcast with this ID. Check the ID and try again.",
+  field: "id",
+};
 const WRITE_KEYS_SCOPE: ApiError = {
   code: "missing_scope",
   message: "This API key cannot change API keys. Use a key with the keys:write scope.",
@@ -1241,6 +1312,135 @@ export function createApp(deps: AppDeps) {
     return c.json({ ...paused.key, changed: paused.changed }, 200);
   });
 
+  // Makes a broadcast draft (D-101). A draft sends nothing, so it needs no approval. Safe to repeat
+  // with an Idempotency-Key: the same key gives the first draft.
+  app.post("/v1/broadcasts", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("broadcasts:write")) return reply(c, WRITE_BROADCASTS_SCOPE);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      createBroadcastSchema,
+      "The request body is too big. Send a smaller request.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const idempotencyKey = c.req.header("idempotency-key");
+    if (idempotencyKey !== undefined && !IDEMPOTENCY_KEY.test(idempotencyKey)) {
+      return reply(
+        c,
+        invalidRequest(
+          "The Idempotency-Key must be 1 to 255 visible characters, with no spaces.",
+          "Idempotency-Key",
+        ),
+      );
+    }
+    const made = await deps.createBroadcast(auth.caller, {
+      name: body.data.name,
+      senderId: body.data.senderId,
+      subject: body.data.subject,
+      bodyText: body.data.bodyText,
+      ...(body.data.bodyHtml === undefined ? {} : { bodyHtml: body.data.bodyHtml }),
+      ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
+    });
+    if (!made.ok) return reply(c, made.error);
+    return c.json({ ...made.broadcast, created: made.created }, made.created ? 201 : 200);
+  });
+
+  // Lists the broadcasts of the account, newest first, one page at a time (D-101).
+  app.get("/v1/broadcasts", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    // The scope is checked before the query. Core checks it again. A door cannot skip it.
+    if (!auth.caller.scopes.includes("broadcasts:read")) return reply(c, READ_BROADCASTS_SCOPE);
+    const query = readQuery(new URL(c.req.url).searchParams, listBroadcastsQuery);
+    if (!query.ok) return reply(c, query.error);
+    const { limit, cursor, status, since, until } = query.data;
+    const page = await deps.listBroadcasts(auth.caller, {
+      ...(limit === undefined ? {} : { limit: Number(limit) }),
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(status === undefined ? {} : { status }),
+      ...(since === undefined ? {} : { since: new Date(since) }),
+      ...(until === undefined ? {} : { until: new Date(until) }),
+    });
+    if (!page.ok) return reply(c, page.error);
+    return c.json({ data: page.broadcasts, nextCursor: page.nextCursor }, 200);
+  });
+
+  // Reads one broadcast, with its words (D-101).
+  app.get("/v1/broadcasts/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("broadcasts:read")) return reply(c, READ_BROADCASTS_SCOPE);
+    const id = c.req.param("id");
+    // An ID that cannot be one of ours gets the same answer as one that does not exist, without a
+    // database call.
+    if (!BROADCAST_ID.test(id)) return reply(c, BROADCAST_NOT_FOUND);
+    const found = await deps.getBroadcast(auth.caller, { broadcastId: id });
+    if (!found.ok) return reply(c, found.error);
+    return c.json(found.broadcast, 200);
+  });
+
+  // Changes a draft (D-101). Only the fields that are sent change. A change makes a new revision.
+  app.patch("/v1/broadcasts/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("broadcasts:write")) return reply(c, WRITE_BROADCASTS_SCOPE);
+    const id = c.req.param("id");
+    if (!BROADCAST_ID.test(id)) return reply(c, BROADCAST_NOT_FOUND);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      updateBroadcastSchema,
+      "The request body is too big. Send a smaller request.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const changed = await deps.updateBroadcast(auth.caller, {
+      broadcastId: id,
+      ...(body.data.name === undefined ? {} : { name: body.data.name }),
+      ...(body.data.senderId === undefined ? {} : { senderId: body.data.senderId }),
+      ...(body.data.subject === undefined ? {} : { subject: body.data.subject }),
+      ...(body.data.bodyText === undefined ? {} : { bodyText: body.data.bodyText }),
+      ...(body.data.bodyHtml === undefined ? {} : { bodyHtml: body.data.bodyHtml }),
+    });
+    if (!changed.ok) return reply(c, changed.error);
+    return c.json({ ...changed.broadcast, changed: changed.changed }, 200);
+  });
+
+  // Drops a draft (D-101). The row stays with the status `discarded`. Safe to repeat.
+  app.delete("/v1/broadcasts/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("broadcasts:write")) return reply(c, WRITE_BROADCASTS_SCOPE);
+    const id = c.req.param("id");
+    if (!BROADCAST_ID.test(id)) return reply(c, BROADCAST_NOT_FOUND);
+    const discarded = await deps.discardBroadcast(auth.caller, { broadcastId: id });
+    if (!discarded.ok) return reply(c, discarded.error);
+    return c.json({ ...discarded.broadcast, changed: discarded.changed }, 200);
+  });
+
+  // Asks a person to approve sending a draft (D-101, D-098). This route cannot send, and it cannot
+  // approve: it saves a request for one revision and answers 202. No route sends a broadcast yet.
+  app.post("/v1/broadcasts/:id/request-send", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("broadcasts:write")) return reply(c, WRITE_BROADCASTS_SCOPE);
+    const id = c.req.param("id");
+    if (!BROADCAST_ID.test(id)) return reply(c, BROADCAST_NOT_FOUND);
+    const asked = await deps.requestBroadcastSend(auth.caller, { broadcastId: id });
+    if (!asked.ok) return reply(c, asked.error);
+    return c.json(
+      {
+        id: asked.broadcast.id,
+        revision: asked.broadcast.revision,
+        status: asked.broadcast.status,
+        recipients: asked.recipients,
+        approval: { id: asked.approvalId, status: asked.approvalStatus },
+      },
+      202,
+    );
+  });
+
   // Lists the approval requests of the account, newest first, one page at a time (D-098). A key can
   // read requests. No route makes, approves or rejects one: only a person decides, and sign-in is
   // not built yet.
@@ -1301,6 +1501,14 @@ export function createApp(deps: AppDeps) {
     return reply(c, {
       code: "method_not_allowed",
       message: "Use GET for this route.",
+    });
+  });
+
+  app.all("/v1/broadcasts", (c) => {
+    c.header("Allow", "GET, POST");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET or POST for this route.",
     });
   });
 

@@ -2,6 +2,36 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-101: Broadcast drafts: prepare a marketing email, and ask a person to approve the send
+
+**Date:** 2026-12-29
+**Status:** Proposed. Fourth of the five separate pull requests that Mridu ordered. It starts from key control (D-100). Please review once.
+
+**Why.** "Agents prepare, people approve" is the main promise of the product. A broadcast is the clearest case: an agent writes it, and a person approves it. Until now there was no broadcast at all. This piece builds the preparing half and the asking half. It does not build the sending half.
+
+**What it does**
+- A **draft** is a name, a sender (an existing sender identity), a subject, a plain text body and an optional HTML body. Make, read, list, change and discard.
+- **Asking for approval:** `POST /v1/broadcasts/{id}/request-send` saves a request of kind `broadcast_send` through the approval gate (D-098) and stops. A person who is an owner or an admin decides. Nothing in this piece sends mail, queues a job or calls SES. `tests/approval/broadcast-draft.test.ts` reads the source and fails if the draft code touches the queue, SES or the mail builder.
+- **An approval is for one revision.** Every real change makes a new `revision`, and the approval names `bct_xxx.r3`. Without this, an agent could get a person to approve one text and then change it. A change that sets the same values keeps the revision.
+- **A person is asked only about something real.** The request is refused when the draft was discarded, when the domain of the sender is not verified, and when nobody has a stored opt-in and no suppression. The sentence the person reads says the name, the version and how many people it reaches.
+
+**The choices**
+- **No send route yet.** The approval is saved and stays unused. The send needs a marketing queue, a Workflow, the unsubscribe headers and a safe retry (CLAUDE.md, architecture notes). That is a later piece. The route `POST /v1/broadcasts/{id}/send` is not added now, so there is nothing half-built to rename later.
+- **The audience is every contact with a stored opt-in** who is not suppressed. There are no lists or segments yet (`lst_` is reserved). When they come, a draft gets an optional audience field, and an old draft keeps meaning "everyone".
+- **Discard keeps the row.** Deleting data goes through the approval gate (CLAUDE.md, rule 2). A discard drops a draft that nobody sent, and the row stays, so it is not a delete. It is logged.
+- **The words are stored in Postgres,** as plain text columns, so a person can read what they approve. Transactional bodies live in R2 because they are many and never read again. A draft is few and is read often. Limits: name 100, subject 200, text 100,000, HTML 200,000 characters.
+- **Subject and name are one plain line.** No line break (it would end the header), no control character, no character that changes the text direction (same list as the from name, D-020).
+- **Repeat with `Idempotency-Key`.** The same key gives the first draft. Five calls at once make one draft.
+- **Scopes:** `broadcasts:read` and `broadcasts:write`. No scope sends or approves. A key in the mode `blocked` (D-100) cannot ask. The daily limit (D-100) counts drafts, edits, discards and requests.
+- **Migration `0024`** adds an enum, the `broadcasts` table and one unique rule on `sender_identities (account_id, id)`, so a broadcast can point at a sender of the same account. It is additive. The SQL was reordered by hand, because the generated file put the foreign key before the rule it needs. The file was new and not committed, so no old migration changed.
+
+**What this does not do yet.** It does not send. It does not apply the first-broadcast review, the card check for the free plan, the marketing ceiling or the marketing warm-up caps (CLAUDE.md, rule 4): they belong to the send. It does not build the email (unsubscribe link, headers). No screen.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should a person see the full words inside the approval card, or only the name and the number of people? Default: the dashboard (not built) reads the draft by ID, so the card can show both.
+2. Should an approval run out after some days, so an old yes cannot send a stale text? Default: no, because a new revision already needs a new yes. See the same question in D-098.
+3. Should a draft be allowed to say "send at this time"? Default: no. A send is a person's decision at that moment.
+
 ## D-100: Key control: make, revoke and pause keys, and limit what a key may do
 
 **Date:** 2026-12-29

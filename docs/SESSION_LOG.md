@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 101: Broadcast drafts (branch `feat/broadcast-draft`)
+
+**Date:** 2026-12-29
+**Scope:** The fourth of five separate pull requests that Mridu ordered (approval gate, domain setup, key control, broadcast drafts, contact changes). It starts from `feat/key-control` (PR 102). Merge them in order, each with a merge commit.
+**Done:**
+- `packages/db`: the `broadcasts` table, the status type, and a unique rule on `sender_identities (account_id, id)`. Migration `0024` (additive; the SQL was read and reordered by hand because the generated file put the foreign key before the rule it needs).
+- `packages/core/src/broadcasts.ts`: `createBroadcastDraftAs`, `listBroadcastsAs`, `getBroadcastAs`, `updateBroadcastDraftAs`, `discardBroadcastAs`, `requestBroadcastSendAs`. The request goes through the approval gate and names the revision.
+- `apps/api`: `POST /v1/broadcasts`, `GET /v1/broadcasts`, `GET`, `PATCH` and `DELETE /v1/broadcasts/{id}`, `POST /v1/broadcasts/{id}/request-send`, the scopes `broadcasts:read` and `broadcasts:write`, and four error codes (`invalid_broadcast`, `broadcast_not_found`, `broadcast_not_draft`, `broadcast_no_recipients`).
+- `tests/approval/broadcast-draft.test.ts`: draft code never touches the queue, SES or the mail builder, and no route sends, approves or releases.
+- Docs: `docs/API.md`, D-101, the glossary and the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** `0024` (additive, SQL read).
+**Existing tests:** none removed, skipped or weakened. Changed on purpose: (1) each of the 43 app test files that build the dependencies got six throwing fakes (`approvals-app.test.ts`, `domain-setup-app.test.ts` and `key-control-app.test.ts` by hand); (2) `tests/approval/key-control.test.ts` (from PR 102): the pattern `deps\.(resume|update)` became `deps\.(resume|updateKey)`, because `deps.updateBroadcast` now exists. The check is the same for keys.
+**Decisions:** D-101 (Proposed). Three open questions.
+**Test strength:** 96 deliberate breaks of the code. 91 were caught by the quick tests at once. One was missed (a change of the name alone did not make a new revision), so I added a test and it is caught now. Four do not change behavior, because another check covers the same case: the sender ID shape is checked before the database in two places and the database finds no sender anyway, the early lookup of an Idempotency-Key is backed by the unique rule, and the account filter on the update is backed by the locked read just before it.
+**Not done:** the send itself (marketing queue, Workflow, unsubscribe headers), the first-broadcast review and the card check, lists and segments, and any screen.
+
 ## Session 100: Key control (branch `feat/key-control`)
 
 **Date:** 2026-12-29

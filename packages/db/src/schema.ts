@@ -64,6 +64,10 @@ export const approvalKind = pgEnum("approval_kind", [
 // What a key does when its action needs a person to approve it (D-100). `pending_approval` asks:
 // it saves a request for a person. `blocked` never asks: the action is refused.
 export const keyApprovalMode = pgEnum("key_approval_mode", ["pending_approval", "blocked"]);
+// Where a broadcast stands (D-101). `draft` can be edited and can be sent for approval. `discarded`
+// was dropped by its maker and never sends. Later pieces add the states of a send. Never remove or
+// rename one: rows already hold them.
+export const broadcastStatus = pgEnum("broadcast_status", ["draft", "discarded"]);
 export const approvalStatus = pgEnum("approval_status", ["pending", "approved", "rejected"]);
 export const consentSource = pgEnum("consent_source", ["api", "form", "import", "dashboard"]);
 
@@ -121,6 +125,8 @@ export const senderIdentities = pgTable(
   },
   (t) => [
     unique("sender_identities_account_id_from_email_key").on(t.accountId, t.fromEmail),
+    // So another table can point at a sender of the same account (D-101).
+    unique("sender_identities_account_id_id_key").on(t.accountId, t.id),
     // The domain must belong to the same account as the sender identity.
     foreignKey({
       name: "sender_identities_domain_fk",
@@ -403,6 +409,47 @@ export const streamPauses = pgTable(
       .where(sql`${t.liftedAt} is null`),
     // For the pause history, newest first (D-069).
     index("stream_pauses_account_id_created_at_idx").on(t.accountId, t.createdAt, t.id),
+  ],
+);
+
+// A broadcast: one marketing email that is prepared now and sent to many people later (D-101). A
+// draft holds the words and who it comes from. Nothing here sends: a send needs a person to
+// approve it first (CLAUDE.md, rule 2). The bodies are plain text columns, so a person can read
+// what they approve. `revision` grows with every edit, and an approval names the revision, so an
+// edit after a person approved needs a new approval.
+export const broadcasts = pgTable(
+  "broadcasts",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId("bct")),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    // A name for people to tell broadcasts apart. It is not the subject.
+    name: text("name").notNull(),
+    senderId: text("sender_id").notNull(),
+    subject: text("subject").notNull(),
+    bodyText: text("body_text").notNull(),
+    bodyHtml: text("body_html"),
+    status: broadcastStatus("status").notNull().default("draft"),
+    revision: integer("revision").notNull().default(1),
+    // So a repeat of the same create call gives the same draft.
+    idempotencyKey: text("idempotency_key"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // The sender must belong to the same account as the broadcast.
+    foreignKey({
+      name: "broadcasts_sender_fk",
+      columns: [t.accountId, t.senderId],
+      foreignColumns: [senderIdentities.accountId, senderIdentities.id],
+    }),
+    unique("broadcasts_account_id_idempotency_key_key").on(t.accountId, t.idempotencyKey),
+    check("broadcasts_revision_positive", sql`${t.revision} >= 1`),
+    // For the broadcast list, newest first.
+    index("broadcasts_account_id_created_at_idx").on(t.accountId, t.createdAt, t.id),
   ],
 );
 
