@@ -1,6 +1,7 @@
 import {
   checkAutoPause,
   createR2BodyStore,
+  deliverMarketingMessage,
   deliverMessage,
   failStuckClaims,
   findActiveStreams,
@@ -9,8 +10,9 @@ import {
   recordEmailEventByMessageId,
 } from "@altsend/core";
 import { createDb } from "@altsend/db";
-import { sendRawEmail } from "@altsend/email";
+import { buildUnsubscribeLink, sendRawEmail } from "@altsend/email";
 import { AUTO_PAUSE_RULES, reportAutoPause, runAutoPause } from "./auto-pause.js";
+import { type MarketingSettings, readMarketingConfig } from "./marketing-settings.js";
 import {
   type PipelineSettings,
   readAutoPauseJobConfig,
@@ -32,9 +34,15 @@ export { SendLimiter } from "./send-limiter.js";
 // because the Worker must also work when it is missing or empty (it then means "no SES queue").
 // `SES_EVENTS_DEAD_LETTER_QUEUE_NAME` is the same, for the queue that holds news that failed
 // (D-057).
-type PipelineEnv = Omit<Env, "SES_EVENTS_QUEUE_NAME" | "SES_EVENTS_DEAD_LETTER_QUEUE_NAME"> &
-  PipelineSettings & {
+type PipelineEnv = Omit<
+  Env,
+  "SES_EVENTS_QUEUE_NAME" | "SES_EVENTS_DEAD_LETTER_QUEUE_NAME" | "MARKETING_QUEUE_NAME"
+> &
+  PipelineSettings &
+  MarketingSettings & {
     HYPERDRIVE?: { connectionString: string };
+    // The name of the marketing queue (D-106). Missing or empty means "no marketing queue".
+    MARKETING_QUEUE_NAME?: string | undefined;
     SES_EVENTS_QUEUE_NAME?: string | undefined;
     SES_EVENTS_DEAD_LETTER_QUEUE_NAME?: string | undefined;
   };
@@ -69,6 +77,50 @@ async function saveSesEvents(
   }
 }
 
+// Delivers one batch of marketing emails (D-106). The settings come first, the same as for the
+// transactional queue: a missing or bad one throws before the database is opened or a message is
+// claimed, so the queue tries the whole batch again later and nothing is lost. The marketing
+// settings are read here only, so a missing unsubscribe secret never stops the transactional queue.
+async function deliverMarketingBatch(
+  batch: MessageBatch<unknown>,
+  env: PipelineEnv,
+): Promise<void> {
+  const sesConfig = readSesConfig(env);
+  const config = { ...readDeliverConfig(env), sesBlockErrorTypes: readSesBlockErrorTypes(env) };
+  const unsubscribe = await readMarketingConfig(env);
+  const connectionString = env.HYPERDRIVE?.connectionString;
+  if (typeof connectionString !== "string" || connectionString === "") {
+    throw new Error("The HYPERDRIVE binding is not set. Add it in the Worker settings and retry.");
+  }
+  const { db, close } = createDb(connectionString);
+  try {
+    const limiter = env.SEND_LIMITER.getByName(SEND_LIMITER_NAME);
+    const summary = await handleBatch(batch.messages, {
+      deliver: (job) =>
+        deliverMarketingMessage(
+          db,
+          {
+            now: () => new Date(),
+            takeSlot: (stream) => limiter.trySlot(stream),
+            send: (input) => sendRawEmail(sesConfig, input),
+            unsubscribeUrl: (messageId) => buildUnsubscribeLink(unsubscribe, messageId),
+          },
+          config,
+          job,
+        ),
+      requeue: async (job, delaySeconds) => {
+        await env.MARKETING_QUEUE.send(job, { delaySeconds });
+        // Tell the sweep a job is on its way, so it does not add another (D-036).
+        await markMessagesQueued(db, [job], new Date());
+      },
+    });
+    // Counts only. Nothing here names a message, an account or an address.
+    console.log(JSON.stringify({ event: "marketing_queue_batch", ...summary }));
+  } finally {
+    await close();
+  }
+}
+
 // Checks each stream that had news lately, and pauses the ones that went bad (D-049). A bad
 // setting throws before the database is opened. A stream that cannot be checked is logged and
 // does not stop the others, and the run fails after all of them were tried.
@@ -94,9 +146,10 @@ async function runAutoPauseJob(env: PipelineEnv): Promise<void> {
   }
 }
 
-// Fails each claim that nobody finished, and puts a job back for each saved transactional message
-// that no job has reached for a while (D-036). A bad setting throws before the database is
-// opened.
+// Fails each claim that nobody finished, and puts a job back for each saved message that no job
+// has reached for a while (D-036). Marketing mail is swept too (D-106), each stream on its own
+// queue. Each stream runs even if the other fails, and a failure is thrown at the end, so the run
+// fails in plain sight. A bad setting throws before the database is opened.
 async function runSweepJob(env: PipelineEnv): Promise<void> {
   const config = readSweepConfig(env);
   const connectionString = env.HYPERDRIVE?.connectionString;
@@ -105,20 +158,35 @@ async function runSweepJob(env: PipelineEnv): Promise<void> {
   }
   const { db, close } = createDb(connectionString);
   try {
-    const summary = await runSweep(
-      {
-        now: () => new Date(),
-        failStuck: (input) => failStuckClaims(db, input),
-        find: (input) => findStaleQueuedMessages(db, input),
-        enqueue: async (jobs) => {
-          await env.TRANSACTIONAL_QUEUE.sendBatch(jobs.map((job) => ({ body: job })));
-        },
-        mark: (jobs, at) => markMessagesQueued(db, jobs, at),
-      },
-      config,
-    );
-    // Counts only. Nothing here names a message, an account or an address.
-    console.log(JSON.stringify({ event: "sweep", ...summary }));
+    // The order does not change the work: each stream has its own queue, and a failure in one
+    // never skips the other. Transactional is last, so its line is still the last one logged.
+    const streams = [
+      { stream: "marketing", queue: env.MARKETING_QUEUE, event: "marketing_sweep" },
+      { stream: "transactional", queue: env.TRANSACTIONAL_QUEUE, event: "sweep" },
+    ] as const;
+    const failures: unknown[] = [];
+    for (const { stream, queue, event } of streams) {
+      try {
+        const summary = await runSweep(
+          {
+            now: () => new Date(),
+            failStuck: (input) => failStuckClaims(db, { ...input, stream }),
+            find: (input) => findStaleQueuedMessages(db, { ...input, stream }),
+            enqueue: async (jobs) => {
+              await queue.sendBatch(jobs.map((job) => ({ body: job })));
+            },
+            mark: (jobs, at) => markMessagesQueued(db, jobs, at),
+          },
+          config,
+        );
+        // Counts only. Nothing here names a message, an account or an address.
+        console.log(JSON.stringify({ event, ...summary }));
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    if (failures.length === 1) throw failures[0];
+    if (failures.length > 1) throw new Error("The sweep failed for both streams.");
   } finally {
     await close();
   }
@@ -126,14 +194,15 @@ async function runSweepJob(env: PipelineEnv): Promise<void> {
 
 export default {
   // Runs the queues. The SES news queue and its dead-letter queue are saved by `saveSesEvents`
-  // (D-037, D-057). Every other batch is
-  // the transactional queue (D-030, D-032): one batch of jobs, one at a time.
+  // (D-037, D-057). The marketing queue is delivered by `deliverMarketingBatch` (D-106). Every
+  // other batch is the transactional queue (D-030, D-032): one batch of jobs, one at a time.
   async queue(batch: MessageBatch<unknown>, env: PipelineEnv): Promise<void> {
     // A setting that is missing or empty never matches, so a batch with no name is not news.
     const isNamed = (name: string | undefined) =>
       typeof name === "string" && name !== "" && batch.queue === name;
     if (isNamed(env.SES_EVENTS_QUEUE_NAME)) return saveSesEvents(batch, env, false);
     if (isNamed(env.SES_EVENTS_DEAD_LETTER_QUEUE_NAME)) return saveSesEvents(batch, env, true);
+    if (isNamed(env.MARKETING_QUEUE_NAME)) return deliverMarketingBatch(batch, env);
 
     // Settings first. A missing or bad one throws before the database is opened or a message is
     // claimed, so the queue tries the whole batch again later and nothing is lost.

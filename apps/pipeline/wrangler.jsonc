@@ -31,13 +31,28 @@
   // `retry_delay` are for unexpected errors only. After the last try a job goes to the
   // dead-letter queue, and the message stays `queued` in Postgres.
   "queues": {
-    "producers": [{ "binding": "TRANSACTIONAL_QUEUE", "queue": "altsend-transactional" }],
+    // The marketing queue is separate, so a large broadcast never delays a password reset
+    // (D-105, D-106). The API Worker fills it. This Worker reads it, and sends held jobs back to
+    // it with a delay. Mridu makes the queues by hand in Cloudflare before the first deploy.
+    "producers": [
+      { "binding": "TRANSACTIONAL_QUEUE", "queue": "altsend-transactional" },
+      { "binding": "MARKETING_QUEUE", "queue": "altsend-marketing" }
+    ],
     "consumers": [
       {
         "queue": "altsend-transactional",
         "max_retries": 5,
         "retry_delay": 30,
         "dead_letter_queue": "altsend-transactional-dlq"
+      },
+      // The marketing queue (D-106). The same retry numbers as the transactional queue, and the
+      // same reasons. Its dead-letter queue has no reader on purpose: the email stays `queued` in
+      // Postgres, and the sweep puts a new job back.
+      {
+        "queue": "altsend-marketing",
+        "max_retries": 5,
+        "retry_delay": 30,
+        "dead_letter_queue": "altsend-marketing-dlq"
       },
       // The SES news queue (D-037). The edge Worker fills it. The same retry numbers are my
       // proposal. Saving an event is safe to repeat, so a retry never doubles anything. The names
@@ -64,6 +79,7 @@
   },
   // The Worker tells the queues apart by name. Each name must be the same as its consumer above.
   "vars": {
+    "MARKETING_QUEUE_NAME": "altsend-marketing",
     "SES_EVENTS_QUEUE_NAME": "altsend-ses-events",
     "SES_EVENTS_DEAD_LETTER_QUEUE_NAME": "altsend-ses-events-dlq"
   },
@@ -88,5 +104,7 @@
   // are secrets or Mridu's call: SES_REGION, SES_ACCESS_KEY_ID, SES_SECRET_ACCESS_KEY,
   // SES_SESSION_TOKEN (optional), SES_CONFIGURATION_SET, PAUSED_RETRY_AFTER_MS,
   // SES_RETRY_AFTER_MS, SWEEP_MIN_AGE_MS, SWEEP_BATCH_SIZE, STUCK_CLAIM_MIN_AGE_MS and
-  // AUTO_PAUSE_LOOKBACK_MS. See `.dev.vars.example`, D-032, D-036 and D-049.
+  // AUTO_PAUSE_LOOKBACK_MS. The marketing queue also needs UNSUBSCRIBE_SECRET,
+  // UNSUBSCRIBE_PREVIOUS_SECRETS (optional) and UNSUBSCRIBE_BASE_URL (D-106). See
+  // `.dev.vars.example`, D-032, D-036, D-049 and D-106.
 }

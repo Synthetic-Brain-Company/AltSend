@@ -21,6 +21,10 @@ import {
 
 export type QueuedMessage = { accountId: string; messageId: string };
 
+// The stream to sweep. Without one, the sweep is for transactional mail, as it always was. The
+// marketing stream is swept the same way, in its own call (D-106).
+export type SweepStream = "transactional" | "marketing";
+
 function checkWholeNumber(value: number, name: string): void {
   if (!Number.isSafeInteger(value) || value <= 0) {
     throw new Error(`${name} must be a whole number above 0.`);
@@ -32,7 +36,7 @@ function checkWholeNumber(value: number, name: string): void {
 // A message that was claimed is never returned: the queue job never sends it again anyway.
 export async function findStaleQueuedMessages(
   db: Pick<Db, "select">,
-  input: { olderThan: Date; limit: number },
+  input: { olderThan: Date; limit: number; stream?: SweepStream },
 ): Promise<QueuedMessage[]> {
   checkWholeNumber(input.limit, "The limit");
   const rows = await db
@@ -40,7 +44,7 @@ export async function findStaleQueuedMessages(
     .from(messages)
     .where(
       and(
-        eq(messages.stream, "transactional"),
+        eq(messages.stream, input.stream ?? "transactional"),
         eq(messages.status, "queued"),
         isNull(messages.sendingStartedAt),
         lt(messages.createdAt, input.olderThan),
@@ -89,12 +93,12 @@ export async function markMessagesQueued(
 // `message.failed` row in the activity log, with IDs only (no address).
 export async function failStuckClaims(
   db: Db,
-  input: { olderThan: Date; limit: number },
+  input: { olderThan: Date; limit: number; stream?: SweepStream },
 ): Promise<QueuedMessage[]> {
   checkWholeNumber(input.limit, "The limit");
   return db.transaction(async (tx) => {
     const stuck = and(
-      eq(messages.stream, "transactional"),
+      eq(messages.stream, input.stream ?? "transactional"),
       eq(messages.status, "queued"),
       lt(messages.sendingStartedAt, input.olderThan),
     );

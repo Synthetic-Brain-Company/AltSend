@@ -2,6 +2,42 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-106: Marketing delivery: the queued broadcast emails go to SES
+
+**Date:** 2026-12-29
+**Status:** Proposed. Fourth of five pieces that Mridu asked for with "Pick next five". It starts from the broadcast send (D-105). Please review once.
+
+**Why.** The broadcast send (D-105) saves one queued email per person and puts their IDs on the marketing queue. Nothing read that queue. This piece reads it and sends each email through SES.
+
+**What it does**
+- **`deliverMarketingMessage`** (`packages/core/src/deliver-marketing.ts`) is the job for one marketing email. It reads the email, the contact, the sender domain and the broadcast. The words come from the broadcast row. A marketing email has **no body in R2**.
+- **It checks again at delivery time**, because a person can unsubscribe, bounce or complain after the send saved the email: any suppression (for all mail or for marketing only) fails the email with `recipient_suppressed`. A contact who is no longer `subscribed` fails it with the new code `recipient_not_subscribed`. A domain that is not `verified`, or a sender on the free-mailbox list, fails it too.
+- **Every email has the unsubscribe link and both `List-Unsubscribe` headers.** The mail builder already refuses a marketing email without them. The link is signed per message (D-051).
+- **Only the marketing pause holds it**, with a retry in the wait that the settings give. A transactional pause never holds a marketing email, and a marketing pause never holds a transactional one.
+- **The last steps are shared code.** `claimAndSend` (moved out of `deliverMessage` without a change in behavior) asks the limiter for a slot of the given stream, claims the email once, calls SES and records the result. A SES block (D-053) now pauses the stream of the email that met it. Before, it always paused the transactional stream, because only transactional mail was sent. The 71 existing delivery tests pass without a change.
+- **The pipeline Worker** reads the new queue (`altsend-marketing`, dead-letter queue `altsend-marketing-dlq`, same retry numbers as the transactional queue). Its name is a setting, `MARKETING_QUEUE_NAME`, set in `wrangler.jsonc`. A held job goes back on the marketing queue with a delay. The dead-letter queue has no reader, on purpose: the email stays `queued` in Postgres and the sweep puts a new job back.
+- **The sweep covers both streams** (D-036). Each stream is swept into its own queue. If one fails, the other still runs, and the run reports the error. A run where both fail says so.
+- **New settings on the pipeline Worker** (read by the marketing queue only, so a missing one never stops transactional mail): `UNSUBSCRIBE_SECRET`, optional `UNSUBSCRIBE_PREVIOUS_SECRETS`, and `UNSUBSCRIBE_BASE_URL` (the tracking host, https). A bad or missing one throws before the database is opened, and the error names the setting and never shows a value.
+- **Database:** nothing. No migration.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** Nothing here can start a send. The only way to get an email on the marketing queue is the broadcast send, which needs the approval (D-105). A source test checks that only the pipeline Worker calls the delivery code, and that no API route, edge code or MCP code does.
+- **Transactional mail is never held.** The transactional delivery code does not read broadcasts, the unsubscribe code or the marketing pause (a test reads the source). The marketing pause, the marketing daily cap and the marketing checks live only in the new code. A queue and a limiter slot for each stream are separate.
+
+**Old tests changed:** none.
+
+**Not done.** The broadcast turning `sent` and per-broadcast results (D-107), the first-broadcast review and the free-plan card rule (CLAUDE.md, rule 4), a visible unsubscribe line and a postal address in the body, open and click tracking, a Workflow for very large sends, a retry of a message that failed with `outcome_unknown`.
+
+**Known limits**
+- A broadcast larger than the daily marketing cap (D-029) is not failed. Its jobs wait and go back on the queue with the delay that the limiter gives, until the cap resets.
+- The sender must stay verified. If a domain is removed after the send, the emails fail with `sender_domain_not_verified`.
+- `UNSUBSCRIBE_SECRET` must be the same on the pipeline Worker (it signs the links) and on the API Worker (it reads them). A different value makes every link answer "not found".
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should every marketing email carry a visible unsubscribe line and the sender's postal address in the body? Many countries require them. Default: no. The body is what the person wrote, and the headers give a one-click unsubscribe. This needs a decision about the address for each account.
+2. Should an email for a person who unsubscribed after the send count as `failed` or as `skipped`? Default: `failed` with the code `recipient_not_subscribed`, so it is visible. Results (D-107) can show it apart.
+3. Should a very large broadcast be allowed to wait for days when it is larger than the daily cap? Default: yes, it waits and is not failed.
+
 ## D-105: Broadcast send: the approved draft becomes queued emails
 
 **Date:** 2026-12-29

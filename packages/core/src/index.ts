@@ -94,6 +94,7 @@ export {
   type CreateSenderIdentityResult,
   createSenderIdentity,
 } from "./create-sender-identity.js";
+export { type DeliverMarketingDeps, deliverMarketingMessage } from "./deliver-marketing.js";
 export {
   assertDeliverMessageConfig,
   type DeliverMessageConfig,
@@ -301,6 +302,7 @@ export {
   findStaleQueuedMessages,
   markMessagesQueued,
   type QueuedMessage,
+  type SweepStream,
 } from "./sweep-queued.js";
 export {
   findUnsubscribeTarget,

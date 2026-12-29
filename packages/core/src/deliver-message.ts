@@ -83,6 +83,7 @@ export type DeliverMessageInput = { accountId: string; messageId: string };
 
 export type DeliveryFailureCode =
   | "recipient_suppressed"
+  | "recipient_not_subscribed"
   | "sender_domain_not_verified"
   | "sender_domain_not_allowed"
   | "body_missing"
@@ -227,7 +228,23 @@ export async function deliverMessage(
   });
   if (!built.ok) return failBeforeSend(db, input, `mime_${built.error.code}`);
 
-  const slot = await deps.takeSlot("transactional");
+  return claimAndSend(db, deps, config, input, "transactional", built.mime);
+}
+
+// The last steps of a delivery, the same for both streams (D-106): ask the limiter for a slot,
+// claim the message, send the raw email to SES, and record what happened. The stream decides whose
+// limiter slot is taken and which stream a SES block pauses. The mime was built by the caller.
+export async function claimAndSend(
+  db: Db,
+  deps: Pick<DeliverMessageDeps, "now" | "takeSlot" | "send">,
+  config: DeliverMessageConfig,
+  input: DeliverMessageInput,
+  stream: Stream,
+  mime: string,
+): Promise<DeliverMessageResult> {
+  const { accountId, messageId } = input;
+
+  const slot = await deps.takeSlot(stream);
   if (!slot.allowed) {
     return { outcome: "retry", reason: slot.reason, retryAfterMs: slot.retryAfterMs };
   }
@@ -249,7 +266,7 @@ export async function deliverMessage(
   if (claimed.length === 0) return { outcome: "skipped", reason: "already_started" };
 
   // From here on, a crash leaves the claim in place, so the message is never sent again.
-  const result = await deps.send({ mime: built.mime, messageId });
+  const result = await deps.send({ mime, messageId });
 
   if (result.ok) {
     await recordSent(db, input, result.sesMessageId, deps.now());
@@ -275,7 +292,7 @@ export async function deliverMessage(
     await pauseStream(db, {
       accountId,
       actor: { type: "system" },
-      stream: "transactional",
+      stream,
       reason: "ses_block",
     });
     return { outcome: "retry", reason: "stream_paused", retryAfterMs: config.pausedRetryAfterMs };
@@ -321,7 +338,7 @@ async function logActivity(
 }
 
 // Marks a message as failed before it was claimed. Only a message nobody has started changes.
-async function failBeforeSend(
+export async function failBeforeSend(
   db: Db,
   input: DeliverMessageInput,
   code: DeliveryFailureCode,

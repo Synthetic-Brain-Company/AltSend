@@ -18,7 +18,7 @@
 | Hold | A send that waits for a person to release it. Never applies to transactional mail. |
 | Marketing ceiling | The cap of 30 marketing emails per contact. Never applies to transactional mail. |
 | Message | One email to one address. ID prefix `msg_`. |
-| Unsubscribe link | The signed link in a marketing email, built from config as `<tracking host>/unsubscribe/<message ID>.<signature>`. It holds no email address. It also goes in the `List-Unsubscribe` header. The page it opens is in the `api` Worker (D-051): a GET shows a button, a POST unsubscribes. |
+| Unsubscribe link | The signed link in a marketing email, built by the marketing queue from config (`UNSUBSCRIBE_BASE_URL` and the secret) as `<tracking host>/unsubscribe/<message ID>.<signature>`. It holds no email address. It also goes in the `List-Unsubscribe` header. The page it opens is in the `api` Worker (D-051): a GET shows a button, a POST unsubscribes. |
 | Free-mailbox list | The sites, such as gmail.com, that may never be a sender. It lives in the table `free_mailbox_domains` (ID prefix `fmd_`), one row for each site. One list for the whole platform. Edit the rows to change it. |
 | Send limiter | The gate that every SES call asks first. A Durable Object in `apps/pipeline` (`SendLimiter`), one for our whole SES account. It answers if a send may go now, using the rules in `packages/safeguards`. |
 | Body store | Where the text and HTML of an email are kept: R2, under `accountId/messageId` (D-031). Postgres holds no body. `sendTransactional` writes it, and the queue job reads it. |
