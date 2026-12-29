@@ -12,7 +12,7 @@ export type DomainRead = {
   id: string;
   // The domain as we store it, in lower case.
   name: string;
-  status: "pending" | "verified" | "failed";
+  status: "pending" | "verified" | "failed" | "removed";
   createdAt: Date;
 };
 

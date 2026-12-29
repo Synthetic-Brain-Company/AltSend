@@ -1,8 +1,10 @@
 import type {
+  AddDomainResult,
   AuthenticateResult,
   GetActivityEntryResult,
   GetApprovalResult,
   GetContactResult,
+  GetDomainRecordsResult,
   GetDomainResult,
   GetEventResult,
   GetKeyResult,
@@ -34,12 +36,14 @@ import type {
   ListSuppressionsResult,
   ReadActivityInput,
   ReadActivityResult,
+  RemoveDomainResult,
   SearchEventsInput,
   SearchEventsResult,
   SendAsInput,
   SendTransactionalResult,
   UpsertContactInput,
   UpsertContactResult,
+  VerifyDomainResult,
 } from "@altsend/core";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -61,6 +65,13 @@ export type AppDeps = {
   searchEvents: (caller: KeyCaller, input: SearchEventsInput) => Promise<SearchEventsResult>;
   listDomains: (caller: KeyCaller, input: ListDomainsInput) => Promise<ListDomainsResult>;
   getDomain: (caller: KeyCaller, input: { domainId: string }) => Promise<GetDomainResult>;
+  addDomain: (caller: KeyCaller, input: { name: string }) => Promise<AddDomainResult>;
+  verifyDomain: (caller: KeyCaller, input: { domainId: string }) => Promise<VerifyDomainResult>;
+  removeDomain: (caller: KeyCaller, input: { domainId: string }) => Promise<RemoveDomainResult>;
+  getDomainRecords: (
+    caller: KeyCaller,
+    input: { domainId: string },
+  ) => Promise<GetDomainRecordsResult>;
   getStats: (caller: KeyCaller, input: GetStatsInput) => Promise<GetStatsResult>;
   listSuppressions: (
     caller: KeyCaller,
@@ -103,6 +114,8 @@ const sendEmailSchema = z.strictObject({
 
 // The body of POST /v1/contacts (D-056). Unknown fields are refused. Core checks the address, the
 // note and the scopes.
+const addDomainSchema = z.strictObject({ name: z.string() });
+
 const upsertContactSchema = z.strictObject({
   email: z.string(),
   subscribe: z.boolean().optional(),
@@ -298,7 +311,7 @@ const listDomainsQuery = z.strictObject({
     .regex(/^\d{1,4}$/, "must be a whole number")
     .optional(),
   cursor: z.string().max(200).optional(),
-  status: z.enum(["pending", "verified", "failed"]).optional(),
+  status: z.enum(["pending", "verified", "failed", "removed"]).optional(),
   since: queryTime.optional(),
   until: queryTime.optional(),
 });
@@ -343,6 +356,15 @@ const APPROVAL_ID = /^apr_[0-9A-Za-z]{24}$/;
 const ACTIVITY_ID = /^act_[0-9A-Za-z]{24}$/;
 const EVENT_ID = /^evt_[0-9A-Za-z]{24}$/;
 const PAUSE_ID = /^pau_[0-9A-Za-z]{24}$/;
+const WRITE_DOMAINS_SCOPE: ApiError = {
+  code: "missing_scope",
+  message: "This API key cannot change domains. Use a key with the domains:write scope.",
+};
+const DOMAIN_NOT_FOUND: ApiError = {
+  code: "domain_not_found",
+  message: "No domain with this ID. Check the ID and try again.",
+  field: "id",
+};
 const IDEMPOTENCY_KEY = /^[\x21-\x7E]{1,255}$/;
 const BEARER = /^Bearer ([^\s]+)$/i;
 
@@ -842,8 +864,29 @@ export function createApp(deps: AppDeps) {
     return c.json({ data: page.domains, nextCursor: page.nextCursor }, 200);
   });
 
-  // Reads one sending domain by its ID (D-061). Only GET is on this path for now. Another method
-  // gets the "no such route" answer, because the next pieces (add, verify, remove) will take it.
+  // Adds a sending domain (D-099). It starts as `pending` and sends nothing until its DNS records
+  // are in place and a check passed. Safe to repeat: the same name gives the same domain, so it
+  // does not read an Idempotency-Key. Core checks the scope, the name and the free-mailbox list.
+  app.post("/v1/domains", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("domains:write")) return reply(c, WRITE_DOMAINS_SCOPE);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      addDomainSchema,
+      "The request body is too big. Send a smaller request.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const added = await deps.addDomain(auth.caller, { name: body.data.name });
+    if (!added.ok) return reply(c, added.error);
+    return c.json(
+      { ...added.domain, dnsRecords: added.dnsRecords, created: added.created },
+      added.created ? 201 : 200,
+    );
+  });
+
+  // Reads one sending domain by its ID (D-061). The other methods of this path are below.
   app.get("/v1/domains/:id", async (c) => {
     const auth = await callerOf(c.req.header("authorization"));
     if (!auth.ok) return reply(c, auth.error);
@@ -866,6 +909,58 @@ export function createApp(deps: AppDeps) {
     const found = await deps.getDomain(auth.caller, { domainId: id });
     if (!found.ok) return reply(c, found.error);
     return c.json(found.domain, 200);
+  });
+
+  // Asks SES where the DNS check of a domain stands, and saves the answer (D-099). Safe to repeat.
+  app.post("/v1/domains/:id/verify", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("domains:write")) return reply(c, WRITE_DOMAINS_SCOPE);
+    const id = c.req.param("id");
+    if (!DOMAIN_ID.test(id)) return reply(c, DOMAIN_NOT_FOUND);
+    const checked = await deps.verifyDomain(auth.caller, { domainId: id });
+    if (!checked.ok) return reply(c, checked.error);
+    return c.json(
+      { ...checked.domain, dnsRecords: checked.dnsRecords, changed: checked.changed },
+      200,
+    );
+  });
+
+  // The DNS records that the owner of a domain adds (D-099).
+  app.get("/v1/domains/:id/dns-records", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("domains:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot read domains. Use a key with the domains:read scope.",
+      });
+    }
+    const id = c.req.param("id");
+    if (!DOMAIN_ID.test(id)) return reply(c, DOMAIN_NOT_FOUND);
+    const found = await deps.getDomainRecords(auth.caller, { domainId: id });
+    if (!found.ok) return reply(c, found.error);
+    return c.json({ domain: found.domain, dnsRecords: found.dnsRecords }, 200);
+  });
+
+  // Removes a sending domain (D-099). A person has to approve first (D-098). The first call saves
+  // the request and answers 202 with the approval ID, and removes nothing. After a person approved
+  // it, the same call removes the domain and answers 200. This route cannot approve anything.
+  app.delete("/v1/domains/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("domains:write")) return reply(c, WRITE_DOMAINS_SCOPE);
+    const id = c.req.param("id");
+    if (!DOMAIN_ID.test(id)) return reply(c, DOMAIN_NOT_FOUND);
+    const removed = await deps.removeDomain(auth.caller, { domainId: id });
+    if (!removed.ok) return reply(c, removed.error);
+    if (removed.outcome === "approval_pending") {
+      return c.json(
+        { ...removed.domain, approval: { id: removed.approvalId, status: "pending" } },
+        202,
+      );
+    }
+    return c.json({ ...removed.domain, changed: removed.changed }, 200);
   });
 
   // Counts the emails and the SES events of the account in a time (D-062).
@@ -1299,10 +1394,10 @@ export function createApp(deps: AppDeps) {
   });
 
   app.all("/v1/domains", (c) => {
-    c.header("Allow", "GET");
+    c.header("Allow", "GET, POST");
     return reply(c, {
       code: "method_not_allowed",
-      message: "Use GET for this route.",
+      message: "Use GET or POST for this route.",
     });
   });
 

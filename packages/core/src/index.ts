@@ -65,6 +65,22 @@ export {
   type SendSlotAnswer,
   type SkipReason,
 } from "./deliver-message.js";
+export {
+  type AddDomainInput,
+  type AddDomainResult,
+  addDomainAs,
+  type DnsRecord,
+  type DomainIdentityClient,
+  type DomainIdentityFailure,
+  type DomainIdentityState,
+  dkimRecords,
+  type GetDomainRecordsResult,
+  getDomainRecordsAs,
+  type RemoveDomainResult,
+  removeDomainAs,
+  type VerifyDomainResult,
+  verifyDomainAs,
+} from "./domain-setup.js";
 export { domainOf, normalizeEmail } from "./email.js";
 export { type ActiveStream, findActiveStreams } from "./find-active-streams.js";
 export { type GetMessageResult, getMessageAs, type MessageView } from "./get-message.js";

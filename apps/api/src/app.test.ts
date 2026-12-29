@@ -96,6 +96,18 @@ function makeFakes(overrides: Partial<AppDeps> = {}): Fakes {
     getApproval: async () => {
       throw new Error("This test must not read an approval request.");
     },
+    addDomain: async () => {
+      throw new Error("This test must not add a domain.");
+    },
+    verifyDomain: async () => {
+      throw new Error("This test must not verify a domain.");
+    },
+    removeDomain: async () => {
+      throw new Error("This test must not remove a domain.");
+    },
+    getDomainRecords: async () => {
+      throw new Error("This test must not read domain records.");
+    },
     listKeys: async () => {
       throw new Error("This test does not use the event search, and it must not list keys.");
     },

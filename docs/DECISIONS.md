@@ -2,6 +2,38 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-099: Domain setup: add a domain, check its DNS records, remove it with approval
+
+**Date:** 2026-12-29
+**Status:** Proposed. Second of the five separate pull requests that Mridu ordered. It starts from the approval gate (D-098). Please review once.
+
+**Why.** Only a verified domain can send (CLAUDE.md, rule 4). Until now a domain could only be read (D-061). Nobody could add one, check it or take it away, so every domain had to be made by hand in the database.
+
+**How a domain gets verified.** SES does the proof. We ask SES for a "domain identity" with Easy DKIM. SES answers with three tokens. The owner of the domain adds three DNS records (`CNAME`, one for each token). SES then looks for them by itself. We never read the customer's DNS. We ask SES where it stands and save the answer. A domain is `verified` only when SES says the DKIM check passed **and** SES lets the domain send.
+
+**The routes** (all in `docs/API.md`, all additive)
+- `POST /v1/domains` with `{ "name": "mail.example.com" }`: adds the domain as `pending` and answers with the three DNS records. `201` for a new domain and `200` when the account already had it. It sends nothing, so it needs no approval. New scope `domains:write`.
+- `POST /v1/domains/{id}/verify`: asks SES and saves the answer. `pending` stays `pending` while SES still waits. A verified domain that SES stops accepting goes back to `pending`, so it stops sending at once.
+- `GET /v1/domains/{id}/dns-records`: the same records again, for an owner who comes back later. Scope `domains:read`.
+- `DELETE /v1/domains/{id}`: **changing a sending domain goes through the approval gate.** The first call saves a request of kind `domain_change` and answers `202` with the approval ID. Nothing is removed. After an owner or an admin approved it, the same call removes the domain: status `removed`, and the identity is deleted in SES. The approval works once. A key cannot approve.
+
+**The choices**
+- **A removed domain stays as a row** with the status `removed`. Old emails, events and the activity log point at it. A removed domain never sends: both the door and the queue job refuse anything that is not `verified`. A test proves it for an email that was queued before the removal. A removed domain is not found by verify or by a second add of the same name in another account. The same account can add it again. It becomes `pending` with a new set of tokens and needs a new check.
+- **A domain belongs to one account at a time.** SES holds one identity for each domain name, so a second account that adds the same name gets `409 domain_taken`. After the first account removed it, the name is free. A lock for the name makes sure that two accounts that add it at the same moment cannot both win.
+- **Free mailboxes are refused** with `400 invalid_domain`, from the same list as senders (D-027). So is a name that is not a domain.
+- **If SES is down, nothing is saved** (`503 domain_service_unavailable`). If SES cannot delete the identity during a removal, the whole removal is rolled back, the approval stays unused and the same call can be repeated. Deleting an identity that SES no longer knows counts as done.
+- **SES settings.** The API Worker needs the same five SES settings as the queue Worker. They are read only when a domain route runs, so a missing one breaks the domain routes and nothing else (`503`). The AWS key needs the permissions `ses:CreateEmailIdentity`, `ses:GetEmailIdentity` and `ses:DeleteEmailIdentity`.
+- **Every step is in the activity log:** `domain.added`, `domain.verified`, `domain.failed`, `domain.pending`, `domain.removed`, plus the approval steps. Reading is not logged (D-054).
+- **No change to an existing route.** `GET /v1/domains` and `GET /v1/domains/{id}` keep their shape. The status list gets one new word, `removed`. `/v1/domains` now allows `GET` and `POST`, so `Allow` says `GET, POST`, and the tests that used `POST` as an example of a method that is not allowed now use `PUT`.
+- The migration `0022` adds a value to the status type and two nullable columns (`dkim_tokens`, `checked_at`). It is additive.
+
+**What this does not do yet.** No button or screen (the dashboard is not built). No automatic re-check: an owner or an agent calls `verify`. A job that checks pending domains by itself and tells the owner when one passes or fails is a later piece. Sender identities do not check the domain status when they are made, as before (D-020).
+
+Open questions for Mridu:
+1. **Should the platform re-check pending domains by itself?** Today only a call to `verify` asks SES. I recommend a job every 15 minutes for domains that are `pending` and younger than 3 days, and an email to the owner when one passes or fails.
+2. **Should the API Worker use its own AWS key?** Today it uses the same SES settings as the queue Worker. A separate key that can only manage domain identities, and cannot send, is safer. I recommend a separate key before launch.
+3. **Should a domain that fails the check for 3 days be removed by itself?** Today a `failed` domain stays until the owner removes it. It sends nothing, so the only cost is a leftover identity in SES.
+
 ## D-098: The approval gate: a request, a person decides, the action runs once
 
 **Date:** 2026-12-29

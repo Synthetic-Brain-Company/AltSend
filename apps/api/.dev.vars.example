@@ -7,3 +7,11 @@ MAX_REQUEST_BYTES=1048576
 UNSUBSCRIBE_SECRET=example-unsubscribe-secret-0123456789abcdef
 # Optional. Old secrets that still read links already sent, as a JSON list (D-026).
 # UNSUBSCRIBE_PREVIOUS_SECRETS=["example-old-secret-0123456789abcdef0123"]
+
+# The domain routes talk to SES (D-099). Made-up values. The real ones are set in Cloudflare, and
+# they are the same as the settings of the queue Worker. Without them the domain routes answer
+# "domain_service_unavailable" and the rest of the API works.
+SES_REGION=us-east-1
+SES_ACCESS_KEY_ID=example-access-key-id
+SES_SECRET_ACCESS_KEY=example-secret-access-key
+SES_CONFIGURATION_SET=example-events

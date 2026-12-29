@@ -53,7 +53,7 @@ export type FetchLike = (request: Request) => Promise<Response>;
 
 export const MESSAGE_ID_TAG = "message_id";
 const DEFAULT_TIMEOUT_MS = 10_000;
-const REGION = /^[a-z]{2}(-[a-z]+)+-\d$/;
+export const REGION = /^[a-z]{2}(-[a-z]+)+-\d$/;
 const MESSAGE_ID = /^[A-Za-z0-9_]{1,64}$/;
 const THROTTLE_TYPES = new Set(["TooManyRequestsException", "ThrottlingException"]);
 const AUTH_TYPES = new Set([
@@ -84,7 +84,7 @@ function toBase64(text: string): string {
 }
 
 // SES names the error in a header ("Name:http://...") or in the body as __type ("ns#Name").
-async function readErrorType(response: Response): Promise<string | undefined> {
+export async function readErrorType(response: Response): Promise<string | undefined> {
   let raw = response.headers.get("x-amzn-ErrorType");
   if (raw === null) {
     try {

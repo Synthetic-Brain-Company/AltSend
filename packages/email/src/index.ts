@@ -10,6 +10,17 @@ export {
   sendRawEmail,
 } from "./ses.js";
 export {
+  createEmailIdentity,
+  deleteEmailIdentity,
+  getEmailIdentity,
+  type IdentityDeleteResult,
+  type IdentityDkimStatus,
+  type IdentityError,
+  type IdentityErrorCode,
+  type IdentityInfo,
+  type IdentityResult,
+} from "./ses-identity.js";
+export {
   buildUnsubscribeLink,
   checkUnsubscribeSecrets,
   readUnsubscribeToken,

@@ -4,6 +4,27 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 99: Domain setup (branch `feat/domain-setup`)
+
+**Date:** 2026-12-29
+**Scope:** The second of five separate pull requests that Mridu ordered (approval gate, domain setup, key control, broadcast drafts, contact changes). It starts from `feat/approval-gate` (PR 100). Merge PR 100 first, then this one, with a merge commit.
+**Done:**
+- `packages/email/src/ses-identity.ts`: three SES calls for a domain identity: make (Easy DKIM), read, delete. One request each, no retry of their own, no secret in any error.
+- `packages/db`: the status `removed` for a domain, and two columns, `dkim_tokens` and `checked_at`. Migration `0022` (additive, SQL read).
+- `packages/core/src/domain-setup.ts`: `addDomainAs`, `verifyDomainAs`, `getDomainRecordsAs`, `removeDomainAs`, and `dkimRecords`. Removing a domain uses the approval gate (`domain_change`, D-098). A lock for the name stops two accounts from taking the same domain at once.
+- `apps/api`: `POST /v1/domains`, `POST /v1/domains/{id}/verify`, `GET /v1/domains/{id}/dns-records`, `DELETE /v1/domains/{id}`, the scope `domains:write`, three error codes, and the SES settings in `domain-identity.ts`. The status filter of the domain list accepts `removed`.
+- `tests/approval/domain-gate.test.ts`: only one function sets `removed` or deletes the identity in SES, and it calls the gate first.
+- Docs: `docs/API.md`, D-099, the glossary, the roadmap, and the SES settings for the API Worker in `docs/DEPLOYMENT.md`.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** `0022` (additive, SQL read). New error codes: `invalid_domain`, `domain_taken`, `domain_service_unavailable`.
+**Existing tests:** none removed, skipped or weakened. Two kinds of change, both because the routes changed on purpose. (1) Each of the 43 test files that build the app dependencies got four throwing fakes. (2) `apps/api/src/read-domains-app.test.ts` and `apps/api/src/read-domains.workers.test.ts` used `POST` (and `DELETE` on one path) as the example of a method that is not allowed. Those methods now exist, so the examples are `PUT` and `PATCH`, and the `Allow` header now says `GET, POST`. The same cases are still tested.
+**Decisions:** D-099 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 2211 passed, `pnpm test:db` 1089 passed, `pnpm test:workers` all pass (api 494, pipeline 85, edge 9), `pnpm test:approval` 21 passed, `pnpm db:check` no drift.
+**Test strength:** 63 deliberate breaks of the code. 58 were caught by the quick tests on the first run. Four were caught only by the slower Worker tests, so I tightened two tests (a re-added domain must start a new check, and a check must save the new tokens) and made a third check that SES is not called for a removed domain. All three are then caught by the quick tests. One could not change an answer and is caught only by the Worker tests: asking again for a domain that is already removed is answered by the early check, and without it the same answer comes from the re-read after the approval fails. One break had a pattern that matched three places, so I made it exact and it was caught. I also found, while writing the tests, that two calls at once with one approval could leave a second, useless request for a domain that was already removed. That is fixed and tested.
+**Not done:** no automatic re-check of pending domains, no email to the owner, and no screen (the dashboard is not built).
+
+---
+
 ## Session 98: The approval gate (branch `feat/approval-gate`)
 
 **Date:** 2026-12-29

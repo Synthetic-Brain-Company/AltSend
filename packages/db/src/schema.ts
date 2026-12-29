@@ -14,7 +14,9 @@ import {
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
-export const domainStatus = pgEnum("domain_status", ["pending", "verified", "failed"]);
+// `removed` is a domain that its owner took away (D-099). It never sends again. The row stays,
+// because old emails and events point at it.
+export const domainStatus = pgEnum("domain_status", ["pending", "verified", "failed", "removed"]);
 export const subscriptionStatus = pgEnum("subscription_status", [
   "never_subscribed",
   "subscribed",
@@ -83,6 +85,11 @@ export const domains = pgTable(
     name: text("name").notNull(),
     status: domainStatus("status").notNull().default("pending"),
     createdAt: createdAt(),
+    // The three DKIM tokens that SES gave (D-099). The owner adds one CNAME record for each. They
+    // are not secret: they are public DNS names. Null for a domain that SES never saw.
+    dkimTokens: text("dkim_tokens").array(),
+    // The last time we asked SES where the DNS check stands.
+    checkedAt: timestamp("checked_at", { withTimezone: true }),
   },
   (t) => [
     unique("domains_account_id_name_key").on(t.accountId, t.name),
