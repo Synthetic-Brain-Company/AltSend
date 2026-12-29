@@ -72,6 +72,7 @@ Lists the emails of your account, newest first, one page at a time. Scope: `emai
 | `failureCode` | Only emails that failed with this code, matched exactly, for example `ses_rejected` (D-096). A code is lower case letters, digits and underscores, starts with a letter, and is 1 to 64 characters long. Any other shape is refused. A code that no email has gives an empty page. |
 | `contactId` | Only emails to this contact. It must be a contact ID, such as `ctc_` and 24 letters or digits. An address is not accepted (D-071). |
 | `domainId` | Only emails sent from this domain. It must be a domain ID, such as `dom_` and 24 letters or digits. A domain name is not accepted. |
+| `broadcastId` | Only the emails of this broadcast (D-110). It must be a broadcast ID, such as `bct_` and 24 letters or digits. Use it with `status=failed` and `failureCode` to see who did not get a broadcast, and why. A broadcast of another account, or one that does not exist, gives an empty page and no error. The two cases look the same. |
 | `since` | Only emails made at or after this time. |
 | `until` | Only emails made before this time. |
 
@@ -169,6 +170,7 @@ Searches what SES told us about your emails: deliveries, bounces, complaints, re
 | `messageId` | Only events of this email (an ID that starts with `msg_`). |
 | `contactId` | Only events of the emails to this contact. It must be a contact ID, such as `ctc_` and 24 letters or digits. An address is not accepted (D-071). |
 | `domainId` | Only events of the emails sent from this domain. It must be a domain ID, such as `dom_` and 24 letters or digits. A domain name is not accepted. |
+| `broadcastId` | Only events of the emails of this broadcast (D-110). It must be a broadcast ID, such as `bct_` and 24 letters or digits. A broadcast of another account, or one that does not exist, gives an empty page and no error. |
 | `stream` | Only events of the emails in this stream: `transactional` or `marketing`. |
 | `since` | Only events that happened at or after this time. |
 | `until` | Only events that happened before this time. |
@@ -1110,6 +1112,7 @@ Counts your emails and what SES told us about them, in a time that you choose. S
 | `domainId` | Optional. Count only the emails sent from this domain, and their events. It must be a domain ID, such as `dom_` and 24 letters or digits. A domain name is not accepted. |
 | `stream` | Optional. Count only the emails of this stream, and their events: `transactional` or `marketing`. |
 | `contactId` | Optional. Count only the emails sent to this contact, and their events. It must be a contact ID, such as `ctc_` and 24 letters or digits. An address is not accepted (D-071). |
+| `broadcastId` | Optional. Count only the emails of this broadcast, and their events (D-110). It must be a broadcast ID, such as `bct_` and 24 letters or digits. |
 
 A time is in UTC, to the second, with up to three digits after it: `2026-12-10T00:00:00Z` or `2026-12-10T00:00:00.123Z`. The same shape as for `GET /v1/events`. There is no default time, so an answer never depends on the day that you asked. The time must not be empty and must not be longer than 92 days.
 
@@ -1118,6 +1121,8 @@ With `domainId`, the emails are the ones sent from that domain, and the events a
 With `stream`, the emails are the ones in that stream, and the events are those of these emails (D-090). Any other value gives `400 invalid_request` with the field `stream`. `domainId` and `stream` can be used together: an email must be sent from that domain and be in that stream.
 
 With `contactId`, the emails are the ones sent to that contact, and the events are those of these emails (D-091). A contact of another account, or one that does not exist, gives zeros and no error. The two cases look the same, so a key cannot find out if a contact ID exists in another account. A wrong shape gives `400 invalid_request` with the field `contactId`. `contactId` works with `domainId` and `stream`: an email must match all of them.
+
+With `broadcastId`, the emails are the ones of that broadcast, and the events are those of these emails (D-110). A broadcast of another account, or one that does not exist, gives zeros and no error. The two cases look the same. A wrong shape gives `400 invalid_request` with the field `broadcastId`. It works with all the other filters: an email must match all of them. `GET /v1/broadcasts/{id}/results` gives the counts of one broadcast without a time.
 
 **Answer: `200 OK`.**
 
