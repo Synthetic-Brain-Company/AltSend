@@ -2,6 +2,35 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-102: Contact changes: a big import and a delete go through the approval gate
+
+**Date:** 2026-12-29
+**Status:** Proposed. Last of the five separate pull requests that Mridu ordered. It starts from broadcast drafts (D-101). Please review once.
+
+**Why.** CLAUDE.md, rule 2: "a contact import over 1,000" and "deleting or merging data" go through the one approval gate. The gate (D-098) was built with these kinds (`contact_import`, `delete_data`, `merge_data`), but nothing used them. A key could add one contact at a time, so no import existed to guard. This piece adds the import and the delete, each one with the gate.
+
+**What it does**
+- **`POST /v1/contacts/import`** takes 1 to 10,000 addresses. Up to 1,000 different addresses run at once, in one transaction. More than 1,000 needs a person: the first call saves a `contact_import` request and imports nothing, and after the yes the same call imports, once.
+- **`DELETE /v1/contacts/{id}`** saves a `delete_data` request. After the yes, the same call deletes, once. The scope is new: `contacts:delete`.
+- **Both follow the pattern of the domain removal (D-099):** the first call asks, a person decides, the same call acts. A key never approves. A key in the mode `blocked` (D-100) cannot ask. The daily limit (D-100) counts both. `tests/approval/contact-changes.test.ts` reads the source and fails if a contact is deleted anywhere else, or without an approval used first.
+
+**The choices**
+- **An approval is for a fingerprint of the list.** The list is not saved. The fingerprint is a hash of the sorted addresses, the `subscribe` flag and the note. So the order and the case do not matter, and one address more or less needs a new yes. A person who approved one list cannot be made to import another.
+- **The threshold is 1,000 (more than 1,000 asks), the maximum is 10,000.** A bigger list is split into more than one import, and each one over 1,000 asks. The size of a body (`MAX_REQUEST_BYTES`) can limit it more. Both numbers are constants in `packages/core/src/contact-changes.ts`. The threshold is from CLAUDE.md. The maximum of 10,000 is my default: it keeps one transaction short.
+- **A person approves the whole list, not each address.** The request says the number of contacts and whether they are all marked as opted in. It has no address in it.
+- **`subscribe` follows the same rules as one contact (D-056):** it needs `contacts:subscribe` and a note, and one consent record per newly subscribed contact (source `import`). A suppressed address is skipped and counted, not added. Nothing re-adds a suppressed address (CLAUDE.md, rule 4). Without `subscribe`, a suppressed address is added as `never_subscribed`, as the single route does.
+- **Delete keeps the record.** A contact with an email or a stored opt-in is not deleted (`contact_has_history`). Those rows prove what we sent and who agreed (consents are only added, never changed). A person is not asked to approve something that cannot happen: the check runs before the request, and again inside the delete. The approval stays good if the second check fails.
+- **A suppression is never removed by a delete.** The address stays blocked.
+- **No merge, no edit.** `merge_data` stays unused. A contact has only an address and a status, so there is nothing to edit yet. Both come when contacts get more fields.
+- **One log entry per import**, not one per contact, so a 10,000-address import does not write 10,000 rows. It holds the approval ID, never an address.
+
+**Not done.** A re-subscribe of a contact who unsubscribed through an import (the marketing suppression blocks it, so it is skipped). Import from a file or a URL (a list only, in JSON). Progress for a big import: it runs in one call.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should an import of 1,000 or fewer also need approval when it marks the people as opted in? Default: no. The limit in CLAUDE.md is a number of contacts, and a note is required with `subscribe`.
+2. Should a contact with history be deletable by a person who is an owner, as a "right to be forgotten" request? Default: no for now. It needs its own decision: what stays (the emails, the proof) and what is erased (the address).
+3. Should 10,000 be the maximum for one import? Default: yes.
+
 ## D-101: Broadcast drafts: prepare a marketing email, and ask a person to approve the send
 
 **Date:** 2026-12-29

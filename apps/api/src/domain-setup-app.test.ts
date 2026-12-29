@@ -121,6 +121,8 @@ function makeFakes(
     listConsents: never("list consents"),
     listPauses: never("list pauses"),
     createBroadcast: never("make a broadcast"),
+    importContacts: never("import contacts"),
+    deleteContact: never("delete a contact"),
     listBroadcasts: never("list broadcasts"),
     getBroadcast: never("read a broadcast"),
     updateBroadcast: never("change a broadcast"),

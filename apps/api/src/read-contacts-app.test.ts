@@ -116,6 +116,12 @@ function makeFakes(
     createBroadcast: async () => {
       throw new Error("This test must not make a broadcast.");
     },
+    importContacts: async () => {
+      throw new Error("This test must not import contacts.");
+    },
+    deleteContact: async () => {
+      throw new Error("This test must not delete a contact.");
+    },
     listBroadcasts: async () => {
       throw new Error("This test must not list broadcasts.");
     },
@@ -412,7 +418,7 @@ describe("GET /v1/contacts/{id}", () => {
 
   it("answers 404 not_found for another method on this path, as before", async () => {
     const fakes = makeFakes();
-    for (const method of ["POST", "PUT", "DELETE"]) {
+    for (const method of ["POST", "PUT"]) {
       const response = await call(fakes, `/v1/contacts/${GOOD_ID}`, { method });
       expect(response.status).toBe(404);
       expect(((await response.json()) as { error: { code: string } }).error.code).toBe("not_found");

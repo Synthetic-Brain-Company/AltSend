@@ -120,6 +120,8 @@ function makeFakes(
     removeDomain: never("remove a domain"),
     getDomainRecords: never("read domain records"),
     createBroadcast: never("make a broadcast"),
+    importContacts: never("import contacts"),
+    deleteContact: never("delete a contact"),
     listBroadcasts: never("list broadcasts"),
     getBroadcast: never("read a broadcast"),
     updateBroadcast: never("change a broadcast"),

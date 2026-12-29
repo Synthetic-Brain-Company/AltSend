@@ -75,6 +75,8 @@ export type ServiceError = {
     | "key_paused"
     | "key_limit_reached"
     | "key_not_found"
+    | "invalid_import"
+    | "contact_has_history"
     | "invalid_broadcast"
     | "broadcast_not_found"
     | "broadcast_not_draft"
