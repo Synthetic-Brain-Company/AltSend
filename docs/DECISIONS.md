@@ -2,6 +2,26 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-073: Reading one activity entry, `GET /v1/activity/{id}`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "Pick next five". This is the first of five stacked pieces (fourth round). Please review once.
+
+**What it does.** `GET /v1/activity` (D-066) lists the log. This reads one entry by its ID. It follows the pattern of `GET /v1/keys/{id}` (D-072). The contract is in `docs/API.md`. The core function is `getActivityEntryAs` in `packages/core`.
+
+**The choices**
+- **Scope `activity:read`, no new scope.** The same as the list.
+- **The answer is the same as one entry of the list.** It is not wrapped in `data`. The log holds IDs and action names, never an address, a body or a key.
+- **An entry of another account, one that does not exist and an ID of the wrong shape all give `404 activity_not_found`.** The wrong shape is answered without a database call. The scope is checked first.
+- **One new error code, `activity_not_found`.** It is added, and nothing is renamed. No migration.
+- **Only GET is on this path.** Another method gets the "no such route" answer. The log is never changed by a route.
+- Reading is not written to the log, as for D-054.
+
+Open questions for Mridu:
+1. **Should a reader be able to ask for the entries that follow one entry?** For example "what happened after this?". Today a reader can filter by `targetId` instead.
+2. **Should the answer include the request ID of the call that made the entry?** The log does not store one yet. It would need a new column.
+3. **Should we keep the log for a set time, and then remove old entries?** Today nothing is removed. It needs a rule about how long customers must be able to see their history.
+
 ## D-072: Reading one API key, `GET /v1/keys/{id}`
 
 **Date:** 2026-12-28

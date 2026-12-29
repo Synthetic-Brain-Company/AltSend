@@ -108,6 +108,9 @@ function makeFakes(options: { caller?: KeyCaller; list?: AppDeps["list"] } = {})
     getKey: async () => {
       throw new Error("The list route must not read a key.");
     },
+    getActivityEntry: async () => {
+      throw new Error("The list route must not read an activity entry.");
+    },
     list:
       options.list ??
       (async (who, input): Promise<ListMessagesResult> => {

@@ -104,6 +104,9 @@ function makeFakes(options: { caller?: KeyCaller; get?: AppDeps["get"] } = {}): 
     getKey: async () => {
       throw new Error("The read route must not read a key.");
     },
+    getActivityEntry: async () => {
+      throw new Error("The read route must not read an activity entry.");
+    },
     get:
       options.get ??
       (async (who, input): Promise<GetMessageResult> => {

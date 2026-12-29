@@ -113,6 +113,9 @@ function makeFakes(
     getKey: async () => {
       throw new Error("The contact reads must not read a key.");
     },
+    getActivityEntry: async () => {
+      throw new Error("The contact reads must not read an activity entry.");
+    },
     listContacts:
       options.listContacts ??
       (async (who, input): Promise<ListContactsResult> => {
