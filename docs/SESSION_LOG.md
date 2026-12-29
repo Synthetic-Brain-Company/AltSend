@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 92: The numbers of one contact (branch `feat/stats-by-contact`)
+
+**Date:** 2026-12-29
+**Scope:** The fourth of five stacked pieces (seventh round). It starts from `feat/stats-by-stream` (PR 93). Merge PRs 91 to 93 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/read-stats.ts`: `contactId` in `getStatsAs`. The emails are those sent to that contact. The events are those of these emails. It works with `domainId` and `stream`.
+- `apps/api`: the `contactId` query field on `GET /v1/stats`, with the shape of a contact ID.
+- Docs: the query table in `docs/API.md`, D-091, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. No new error code.
+**Existing tests:** none removed, skipped, loosened or changed, and none touched. The new tests are in new files.
+**Decisions:** D-091 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1959 passed, `pnpm test:db` 930 passed, `pnpm test:workers` all pass (api 419), `pnpm db:check` no drift.
+**Test strength:** 16 deliberate breaks. 15 caught. One survived: removing the account check inside the event sub-query. It cannot change an answer, because the event query is already limited to the account. It stays as a second lock, as in D-087 and D-090.
+
+---
+
 ## Session 91: The numbers of one stream (branch `feat/stats-by-stream`)
 
 **Date:** 2026-12-29

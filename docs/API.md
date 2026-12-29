@@ -831,12 +831,15 @@ Counts your emails and what SES told us about them, in a time that you choose. S
 | `until` | The end of the time. It is not included. |
 | `domainId` | Optional. Count only the emails sent from this domain, and their events. It must be a domain ID, such as `dom_` and 24 letters or digits. A domain name is not accepted. |
 | `stream` | Optional. Count only the emails of this stream, and their events: `transactional` or `marketing`. |
+| `contactId` | Optional. Count only the emails sent to this contact, and their events. It must be a contact ID, such as `ctc_` and 24 letters or digits. An address is not accepted (D-071). |
 
 A time is in UTC, to the second, with up to three digits after it: `2026-12-10T00:00:00Z` or `2026-12-10T00:00:00.123Z`. The same shape as for `GET /v1/events`. There is no default time, so an answer never depends on the day that you asked. The time must not be empty and must not be longer than 92 days.
 
 With `domainId`, the emails are the ones sent from that domain, and the events are those of these emails, counted by when they happened (D-087). A domain of another account, or one that does not exist, gives zeros and no error. The two cases look the same, so a key cannot find out if a domain ID exists in another account. A wrong shape gives `400 invalid_request` with the field `domainId`.
 
 With `stream`, the emails are the ones in that stream, and the events are those of these emails (D-090). Any other value gives `400 invalid_request` with the field `stream`. `domainId` and `stream` can be used together: an email must be sent from that domain and be in that stream.
+
+With `contactId`, the emails are the ones sent to that contact, and the events are those of these emails (D-091). A contact of another account, or one that does not exist, gives zeros and no error. The two cases look the same, so a key cannot find out if a contact ID exists in another account. A wrong shape gives `400 invalid_request` with the field `contactId`. `contactId` works with `domainId` and `stream`: an email must match all of them.
 
 **Answer: `200 OK`.**
 
