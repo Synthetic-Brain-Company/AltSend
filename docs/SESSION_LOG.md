@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 96: The entries of one actor (branch `feat/activity-by-actor`)
+
+**Date:** 2026-12-29
+**Scope:** The third of five stacked pieces (seventh round). It starts from `feat/consents-by-source` (PR 97). Merge PRs 96 and 97 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/read-activity.ts`: `actorId` in `readActivityAs`, an exact match.
+- `apps/api`: the `actorId` query field on `GET /v1/activity`, with the same safe shape as the other text filters.
+- Docs: the query table in `docs/API.md`, D-095, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. No new error code.
+**Existing tests:** none removed, skipped, loosened or changed, and none touched. The new tests are in new files.
+**Decisions:** D-095 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 2013 passed, `pnpm test:db` 961 passed, `pnpm test:workers` all pass (api 455), `pnpm db:check` no drift.
+**Test strength:** 14 deliberate breaks, all caught. (One break, a prefix match, first failed only because a helper was not imported. I made it a real prefix match through `sql` and ran it again. It was caught.)
+
+---
+
 ## Session 95: The consent records from one source (branch `feat/consents-by-source`)
 
 **Date:** 2026-12-29

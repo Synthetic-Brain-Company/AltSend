@@ -747,6 +747,7 @@ The log holds IDs and action names. It never holds an email address, a message b
 | `limit` | How many entries in a page: a whole number from 1 to 100. The default is 20. |
 | `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
 | `actorType` | Only entries by this kind of actor: `person`, `agent`, `key` or `system`. |
+| `actorId` | Only entries by this one person, agent or key. It is the whole ID, exactly (D-095). Letters, digits, dots, dashes and underscores, 1 to 100 characters. |
 | `action` | Only entries with exactly this action, for example `api_key.created`. |
 | `targetType` | Only entries about this kind of thing, for example `message` or `api_key`. |
 | `targetId` | Only entries about this one thing, for example an email ID. |
