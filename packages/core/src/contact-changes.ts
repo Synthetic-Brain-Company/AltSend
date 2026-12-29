@@ -6,6 +6,8 @@ import {
   type Db,
   eq,
   inArray,
+  listMembers,
+  lists,
   messages,
   ne,
   suppressions,
@@ -33,6 +35,7 @@ export const MAX_IMPORT_CONTACTS = 10_000;
 const CHUNK_SIZE = 1_000;
 
 const CONTACT_ID = /^ctc_[0-9A-Za-z]{24}$/;
+const LIST_ID = /^lst_[0-9A-Za-z]{24}$/;
 
 type Failure = { ok: false; error: ServiceError };
 
@@ -56,6 +59,9 @@ export type ImportContactsInput = {
   subscribe?: boolean | undefined;
   // How the people agreed, in a few words. One note for the whole import.
   consentNote?: string | undefined;
+  // Also put every contact that was imported on this list (D-103). It needs `lists:write`. The
+  // list must be one of this account's. It does not change any consent.
+  listId?: string | undefined;
 };
 
 export type ImportContactsResult =
@@ -72,6 +78,9 @@ export type ImportContactsResult =
       subscribed: number;
       // Suppressed addresses that were left out because `subscribe` was true.
       skippedSuppressed: number;
+      // With `listId`: how many contacts are new on the list. A contact that was on it already is
+      // not counted. Always 0 without a list.
+      addedToList: number;
     }
   | { ok: true; outcome: "approval_pending"; approvalId: string; total: number }
   | Failure;
@@ -79,8 +88,13 @@ export type ImportContactsResult =
 // What the same import looks like, whatever the order of the rows and the spelling of the
 // addresses. An approval is for this fingerprint, so a person who approved one list cannot be
 // made to import another. The list itself is not saved: the caller sends it again after the yes.
-async function fingerprint(emails: string[], subscribe: boolean, note: string): Promise<string> {
-  const text = JSON.stringify([[...emails].sort(), subscribe, note]);
+async function fingerprint(
+  emails: string[],
+  subscribe: boolean,
+  note: string,
+  listId: string | undefined,
+): Promise<string> {
+  const text = JSON.stringify([[...emails].sort(), subscribe, note, listId ?? null]);
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(hash)]
     .slice(0, 16)
@@ -114,6 +128,13 @@ export async function importContactsAs(
     return fail(
       "missing_scope",
       "This API key cannot record consent. Use a key with the contacts:subscribe scope.",
+    );
+  }
+  const listId = input.listId;
+  if (listId !== undefined && !caller.scopes.includes("lists:write")) {
+    return fail(
+      "missing_scope",
+      "This API key cannot change lists. Use a key with the lists:write scope.",
     );
   }
   const stopped = await checkWriteLimit(db, caller);
@@ -158,15 +179,39 @@ export async function importContactsAs(
   const emails = [...unique];
 
   const { accountId } = caller;
+  const noList = () =>
+    fail(
+      "list_not_found",
+      "No list with this ID in your account. Check the ID and try again. Nothing was imported.",
+      "listId",
+    );
+  if (listId !== undefined) {
+    if (!LIST_ID.test(listId)) return noList();
+    const [list] = await db
+      .select({ id: lists.id })
+      .from(lists)
+      .where(and(eq(lists.accountId, accountId), eq(lists.id, listId)));
+    if (!list) return noList();
+  }
   const actor = { type: "key" as const, id: caller.keyId };
   const needsApproval = emails.length > IMPORT_APPROVAL_THRESHOLD;
-  const subjectId = needsApproval ? await fingerprint(emails, subscribe, note) : "";
+  const subjectId = needsApproval ? await fingerprint(emails, subscribe, note, listId) : "";
 
   const run = async (tx: Pick<Db, "select" | "insert" | "update">, approvalId: string | null) => {
     let created = 0;
     let existing = 0;
     let subscribed = 0;
     let skippedSuppressed = 0;
+    let addedToList = 0;
+    if (listId !== undefined) {
+      // The list is locked against a delete while the contacts are added.
+      const [list] = await tx
+        .select({ id: lists.id })
+        .from(lists)
+        .where(and(eq(lists.accountId, accountId), eq(lists.id, listId)))
+        .for("share");
+      if (!list) throw new Rollback(noList().error);
+    }
     for (let start = 0; start < emails.length; start += CHUNK_SIZE) {
       const chunk = emails.slice(start, start + CHUNK_SIZE);
       let eligible = chunk;
@@ -211,6 +256,18 @@ export async function importContactsAs(
         }
         subscribed += changed.length;
       }
+      if (listId !== undefined) {
+        const ids = await tx
+          .select({ id: contacts.id })
+          .from(contacts)
+          .where(and(eq(contacts.accountId, accountId), inArray(contacts.email, eligible)));
+        const linked = await tx
+          .insert(listMembers)
+          .values(ids.map((row) => ({ accountId, listId, contactId: row.id })))
+          .onConflictDoNothing()
+          .returning({ contactId: listMembers.contactId });
+        addedToList += linked.length;
+      }
     }
     await tx.insert(activityLogEntries).values({
       accountId,
@@ -220,26 +277,32 @@ export async function importContactsAs(
       targetType: "contact_import",
       targetId: approvalId,
     });
-    return { created, existing, subscribed, skippedSuppressed };
+    return { created, existing, subscribed, skippedSuppressed, addedToList };
   };
 
-  if (!needsApproval) {
-    const counts = await db.transaction((tx) => run(tx, null));
-    return { ok: true, outcome: "imported", total: emails.length, ...counts };
-  }
+  // A list that was deleted at the same moment gives a rollback. The approval is given back.
+  try {
+    if (!needsApproval) {
+      const counts = await db.transaction((tx) => run(tx, null));
+      return { ok: true, outcome: "imported", total: emails.length, ...counts };
+    }
 
-  const done = await db.transaction(async (tx) => {
-    const used = await useApproval(tx, {
-      accountId,
-      actor,
-      kind: "contact_import",
-      subjectType: "contact_import",
-      subjectId,
+    const done = await db.transaction(async (tx) => {
+      const used = await useApproval(tx, {
+        accountId,
+        actor,
+        kind: "contact_import",
+        subjectType: "contact_import",
+        subjectId,
+      });
+      if (!used.ok) return null;
+      return run(tx, used.approvalId);
     });
-    if (!used.ok) return null;
-    return run(tx, used.approvalId);
-  });
-  if (done !== null) return { ok: true, outcome: "imported", total: emails.length, ...done };
+    if (done !== null) return { ok: true, outcome: "imported", total: emails.length, ...done };
+  } catch (error) {
+    if (error instanceof Rollback) return { ok: false, error: error.error };
+    throw error;
+  }
 
   // A key in the mode `blocked` never asks a person (D-100). The import is refused.
   if (!mayAskApproval(caller)) return fail("approval_required", BLOCKED_MESSAGE);
@@ -252,7 +315,7 @@ export async function importContactsAs(
     subjectId,
     summary: `Import ${emails.length} contacts${
       subscribe ? ", all marked as opted in" : ", not marked as opted in"
-    }. The list is sent again after the approval.`,
+    }${listId === undefined ? "" : `, and put them on the list ${listId}`}. The list is sent again after the approval.`,
   });
   if (!asked.ok) return asked;
   return {

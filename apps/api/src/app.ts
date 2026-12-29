@@ -1,5 +1,6 @@
 import type {
   AddDomainResult,
+  AddListContactsResult,
   AuthenticateResult,
   ChangeBroadcastResult,
   ChangeKeyResult,
@@ -7,7 +8,9 @@ import type {
   CreateBroadcastDraftInput,
   CreateBroadcastDraftResult,
   CreateKeyAsInput,
+  CreateListResult,
   DeleteContactResult,
+  DeleteListResult,
   GetActivityEntryResult,
   GetApprovalResult,
   GetBroadcastResult,
@@ -16,6 +19,7 @@ import type {
   GetDomainResult,
   GetEventResult,
   GetKeyResult,
+  GetListResult,
   GetMessageResult,
   GetPauseResult,
   GetSenderResult,
@@ -38,6 +42,10 @@ import type {
   ListDomainsResult,
   ListKeysInput,
   ListKeysResult,
+  ListListContactsInput,
+  ListListContactsResult,
+  ListListsInput,
+  ListListsResult,
   ListMessagesInput,
   ListMessagesResult,
   ListPausesInput,
@@ -49,6 +57,8 @@ import type {
   ReadActivityInput,
   ReadActivityResult,
   RemoveDomainResult,
+  RemoveListContactResult,
+  RenameListResult,
   RequestBroadcastSendResult,
   SearchEventsInput,
   SearchEventsResult,
@@ -97,6 +107,26 @@ export type AppDeps = {
     caller: KeyCaller,
     input: { broadcastId: string },
   ) => Promise<RequestBroadcastSendResult>;
+  createList: (caller: KeyCaller, input: { name: string }) => Promise<CreateListResult>;
+  listLists: (caller: KeyCaller, input: ListListsInput) => Promise<ListListsResult>;
+  getList: (caller: KeyCaller, input: { listId: string }) => Promise<GetListResult>;
+  renameList: (
+    caller: KeyCaller,
+    input: { listId: string; name: string },
+  ) => Promise<RenameListResult>;
+  deleteList: (caller: KeyCaller, input: { listId: string }) => Promise<DeleteListResult>;
+  addListContacts: (
+    caller: KeyCaller,
+    input: { listId: string; contactIds: string[] },
+  ) => Promise<AddListContactsResult>;
+  removeListContact: (
+    caller: KeyCaller,
+    input: { listId: string; contactId: string },
+  ) => Promise<RemoveListContactResult>;
+  listListContacts: (
+    caller: KeyCaller,
+    input: ListListContactsInput,
+  ) => Promise<ListListContactsResult>;
   createKey: (caller: KeyCaller, input: CreateKeyAsInput) => Promise<CreateApiKeyResult>;
   revokeKey: (caller: KeyCaller, input: { keyId: string }) => Promise<ChangeKeyResult>;
   pauseKey: (caller: KeyCaller, input: { keyId: string }) => Promise<ChangeKeyResult>;
@@ -161,6 +191,7 @@ const createBroadcastSchema = z.strictObject({
   subject: z.string(),
   bodyText: z.string(),
   bodyHtml: z.string().nullable().optional(),
+  listId: z.string().nullable().optional(),
 });
 
 // The body of PATCH /v1/broadcasts/{id}. Only the fields that are sent change.
@@ -170,7 +201,14 @@ const updateBroadcastSchema = z.strictObject({
   subject: z.string().optional(),
   bodyText: z.string().optional(),
   bodyHtml: z.string().nullable().optional(),
+  listId: z.string().nullable().optional(),
 });
+
+// The body of POST /v1/lists and PATCH /v1/lists/{id} (D-103). Core checks the name.
+const listNameSchema = z.strictObject({ name: z.string() });
+
+// The body of POST /v1/lists/{id}/contacts. Core checks the count and the IDs.
+const addListContactsSchema = z.strictObject({ contactIds: z.array(z.string()) });
 
 // The body of POST /v1/keys (D-100). Core checks the values: the scopes, the mode and the limit.
 const createKeySchema = z.strictObject({
@@ -183,6 +221,7 @@ const createKeySchema = z.strictObject({
 // The body of POST /v1/contacts/import (D-102). Core checks the count, the addresses and the note.
 const importContactsSchema = z.strictObject({
   contacts: z.array(z.strictObject({ email: z.string() })),
+  listId: z.string().optional(),
   subscribe: z.boolean().optional(),
   consentNote: z.string().optional(),
 });
@@ -296,6 +335,26 @@ const listBroadcastsQuery = z.strictObject({
   status: z.enum(["draft", "discarded"]).optional(),
   since: queryTime.optional(),
   until: queryTime.optional(),
+});
+
+// The query of GET /v1/lists (D-103). The same rules as the other lists.
+const listListsQuery = z.strictObject({
+  limit: z
+    .string()
+    .regex(/^\d{1,4}$/, "must be a whole number")
+    .optional(),
+  cursor: z.string().max(200).optional(),
+  since: queryTime.optional(),
+  until: queryTime.optional(),
+});
+
+// The query of GET /v1/lists/{id}/contacts.
+const listListContactsQuery = z.strictObject({
+  limit: z
+    .string()
+    .regex(/^\d{1,4}$/, "must be a whole number")
+    .optional(),
+  cursor: z.string().max(200).optional(),
 });
 
 // The query of GET /v1/approvals (D-098). The same rules as the other lists.
@@ -451,6 +510,20 @@ const READ_BROADCASTS_SCOPE: ApiError = {
 const BROADCAST_NOT_FOUND: ApiError = {
   code: "broadcast_not_found",
   message: "No broadcast with this ID. Check the ID and try again.",
+  field: "id",
+};
+const LIST_ID = /^lst_[0-9A-Za-z]{24}$/;
+const WRITE_LISTS_SCOPE: ApiError = {
+  code: "missing_scope",
+  message: "This API key cannot change lists. Use a key with the lists:write scope.",
+};
+const READ_LISTS_SCOPE: ApiError = {
+  code: "missing_scope",
+  message: "This API key cannot read lists. Use a key with the lists:read scope.",
+};
+const LIST_NOT_FOUND: ApiError = {
+  code: "list_not_found",
+  message: "No list with this ID. Check the ID and try again.",
   field: "id",
 };
 const WRITE_KEYS_SCOPE: ApiError = {
@@ -736,6 +809,7 @@ export function createApp(deps: AppDeps) {
     if (!body.ok) return reply(c, body.error);
     const done = await deps.importContacts(auth.caller, {
       contacts: body.data.contacts,
+      ...(body.data.listId === undefined ? {} : { listId: body.data.listId }),
       ...(body.data.subscribe === undefined ? {} : { subscribe: body.data.subscribe }),
       ...(body.data.consentNote === undefined ? {} : { consentNote: body.data.consentNote }),
     });
@@ -758,6 +832,7 @@ export function createApp(deps: AppDeps) {
         existing: done.existing,
         subscribed: done.subscribed,
         skippedSuppressed: done.skippedSuppressed,
+        addedToList: done.addedToList,
       },
       200,
     );
@@ -1439,6 +1514,7 @@ export function createApp(deps: AppDeps) {
       subject: body.data.subject,
       bodyText: body.data.bodyText,
       ...(body.data.bodyHtml === undefined ? {} : { bodyHtml: body.data.bodyHtml }),
+      ...(body.data.listId === undefined ? {} : { listId: body.data.listId }),
       ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
     });
     if (!made.ok) return reply(c, made.error);
@@ -1500,6 +1576,7 @@ export function createApp(deps: AppDeps) {
       ...(body.data.subject === undefined ? {} : { subject: body.data.subject }),
       ...(body.data.bodyText === undefined ? {} : { bodyText: body.data.bodyText }),
       ...(body.data.bodyHtml === undefined ? {} : { bodyHtml: body.data.bodyHtml }),
+      ...(body.data.listId === undefined ? {} : { listId: body.data.listId }),
     });
     if (!changed.ok) return reply(c, changed.error);
     return c.json({ ...changed.broadcast, changed: changed.changed }, 200);
@@ -1537,6 +1614,163 @@ export function createApp(deps: AppDeps) {
       },
       202,
     );
+  });
+
+  // Makes a list, or finds the one that has this name (D-103). Safe to repeat.
+  app.post("/v1/lists", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("lists:write")) return reply(c, WRITE_LISTS_SCOPE);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      listNameSchema,
+      "The request body is too big. Send a smaller request.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const made = await deps.createList(auth.caller, { name: body.data.name });
+    if (!made.ok) return reply(c, made.error);
+    return c.json({ ...made.list, created: made.created }, made.created ? 201 : 200);
+  });
+
+  // Lists the lists of the account, newest first, one page at a time (D-103).
+  app.get("/v1/lists", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    // The scope is checked before the query. Core checks it again. A door cannot skip it.
+    if (!auth.caller.scopes.includes("lists:read")) return reply(c, READ_LISTS_SCOPE);
+    const query = readQuery(new URL(c.req.url).searchParams, listListsQuery);
+    if (!query.ok) return reply(c, query.error);
+    const { limit, cursor, since, until } = query.data;
+    const page = await deps.listLists(auth.caller, {
+      ...(limit === undefined ? {} : { limit: Number(limit) }),
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(since === undefined ? {} : { since: new Date(since) }),
+      ...(until === undefined ? {} : { until: new Date(until) }),
+    });
+    if (!page.ok) return reply(c, page.error);
+    return c.json({ data: page.lists, nextCursor: page.nextCursor }, 200);
+  });
+
+  app.all("/v1/lists", (c) => {
+    c.header("Allow", "GET, POST");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET or POST for this route.",
+    });
+  });
+
+  // Reads one list (D-103).
+  app.get("/v1/lists/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("lists:read")) return reply(c, READ_LISTS_SCOPE);
+    const id = c.req.param("id");
+    // An ID that cannot be one of ours gets the same answer as one that does not exist, without a
+    // database call.
+    if (!LIST_ID.test(id)) return reply(c, LIST_NOT_FOUND);
+    const found = await deps.getList(auth.caller, { listId: id });
+    if (!found.ok) return reply(c, found.error);
+    return c.json(found.list, 200);
+  });
+
+  // Renames a list (D-103).
+  app.patch("/v1/lists/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("lists:write")) return reply(c, WRITE_LISTS_SCOPE);
+    const id = c.req.param("id");
+    if (!LIST_ID.test(id)) return reply(c, LIST_NOT_FOUND);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      listNameSchema,
+      "The request body is too big. Send a smaller request.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const renamed = await deps.renameList(auth.caller, { listId: id, name: body.data.name });
+    if (!renamed.ok) return reply(c, renamed.error);
+    return c.json({ ...renamed.list, changed: renamed.changed }, 200);
+  });
+
+  // Deletes a list (D-103). A person has to approve first (D-098). The first call saves the request
+  // and answers 202 with the approval ID, and deletes nothing. After a person approved it, the same
+  // call deletes the list and answers 200. The contacts stay. This route cannot approve anything.
+  app.delete("/v1/lists/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("lists:write")) return reply(c, WRITE_LISTS_SCOPE);
+    const id = c.req.param("id");
+    if (!LIST_ID.test(id)) return reply(c, LIST_NOT_FOUND);
+    const removed = await deps.deleteList(auth.caller, { listId: id });
+    if (!removed.ok) return reply(c, removed.error);
+    if (removed.outcome === "approval_pending") {
+      return c.json({ id, approval: { id: removed.approvalId, status: "pending" } }, 202);
+    }
+    return c.json({ id, deleted: true }, 200);
+  });
+
+  // Puts contacts on a list, by contact ID (D-103). It adds no consent.
+  app.post("/v1/lists/:id/contacts", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("lists:write")) return reply(c, WRITE_LISTS_SCOPE);
+    const id = c.req.param("id");
+    if (!LIST_ID.test(id)) return reply(c, LIST_NOT_FOUND);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      addListContactsSchema,
+      "The request body is too big. Send fewer contact IDs.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const added = await deps.addListContacts(auth.caller, {
+      listId: id,
+      contactIds: body.data.contactIds,
+    });
+    if (!added.ok) return reply(c, added.error);
+    return c.json({ added: added.added, existing: added.existing }, 200);
+  });
+
+  // Lists the contacts on one list, newest link first, one page at a time (D-103). It shows
+  // addresses, so it needs the scope to read contacts as well.
+  app.get("/v1/lists/:id/contacts", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("lists:read")) return reply(c, READ_LISTS_SCOPE);
+    if (!auth.caller.scopes.includes("contacts:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot read contacts. Use a key with the contacts:read scope.",
+      });
+    }
+    const id = c.req.param("id");
+    if (!LIST_ID.test(id)) return reply(c, LIST_NOT_FOUND);
+    const query = readQuery(new URL(c.req.url).searchParams, listListContactsQuery);
+    if (!query.ok) return reply(c, query.error);
+    const { limit, cursor } = query.data;
+    const page = await deps.listListContacts(auth.caller, {
+      listId: id,
+      ...(limit === undefined ? {} : { limit: Number(limit) }),
+      ...(cursor === undefined ? {} : { cursor }),
+    });
+    if (!page.ok) return reply(c, page.error);
+    return c.json({ data: page.contacts, nextCursor: page.nextCursor }, 200);
+  });
+
+  // Takes one contact off a list (D-103). The contact stays. Safe to repeat.
+  app.delete("/v1/lists/:id/contacts/:contactId", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("lists:write")) return reply(c, WRITE_LISTS_SCOPE);
+    const id = c.req.param("id");
+    if (!LIST_ID.test(id)) return reply(c, LIST_NOT_FOUND);
+    const removed = await deps.removeListContact(auth.caller, {
+      listId: id,
+      contactId: c.req.param("contactId"),
+    });
+    if (!removed.ok) return reply(c, removed.error);
+    return c.json({ removed: removed.removed }, 200);
   });
 
   // Lists the approval requests of the account, newest first, one page at a time (D-098). A key can

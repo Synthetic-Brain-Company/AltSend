@@ -2,6 +2,37 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-103: Audience lists: name a group of contacts, and send a broadcast to it
+
+**Date:** 2026-12-29
+**Status:** Proposed. First of five pieces that Mridu asked for with "Pick next five". It starts from the contact changes (D-102). Please review once.
+
+**Why.** A broadcast goes to "everyone with a stored opt-in". That is too wide for most marketing mail: a company wants to write to its customers, or to the people who joined a waiting list, not to everyone. A list is the smallest way to name a group. It is also the place where the approval can say who gets the mail.
+
+**What it does**
+- **Eight routes** under `/v1/lists`: make (or find by name), page, read, rename, delete, add contacts, take one contact off, and page the contacts of one list. Two scopes are new: `lists:read` and `lists:write`.
+- **A list holds no consent.** This is the rule that matters most. A contact on a list gets marketing mail only with a stored opt-in and no suppression, as it did before. Putting a contact on a list changes no status and writes no consent. `tests/approval/lists.test.ts` reads the source and fails if the list code changes a status, writes a consent or changes a suppression.
+- **Delete goes through the gate (D-098), kind `delete_data`.** The same pattern as the domain removal and the contact delete: the first call asks, a person decides, the same call deletes. Only the list and its links go. The contacts stay.
+- **Broadcasts and imports get an optional `listId`.** A broadcast with a list goes only to the people on it who opted in and are not suppressed. The approval request says the list name and the count for that list. A change of the list makes a new revision, so an old approval does not cover it. An import can put every imported contact on a list. The `listId` is part of the approval fingerprint of a big import.
+
+**The choices**
+- **Name is unique per account, in any case.** "Customers" and "customers" are one list. Making a list that exists gives it back (`created: false`). That makes the route safe to repeat without an `Idempotency-Key`.
+- **Contacts are added by ID, not by address.** Rule D-071 says no read by address. An agent that has an address makes the contact first (`POST /v1/contacts`) or imports it with a `listId`.
+- **Add is all or nothing,** with a place in the error (`contactIds.1`), as the import does for an address. 1 to 1,000 IDs per call.
+- **A list that a broadcast uses cannot be deleted** (`list_in_use`). A broadcast that points at a deleted list would send to nobody, or to everybody, and both are wrong. The check runs before the person is asked, and again inside the delete.
+- **A contact delete takes its links with it.** A contact that has history is still kept (D-102).
+- **Taking one contact off a list needs no approval.** Nothing is lost, because the contact can be put back. A delete of the list itself is different: it forgets who was on it.
+- **The count shows only people who can get the mail.** `memberCount` on a list is every contact on it. The number in a send request is only those with an opt-in and no suppression.
+
+**Known limit.** A discarded broadcast still points at its list, and a discarded broadcast cannot be changed. So it keeps the list from being deleted (`list_in_use`). The message says to change the broadcast, which is not possible for a discarded one. A later piece should let a discard let go of the list.
+
+**Not done.** A list in the send itself: the send does not exist yet (the next pieces). Segments (a list made of a filter). A contact on a list from the single `POST /v1/contacts` route. A list in the dashboard.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should a list be allowed to have the same name as another list in a different case? Default: no. They are one list.
+2. Should taking a contact off a list need approval when the list has more than 1,000 contacts? Default: no.
+3. Should a broadcast with no list keep going to everyone with an opt-in? Default: yes. The other choice is to make a list required, so nobody sends to everyone by mistake. That is safer, but it changes `POST /v1/broadcasts` for people who already use it, so it needs `/v2` or your word.
+
 ## D-102: Contact changes: a big import and a delete go through the approval gate
 
 **Date:** 2026-12-29

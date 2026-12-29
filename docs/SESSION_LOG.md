@@ -4,6 +4,24 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 103: Audience lists (branch `feat/audience-lists`)
+
+**Date:** 2026-12-29
+**Scope:** The first of five pieces that Mridu asked for with "Pick next five" (audience lists, usage counts, broadcast send, marketing delivery, marketing safeguards and results). It starts from `main` after the contact changes (PR 104). Merge the five in order, each with a merge commit.
+**Done:**
+- `packages/db`: the `lists` and `list_members` tables and a nullable `broadcasts.list_id`. Migration `0025` (additive; the SQL was read).
+- `packages/core/src/lists.ts`: make or find, page, read, rename, delete with approval, add contacts, take one off, page the contacts of a list.
+- `packages/core/src/broadcasts.ts`: the optional list on a draft, and a send request that counts only the people on the list. `packages/core/src/contact-changes.ts`: the optional list on an import, part of the approval fingerprint.
+- `apps/api`: eight `/v1/lists` routes, the `listId` field on broadcasts and import, `addedToList` on the import answer, the scopes `lists:read` and `lists:write`, and five error codes (`invalid_list`, `list_not_found`, `list_name_taken`, `list_in_use`, `invalid_list_members`).
+- `tests/approval/lists.test.ts`: a list is deleted in one place only, after an approval was used, and a list holds no consent.
+- Docs: `docs/API.md`, D-103, the glossary and the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** `0025`, additive.
+**Existing tests:** none removed or skipped. Changed on purpose, because a shape grew or a second file now does the same kind of thing: (1) each app test file that builds the dependencies got eight throwing fakes for the list routes; (2) `apps/api/src/broadcasts-app.test.ts`: the sample draft has `listId: null`; (3) `packages/core/src/broadcasts.db.test.ts`: the list of keys of a broadcast summary now has `listId`; (4) `apps/api/src/contact-changes-app.test.ts`, `apps/api/src/contact-changes.workers.test.ts` and `packages/core/src/contact-changes.db.test.ts`: the import answer has `addedToList: 0`; (5) `tests/approval/contact-changes.test.ts`: the kind `delete_data` is now opened in two files (`contact-changes.ts` and `lists.ts`) and the fingerprint call has the list as a fourth value. Both checks are as strict as before: they name every file that is allowed.
+**Decisions:** D-103 (Proposed). Three open questions.
+**Test strength:** 170 deliberate breaks of the code. 162 were caught by the quick tests. 12 were first missed. For 4 of them I added tests: a name with a DEL or C1 control character, taking a contact off one list while it stays on another, a suppressed address that is already a contact in an import with a list, and the list in the approval text of a big import. Eight change nothing you can see, because a second check covers the same thing: the account filter on a list delete, on the broadcast check and on the list page (the list is checked first, and IDs are unique), the share lock on add (a foreign key still refuses a deleted list), the same-account join (a foreign key), the ID shape checks in the broadcast code (the database check finds nothing), and the extra "same list" check on a change.
+**Not done:** a list in the send (the next pieces), segments, and any screen.
+
 ## Session 102: Contact changes (branch `feat/contact-changes`)
 
 **Date:** 2026-12-29

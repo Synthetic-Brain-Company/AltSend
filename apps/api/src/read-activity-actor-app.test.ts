@@ -90,6 +90,30 @@ function makeFakes(
     deleteContact: async () => {
       throw new Error("This test must not delete a contact.");
     },
+    createList: async () => {
+      throw new Error("This test must not make a list.");
+    },
+    listLists: async () => {
+      throw new Error("This test must not list lists.");
+    },
+    getList: async () => {
+      throw new Error("This test must not read a list.");
+    },
+    renameList: async () => {
+      throw new Error("This test must not rename a list.");
+    },
+    deleteList: async () => {
+      throw new Error("This test must not delete a list.");
+    },
+    addListContacts: async () => {
+      throw new Error("This test must not add contacts to a list.");
+    },
+    removeListContact: async () => {
+      throw new Error("This test must not remove a contact from a list.");
+    },
+    listListContacts: async () => {
+      throw new Error("This test must not list the contacts of a list.");
+    },
     listBroadcasts: async () => {
       throw new Error("This test must not list broadcasts.");
     },

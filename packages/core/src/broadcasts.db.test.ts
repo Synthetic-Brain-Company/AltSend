@@ -359,6 +359,7 @@ describe("broadcast drafts", () => {
       expect(Object.keys(first.broadcasts[0] ?? {}).sort()).toEqual([
         "createdAt",
         "id",
+        "listId",
         "name",
         "revision",
         "senderId",

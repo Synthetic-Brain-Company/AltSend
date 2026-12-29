@@ -176,6 +176,13 @@
       "when": 1798526556334,
       "tag": "0024_purple_miracleman",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798529820324,
+      "tag": "0025_violet_scarlet_spider",
+      "breakpoints": true
     }
   ]
 }
