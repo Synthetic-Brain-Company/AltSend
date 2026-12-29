@@ -2,6 +2,25 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-093: The pauses with one reason, `reason` on the pause history
+
+**Date:** 2026-12-29
+**Status:** Proposed. Mridu said "Pick next five". This is the first of five stacked pieces (seventh round). Please review once.
+
+**What it does.** `GET /v1/streams/pauses` (D-069) lists the pauses of the streams, with the reason of each. A customer could not ask "show me every pause that SES caused" or "how often did the bounce rate stop my marketing?". This adds one optional query field, `reason`, with one of the three reasons the answer already shows: `bounce_rate`, `complaint_rate` or `ses_block`. The contract is in `docs/API.md`. The change is in `listPausesAs` in `packages/core`.
+
+**The choices**
+- **The three names that the answer already shows, and nothing else.** Any other value, a name in capitals, an empty value, a list in one value or a field that comes twice is refused with `400 invalid_request` and the field `reason`.
+- **It works with `stream`, `status`, the time range and `cursor`.** All of them must match.
+- **No new index.** The pause history is short, and the list is already limited to one account and ordered by time.
+- The field is optional. A call without it gives the same answer as before, so the route stays as it was (CLAUDE.md, rule 8). No new error code, no new scope, no migration. Reading is not written to the activity log, as for D-054.
+- Pauses stay as they are. This only reads them. Nothing here pauses or lifts a stream, and no transactional send is held back (CLAUDE.md, rule 3).
+
+Open questions for Mridu:
+1. **Should a new reason be added to the filter when a new reason is added to a pause?** Today the three names are fixed in the door. A new reason in the pause code would need the door to change too. A shared list would stop that, but it is a bigger change.
+2. **Should the answer say how many pauses match?** A count would help a dashboard, but a count over a long history is slower, so it needs your view.
+3. **Should a reader be able to filter by when the pause was lifted?** That is the next piece (a time range on the lift time).
+
 ## D-092: The events of one stream, `stream` on the event search
 
 **Date:** 2026-12-29

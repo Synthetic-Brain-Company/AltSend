@@ -499,6 +499,7 @@ Lists the pauses of your streams, newest first, one page at a time. Scope: `emai
 | `limit` | How many pauses in a page: a whole number from 1 to 100. The default is 20. |
 | `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
 | `stream` | Only pauses of this stream: `transactional` or `marketing`. |
+| `reason` | Only pauses with this reason: `bounce_rate`, `complaint_rate` or `ses_block` (D-093). Any other value is refused. |
 | `status` | `active` for pauses that are on, `lifted` for pauses that a person lifted. Leave it out for both. |
 | `since` | Only pauses that began at or after this time. |
 | `until` | Only pauses that began before this time. |
