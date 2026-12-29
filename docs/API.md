@@ -976,7 +976,7 @@ With `contactId`, the emails are the ones sent to that contact, and the events a
 
 Lists the sending domains of your account, newest first, one page at a time. Scope: `domains:read` (D-061). A key without it gets `403 missing_scope`.
 
-A domain can send only when its status is `verified`. This is the route to ask "can I send from this domain yet?". It only reads. Adding a domain and checking its DNS records are not on the API yet.
+A domain can send only when its status is `verified`. This is the route to ask "can I send from this domain yet?". It only reads. To add, check or remove a domain, see `POST /v1/domains`, `POST /v1/domains/{id}/verify` and `DELETE /v1/domains/{id}` (D-099).
 
 **Query.** All fields are optional. A name we do not know is refused, and so is a name that comes twice.
 
@@ -984,7 +984,7 @@ A domain can send only when its status is `verified`. This is the route to ask "
 |---|---|
 | `limit` | How many domains in a page: a whole number from 1 to 100. The default is 20. |
 | `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
-| `status` | Only domains with this status: `pending`, `verified` or `failed`. |
+| `status` | Only domains with this status: `pending`, `verified`, `failed` or `removed`. A removed domain shows in the list with the status `removed`, and `status=removed` finds it (D-099). |
 | `since` | Only domains added at or after this time. |
 | `until` | Only domains added before this time. |
 
@@ -1006,7 +1006,7 @@ A time is in UTC, to the second, with up to three digits after it: `2026-12-22T0
 }
 ```
 
-- `status` is `pending` (waiting for its DNS records to be checked), `verified` (it may send) or `failed` (it was checked and did not pass).
+- `status` is `pending` (waiting for its DNS records to be checked), `verified` (it may send), `failed` (it was checked and did not pass) or `removed` (you removed it, and it never sends again).
 - `name` is the domain in lower case.
 - `nextCursor` is `null` on the last page.
 - Reading is not written to the activity log.
@@ -1020,7 +1020,7 @@ A time is in UTC, to the second, with up to three digits after it: `2026-12-22T0
 | 400 | `invalid_request` | A query name that we do not know, a name that comes twice, a `limit` that is not digits, a `status` that we do not know, or a `cursor` that is too long. The `field` names it. |
 | 400 | `invalid_limit` | The `limit` is below 1 or above 100. The `field` is `limit`. |
 | 400 | `invalid_cursor` | The `cursor` is not one that we gave you. The `field` is `cursor`. |
-| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET, POST`. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `GET /v1/domains/{id}`
@@ -1047,7 +1047,143 @@ Reads one sending domain of your account by its ID. Scope: `domains:read` (D-061
 | 404 | `domain_not_found` | No such domain in your account. A domain of another account, an ID that is not one of ours and an ID that does not exist all give this same answer. The `field` is `id`. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
-Another method on this path gets `404 not_found`, as before. Adding, checking and removing a domain will use these paths later.
+`DELETE` on this path removes the domain (see below). Another method on this path gets `404 not_found`.
+
+## `POST /v1/domains`
+
+Adds a sending domain to your account. Scope: `domains:write` (D-099). It sends nothing and needs no approval. The domain starts as `pending`. It can send only after you add the DNS records and a check passes.
+
+**Body**
+
+```json
+{ "name": "mail.example.com" }
+```
+
+`name` is the domain, in any letter case. It is saved in lower case. A free mailbox domain such as `gmail.com`, or a name that is not a domain, is refused. No other field is allowed.
+
+**Answer: `201 Created`** for a new domain, and **`200 OK`** with `"created": false` when your account already has it. Adding the same name again is safe and changes nothing.
+
+```json
+{
+  "id": "dom_...",
+  "name": "mail.example.com",
+  "status": "pending",
+  "createdAt": "2026-12-22T09:00:00.000Z",
+  "created": true,
+  "dnsRecords": [
+    { "type": "CNAME", "name": "abc123._domainkey.mail.example.com", "value": "abc123.dkim.amazonses.com" },
+    { "type": "CNAME", "name": "def456._domainkey.mail.example.com", "value": "def456.dkim.amazonses.com" },
+    { "type": "CNAME", "name": "ghi789._domainkey.mail.example.com", "value": "ghi789.dkim.amazonses.com" }
+  ]
+}
+```
+
+Add all three records at your DNS host, then call `POST /v1/domains/{id}/verify`. DNS can take some time to spread, so a check right away may still say `pending`.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `domains:write` scope. This is checked before the body. |
+| 400 | `invalid_request` | The body is not JSON, is not an object, has no `name`, or has a field we do not know. The `field` names it. |
+| 400 | `invalid_domain` | The name is not a domain, or it is a free mailbox domain. The `field` is `name`. |
+| 409 | `domain_taken` | Another account already uses this domain. The `field` is `name`. |
+| 413 | `request_too_large` | The body is over the limit. |
+| 503 | `domain_service_unavailable` | SES is not reachable or not set up. Nothing was saved. Try again later. |
+| 405 | `method_not_allowed` | Another method on `/v1/domains`. The `Allow` header says `GET, POST`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `POST /v1/domains/{id}/verify`
+
+Asks SES where the DNS check of a domain stands, and saves the answer. Scope: `domains:write` (D-099). It has no body. Safe to call again and again.
+
+**Answer: `200 OK`.** The domain, its DNS records, and whether the status changed.
+
+```json
+{
+  "id": "dom_...",
+  "name": "mail.example.com",
+  "status": "verified",
+  "createdAt": "2026-12-22T09:00:00.000Z",
+  "changed": true,
+  "dnsRecords": [ { "type": "CNAME", "name": "...", "value": "..." } ]
+}
+```
+
+- `verified`: SES checked all three records and lets the domain send.
+- `pending`: SES still waits for the records. Check again later.
+- `failed`: SES gave up, or does not know the domain. Fix the records and call `verify` again.
+- A domain that was `verified` and that SES no longer accepts goes back to `pending`, and it stops sending.
+- A change is in the activity log.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `domains:write` scope. This is checked before the ID. |
+| 404 | `domain_not_found` | No such domain in your account, an ID that is not one of ours, a domain of another account, or a removed domain. The `field` is `id`. |
+| 503 | `domain_service_unavailable` | SES is not reachable or not set up. The domain did not change. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `GET /v1/domains/{id}/dns-records`
+
+Gives the DNS records for a domain again. Scope: `domains:read` (D-099).
+
+**Answer: `200 OK`.**
+
+```json
+{
+  "domain": { "id": "dom_...", "name": "mail.example.com", "status": "pending", "createdAt": "2026-12-22T09:00:00.000Z" },
+  "dnsRecords": [ { "type": "CNAME", "name": "...", "value": "..." } ]
+}
+```
+
+A removed domain has an empty `dnsRecords` list. Errors: `401 invalid_key`, `403 missing_scope`, `404 domain_not_found` (the same cases as above, except that a removed domain is found), `500`.
+
+## `DELETE /v1/domains/{id}`
+
+Removes a sending domain. Scope: `domains:write` (D-099). **A person has to approve first** (D-098). This route cannot approve anything, and neither can any key.
+
+1. **The first call** saves a request for a person to approve and answers **`202 Accepted`**. The domain is not removed and keeps sending.
+
+```json
+{
+  "id": "dom_...",
+  "name": "mail.example.com",
+  "status": "verified",
+  "createdAt": "2026-12-22T09:00:00.000Z",
+  "approval": { "id": "apr_...", "status": "pending" }
+}
+```
+
+   You can follow the request with `GET /v1/approvals/{id}`. Calling again while it waits gives the same request.
+2. **After an owner or an admin approved it**, call again. The domain is removed and **`200 OK`** is the answer. The approval works once.
+
+```json
+{
+  "id": "dom_...",
+  "name": "mail.example.com",
+  "status": "removed",
+  "createdAt": "2026-12-22T09:00:00.000Z",
+  "changed": true
+}
+```
+
+3. A domain that is already removed gives `200` with `"changed": false` and does nothing more.
+
+A removed domain never sends again. Emails that were queued before the removal are failed with `sender_domain_not_verified`. The domain stays in `GET /v1/domains` with the status `removed`. You can add the same name again with `POST /v1/domains`. It starts as `pending`.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `domains:write` scope. This is checked before the ID. |
+| 404 | `domain_not_found` | No such domain in your account, or an ID that is not one of ours. The `field` is `id`. |
+| 503 | `domain_service_unavailable` | SES could not delete the domain. Nothing changed and the approval is still good. Call again later. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `POST /v1/contacts`
 

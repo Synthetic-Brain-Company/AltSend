@@ -85,6 +85,18 @@ function makeFakes(options: { caller?: KeyCaller; getPause?: AppDeps["getPause"]
     getApproval: async () => {
       throw new Error("This test must not read an approval request.");
     },
+    addDomain: async () => {
+      throw new Error("This test must not add a domain.");
+    },
+    verifyDomain: async () => {
+      throw new Error("This test must not verify a domain.");
+    },
+    removeDomain: async () => {
+      throw new Error("This test must not remove a domain.");
+    },
+    getDomainRecords: async () => {
+      throw new Error("This test must not read domain records.");
+    },
     listKeys: never("list keys"),
     getStreams: never("read streams"),
     listSuppressions: never("list suppressions"),

@@ -1,4 +1,5 @@
 import {
+  addDomainAs,
   authenticateApiKey,
   createR2BodyStore,
   findUnsubscribeTarget,
@@ -6,6 +7,7 @@ import {
   getApprovalAs,
   getContactAs,
   getDomainAs,
+  getDomainRecordsAs,
   getEventAs,
   getKeyAs,
   getMessageAs,
@@ -24,14 +26,17 @@ import {
   listSendersAs,
   listSuppressionsAs,
   readActivityAs,
+  removeDomainAs,
   searchEventsAs,
   sendTransactionalAs,
   unsubscribeByMessage,
   upsertContactAs,
+  verifyDomainAs,
 } from "@altsend/core";
 import { createDb } from "@altsend/db";
 import { type ApiSettings, readApiSettings } from "./api-settings.js";
 import { createApp } from "./app.js";
+import { createDomainIdentityClient, type DomainIdentitySettings } from "./domain-identity.js";
 import { errorBody, statusFor } from "./errors.js";
 import { createUnsubscribeApp } from "./unsubscribe-app.js";
 import { errorPage } from "./unsubscribe-page.js";
@@ -42,7 +47,8 @@ import { readUnsubscribeSettings, type UnsubscribeSettings } from "./unsubscribe
 // clear answer and not a crash.
 type ApiEnv = Env &
   ApiSettings &
-  UnsubscribeSettings & { HYPERDRIVE?: { connectionString: string } };
+  UnsubscribeSettings &
+  DomainIdentitySettings & { HYPERDRIVE?: { connectionString: string } };
 
 function notSetUp(reason: string): Response {
   // The reason names a setting and shows no value. The caller gets no detail.
@@ -116,6 +122,7 @@ export default {
     // The connection opens on the first query, so an answer that needs no database costs none.
     const { db, close } = createDb(connectionString);
     const bodies = createR2BodyStore(env.BODIES);
+    const identities = createDomainIdentityClient(env);
     const app = createApp({
       maxRequestBytes,
       authenticate: (secret) => authenticateApiKey(db, secret),
@@ -128,6 +135,10 @@ export default {
       searchEvents: (caller, input) => searchEventsAs(db, caller, input),
       listDomains: (caller, input) => listDomainsAs(db, caller, input),
       getDomain: (caller, input) => getDomainAs(db, caller, input),
+      addDomain: (caller, input) => addDomainAs(db, caller, input, identities),
+      verifyDomain: (caller, input) => verifyDomainAs(db, caller, input, identities),
+      removeDomain: (caller, input) => removeDomainAs(db, caller, input, identities),
+      getDomainRecords: (caller, input) => getDomainRecordsAs(db, caller, input),
       getStats: (caller, input) => getStatsAs(db, caller, input),
       listSuppressions: (caller, input) => listSuppressionsAs(db, caller, input),
       getStreams: (caller) => getStreamsAs(db, caller),

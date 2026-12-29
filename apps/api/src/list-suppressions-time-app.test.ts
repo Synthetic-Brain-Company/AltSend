@@ -63,6 +63,18 @@ function makeFakes(
     getApproval: async () => {
       throw new Error("This test must not read an approval request.");
     },
+    addDomain: async () => {
+      throw new Error("This test must not add a domain.");
+    },
+    verifyDomain: async () => {
+      throw new Error("This test must not verify a domain.");
+    },
+    removeDomain: async () => {
+      throw new Error("This test must not remove a domain.");
+    },
+    getDomainRecords: async () => {
+      throw new Error("This test must not read domain records.");
+    },
     listKeys: never("list keys"),
     listPauses: never("list pauses"),
     getSender: never("read a sender"),

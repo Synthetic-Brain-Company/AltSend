@@ -71,6 +71,9 @@ export type ServiceError = {
     | "invalid_key_name"
     | "invalid_scopes"
     | "key_not_found"
+    | "invalid_domain"
+    | "domain_taken"
+    | "domain_service_unavailable"
     | "approval_not_found"
     | "approval_already_decided"
     | "approval_required"
@@ -198,7 +201,7 @@ export async function sendTransactional(
       // Another account's identity or domain looks the same as one that does not exist.
       let fromAddress: string;
       let fromName: string | null = null;
-      let domain: { id: string; status: "pending" | "verified" | "failed" } | undefined;
+      let domain: { id: string; status: "pending" | "verified" | "failed" | "removed" } | undefined;
       if (senderId !== undefined) {
         const [identity] = await tx
           .select({

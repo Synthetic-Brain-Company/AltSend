@@ -113,6 +113,10 @@ function makeFakes(
     listSenders: never("list senders"),
     readActivity: never("read the activity log"),
     listKeys: never("list keys"),
+    addDomain: never("add a domain"),
+    verifyDomain: never("verify a domain"),
+    removeDomain: never("remove a domain"),
+    getDomainRecords: never("read domain records"),
     listApprovals:
       options.listApprovals ??
       (async (who, input): Promise<ListApprovalsResult> => {

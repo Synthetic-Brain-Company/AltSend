@@ -119,6 +119,18 @@ function makeFakes(
     getApproval: async () => {
       throw new Error("This test must not read an approval request.");
     },
+    addDomain: async () => {
+      throw new Error("This test must not add a domain.");
+    },
+    verifyDomain: async () => {
+      throw new Error("This test must not verify a domain.");
+    },
+    removeDomain: async () => {
+      throw new Error("This test must not remove a domain.");
+    },
+    getDomainRecords: async () => {
+      throw new Error("This test must not read domain records.");
+    },
     listKeys: async () => {
       throw new Error("The domain reads must not list keys.");
     },
@@ -286,13 +298,13 @@ describe("GET /v1/domains", () => {
     });
   });
 
-  it.each(["POST", "PUT", "DELETE", "PATCH"])(
-    "answers 405 for %s, saying GET is allowed",
+  it.each(["PUT", "DELETE", "PATCH"])(
+    "answers 405 for %s, saying GET and POST are allowed",
     async (method) => {
       const fakes = makeFakes();
       const response = await call(fakes, "/v1/domains", { method });
       expect(response.status).toBe(405);
-      expect(response.headers.get("allow")).toBe("GET");
+      expect(response.headers.get("allow")).toBe("GET, POST");
       expect(fakes.lists).toEqual([]);
     },
   );
@@ -377,8 +389,8 @@ describe("GET /v1/domains/{id}", () => {
     expect(fakes.gets).toEqual([]);
   });
 
-  it.each(["POST", "PUT", "DELETE", "PATCH"])(
-    "gives the no-such-route answer for %s, as nothing else is on this path yet",
+  it.each(["POST", "PUT", "PATCH"])(
+    "gives the no-such-route answer for %s, as nothing else is on this path",
     async (method) => {
       const fakes = makeFakes();
       const response = await call(fakes, `/v1/domains/${DOMAIN_ID}`, { method });
