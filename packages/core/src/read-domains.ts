@@ -1,4 +1,4 @@
-import { and, type Db, desc, domains, eq, sql } from "@altsend/db";
+import { and, type Db, desc, domains, eq, gte, lt, sql } from "@altsend/db";
 import type { KeyCaller } from "./api-keys.js";
 import { encodeCursor, readPage, timeText } from "./cursor.js";
 import type { ServiceError } from "./send-transactional.js";
@@ -21,6 +21,10 @@ export type ListDomainsInput = {
   // The `nextCursor` of the page before.
   cursor?: string;
   status?: DomainRead["status"];
+  // Only domains added at or after this time.
+  since?: Date;
+  // Only domains added before this time.
+  until?: Date;
 };
 
 export type ListDomainsResult =
@@ -63,6 +67,8 @@ export async function listDomainsAs(
       and(
         eq(domains.accountId, caller.accountId),
         input.status === undefined ? undefined : eq(domains.status, input.status),
+        input.since === undefined ? undefined : gte(domains.createdAt, input.since),
+        input.until === undefined ? undefined : lt(domains.createdAt, input.until),
         after === null
           ? undefined
           : sql`(${domains.createdAt}, ${domains.id}) < (${after.time}::timestamptz, ${after.id})`,

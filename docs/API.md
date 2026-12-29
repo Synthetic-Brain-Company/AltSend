@@ -885,6 +885,10 @@ A domain can send only when its status is `verified`. This is the route to ask "
 | `limit` | How many domains in a page: a whole number from 1 to 100. The default is 20. |
 | `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
 | `status` | Only domains with this status: `pending`, `verified` or `failed`. |
+| `since` | Only domains added at or after this time. |
+| `until` | Only domains added before this time. |
+
+A time is in UTC, to the second, with up to three digits after it: `2026-12-22T09:00:00Z` or `2026-12-22T09:00:00.123Z`. No other zone and no other shape. A day that does not exist, such as 30 February, is refused. The time is when the domain was added (`createdAt`). `since` is in the window and `until` is not. If `since` is after `until`, the page is empty. The time filters work with `status` and with `cursor` (D-088).
 
 **Answer: `200 OK`.**
 

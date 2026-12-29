@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 89: A time range on the domain list (branch `feat/domains-time-range`)
+
+**Date:** 2026-12-29
+**Scope:** The first of five stacked pieces (seventh round). It starts from `main`, with PRs 86 to 90 merged.
+**Done:**
+- `packages/core/src/read-domains.ts`: `since` and `until` in `listDomainsAs`, on the time the domain was added.
+- `apps/api`: the two query fields on `GET /v1/domains`, with the same time rules as the other lists.
+- Docs: the query table in `docs/API.md`, D-088, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. No new error code.
+**Existing tests:** none removed, skipped, loosened or changed, and none touched. The new tests are in new files.
+**Decisions:** D-088 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1907 passed, `pnpm test:db` 910 passed, `pnpm test:workers` all pass (api 394), `pnpm db:check` no drift.
+**Test strength:** 17 deliberate breaks, all caught. (Five patterns matched three places the first time. I made them exact and ran them again.)
+
+---
+
 ## Session 88: The numbers of one domain (branch `feat/stats-by-domain`)
 
 **Date:** 2026-12-29

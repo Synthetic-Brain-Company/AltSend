@@ -256,6 +256,8 @@ const listDomainsQuery = z.strictObject({
     .optional(),
   cursor: z.string().max(200).optional(),
   status: z.enum(["pending", "verified", "failed"]).optional(),
+  since: queryTime.optional(),
+  until: queryTime.optional(),
 });
 
 // The query of GET /v1/events (D-060). The same rules as the email list.
@@ -776,11 +778,13 @@ export function createApp(deps: AppDeps) {
     }
     const query = readQuery(new URL(c.req.url).searchParams, listDomainsQuery);
     if (!query.ok) return reply(c, query.error);
-    const { limit, cursor, status } = query.data;
+    const { limit, cursor, status, since, until } = query.data;
     const page = await deps.listDomains(auth.caller, {
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
       ...(status === undefined ? {} : { status }),
+      ...(since === undefined ? {} : { since: new Date(since) }),
+      ...(until === undefined ? {} : { until: new Date(until) }),
     });
     if (!page.ok) return reply(c, page.error);
     return c.json({ data: page.domains, nextCursor: page.nextCursor }, 200);
