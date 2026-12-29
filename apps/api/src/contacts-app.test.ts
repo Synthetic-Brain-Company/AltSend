@@ -205,6 +205,9 @@ function makeFakes(
     pauseKey: async () => {
       throw new Error("This test must not pause a key.");
     },
+    rotateKey: async () => {
+      throw new Error("The route should not call rotateKey.");
+    },
     listKeys: async () => {
       throw new Error("The add route must not list keys.");
     },

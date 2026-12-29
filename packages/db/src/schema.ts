@@ -176,6 +176,9 @@ export const apiKeys = pgTable(
     scopes: text("scopes").array().notNull(),
     createdAt: createdAt(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    // When the key stops working by itself, or null for never (D-117). Set when a key is rotated
+    // with a time for the old key to stop. A key after this time is refused.
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
     // The controls of a key (D-100). The kill switch: while `paused_at` is set, the key is refused.
     // Only a person can clear it.
     pausedAt: timestamp("paused_at", { withTimezone: true }),

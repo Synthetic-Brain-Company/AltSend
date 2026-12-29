@@ -67,6 +67,7 @@ function makeFakes(
     createKey: never("createKey"),
     revokeKey: never("revokeKey"),
     pauseKey: never("pauseKey"),
+    rotateKey: never("rotateKey"),
     addDomain: never("addDomain"),
     verifyDomain: never("verifyDomain"),
     removeDomain: never("removeDomain"),

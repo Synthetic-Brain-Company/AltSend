@@ -7,6 +7,7 @@
 - **Sign in.** Send the API key in the header `Authorization: Bearer <key>`. A key belongs to one account and has scopes (D-034). The account always comes from the key. A request can never name an account.
 - **One error shape.** Every error answer is JSON: `{ "error": { "code": "...", "message": "...", "field": "..." } }`. The `field` is left out when no single field is to blame. The `code` is stable and in `snake_case`. The `message` says what went wrong and what to do next.
 - **Another account's resource is `404`,** never `403`.
+- **An expired key is refused everywhere.** A key that was swapped with a time for the old key to stop (D-117) gets `401 key_expired` on every route after that time. The key is not revoked: it simply is not valid any more. Use the new key.
 - **A paused key is refused everywhere.** A key that was paused (the kill switch, D-100) gets `403 key_paused` on every route, reads too, until a person resumes it. A key with a daily limit gets `429 key_limit_reached` on a change after it used its limit. Sending email and reading are never stopped by the limit. A key whose `approvalMode` is `blocked` gets `409 approval_required` when it asks for something that needs a person (no request is saved).
 - **No caching.** Every answer has `Cache-Control: no-store`.
 - **Safe retries.** Every create route accepts an `Idempotency-Key` header: 1 to 255 visible ASCII characters, no spaces. The same key in the same account is the same request.
@@ -1171,6 +1172,57 @@ The kill switch (D-100). Pauses an API key of your account. Scope: `keys:write`.
 **Errors.** The same as `DELETE /v1/keys/{id}`.
 
 **The daily limit.** A key can have a `dailyWriteLimit` (D-100). It counts the changes that the key made today (UTC), from the activity log: a contact, a domain, a key. When the key reached the limit, the next change gets `429 key_limit_reached` and nothing is saved. Reads are never counted or stopped. **Sending email is never counted or stopped,** so a limit can never hold a transactional email. Revoking and pausing are not counted either, so a key at its limit can still be switched off. The limit is soft: two calls at the same moment can both pass at the edge. Only a person can change a limit or a mode after the key was made.
+
+## `POST /v1/keys/{id}/rotate`
+
+Swaps an API key for a new one (D-117). Scope: `keys:write`. The new key has the same name, scopes, approval mode and daily limit as the old one. The old key then stops: at once, or at a time that you give, so that the program that uses it can move to the new key first.
+
+**Body.** A JSON object. Send `{}` to stop the old key at once. A field that is not in this list is refused.
+
+| Field | Meaning |
+|---|---|
+| `oldKeyExpiresAt` | When the old key stops, as a UTC time such as `2027-01-05T10:00:00Z`. It must be in the future. Until then the old key works as before. After that, every call with it gets `401 key_expired`. If the old key already had an earlier stop time, the earlier time stays: a time can only get closer. |
+
+**The new key is never stronger than the key that rotates it.** The same rules as for `POST /v1/keys` hold: the new key can have only the scopes that the caller has, never `keys:write`, and no more freedom than the caller (the approval mode and the daily limit). So **a key with `keys:write` cannot be swapped by a key**, not even itself. A person has to do that, from the dashboard (not built yet). A key that is **paused** cannot be swapped either, because the swap would free it: a person has to resume it or revoke it first.
+
+**Answer: `201 Created`.**
+
+```json
+{
+  "key": {
+    "id": "key_...",
+    "name": "Billing agent",
+    "scopes": ["emails:send"],
+    "last4": "Ab3d",
+    "approvalMode": "pending_approval",
+    "dailyWriteLimit": null,
+    "secret": "sk_..."
+  },
+  "replaced": { "id": "key_...", "status": "revoked", "expiresAt": null }
+}
+```
+
+- `secret` is shown once, here, and nowhere else. We keep only a hash. The activity log never holds it.
+- `replaced.status` is `revoked` when the old key stopped at once, or `expiring` with `expiresAt` when it stops at that time.
+- **This route cannot be repeated safely.** A secret cannot be saved to be given again, so there is no `Idempotency-Key`. If the answer is lost, the new key exists but nobody knows its secret. Revoke it with `DELETE /v1/keys/{id}` and rotate again.
+- The new key is made first and the old key stops after it. If the call fails in between, both keys work. Check `GET /v1/keys` and revoke the one you do not need.
+- The activity log gets `api_key.created` (the new key), and `api_key.revoked` or `api_key.expiry_set` (the old key), all with the calling key as the actor. A swap with a stop time counts as two changes for the daily limit of the caller.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `invalid_request` | The body is not a JSON object, has a field that is not known, or the time is not a real UTC time. |
+| 400 | `invalid_key_expiry` | The time for the old key to stop is not in the future. The `field` is `oldKeyExpiresAt`. |
+| 400 | `invalid_scopes` | The old key has `keys:write`, or a scope that the caller lacks. |
+| 400 | `invalid_approval_mode`, `invalid_key_limit` | The old key has more freedom than the caller. |
+| 401 | `invalid_key`, `key_expired` | No key, an unknown key, a revoked key, or an expired key. |
+| 403 | `missing_scope` | The key has no `keys:write` scope. This is checked before the ID and the body. |
+| 403 | `key_paused` | The calling key is paused. |
+| 404 | `key_not_found` | No API key with this ID in your account. A key of another account, and an ID that cannot be one of ours, get the same answer. The `field` is `id`. |
+| 409 | `key_not_active` | The old key is revoked, has expired or is paused. The `field` is `id`. |
+| 429 | `key_limit_reached` | The calling key used its daily limit (D-100). |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `GET /v1/activity`
 

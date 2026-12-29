@@ -177,8 +177,11 @@ export {
   checkWriteLimit,
   createKeyAs,
   pauseKeyAs,
+  type RotateKeyInput,
+  type RotateKeyResult,
   resumeKeyAs,
   revokeKeyAs,
+  rotateKeyAs,
   type UpdateKeyControlsInput,
   updateKeyControlsAs,
 } from "./key-control.js";

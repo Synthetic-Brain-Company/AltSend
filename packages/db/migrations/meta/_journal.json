@@ -225,6 +225,13 @@
       "when": 1798561783626,
       "tag": "0031_reflective_squadron_sinister",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798563615088,
+      "tag": "0032_closed_mattie_franklin",
+      "breakpoints": true
     }
   ]
 }

@@ -66,7 +66,7 @@ describe("key control: only a person can resume a key or change its controls", (
     expect(where(/\.set\(\{[^}]*dailyWriteLimit/)).toEqual(["packages/core/src/key-control.ts"]);
   });
 
-  it("has three key routes that change something, and none resumes or sets a limit", () => {
+  it("has four key routes that change something, and none resumes or sets a limit", () => {
     const app = read(join(root, "apps/api/src/app.ts"));
     const routes = [...app.matchAll(/app\.(get|post|put|patch|delete|all)\(\s*"([^"]+)"/g)].map(
       (match) => `${match[1]?.toUpperCase()} ${match[2]}`,
@@ -78,6 +78,8 @@ describe("key control: only a person can resume a key or change its controls", (
       "GET /v1/keys/:id",
       "POST /v1/keys",
       "POST /v1/keys/:id/pause",
+      // D-117: a key swaps a key for a new one that is no stronger. It resumes nothing and sets no limit.
+      "POST /v1/keys/:id/rotate",
     ]);
   });
 });
