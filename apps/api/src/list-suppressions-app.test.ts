@@ -135,6 +135,12 @@ function makeFakes(
     getBroadcastResults: async () => {
       throw new Error("This test must not read broadcast results.");
     },
+    blockAddress: async () => {
+      throw new Error("This test must not block an address.");
+    },
+    unsubscribeContact: async () => {
+      throw new Error("This test must not unsubscribe a contact.");
+    },
     listBroadcasts: async () => {
       throw new Error("This test must not list broadcasts.");
     },
@@ -323,13 +329,13 @@ describe("GET /v1/suppressions", () => {
     });
   });
 
-  it.each(["POST", "PUT", "DELETE", "PATCH"])(
-    "answers 405 for %s, saying GET is allowed",
+  it.each(["PUT", "DELETE", "PATCH"])(
+    "answers 405 for %s, saying GET and POST are allowed",
     async (method) => {
       const fakes = makeFakes();
       const response = await call(fakes, "", { method });
       expect(response.status).toBe(405);
-      expect(response.headers.get("allow")).toBe("GET");
+      expect(response.headers.get("allow")).toBe("GET, POST");
       expect(fakes.lists).toEqual([]);
     },
   );

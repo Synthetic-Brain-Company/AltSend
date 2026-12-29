@@ -2,6 +2,7 @@ import type {
   AddDomainResult,
   AddListContactsResult,
   AuthenticateResult,
+  BlockAddressResult,
   ChangeBroadcastResult,
   ChangeKeyResult,
   CreateApiKeyResult,
@@ -69,6 +70,7 @@ import type {
   SendBroadcastInput,
   SendBroadcastResult,
   SendTransactionalResult,
+  UnsubscribeContactResult,
   UpdateBroadcastDraftInput,
   UpsertContactInput,
   UpsertContactResult,
@@ -182,6 +184,11 @@ export type AppDeps = {
   ) => Promise<GetSuppressionResult>;
   enqueue: (job: Job) => Promise<void>;
   upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
+  blockAddress: (caller: KeyCaller, input: { email: string }) => Promise<BlockAddressResult>;
+  unsubscribeContact: (
+    caller: KeyCaller,
+    input: { contactId: string },
+  ) => Promise<UnsubscribeContactResult>;
   importContacts: (caller: KeyCaller, input: ImportContactsInput) => Promise<ImportContactsResult>;
   deleteContact: (caller: KeyCaller, input: { contactId: string }) => Promise<DeleteContactResult>;
 };
@@ -243,6 +250,8 @@ const importContactsSchema = z.strictObject({
   subscribe: z.boolean().optional(),
   consentNote: z.string().optional(),
 });
+
+const blockAddressSchema = z.strictObject({ email: z.string() });
 
 const upsertContactSchema = z.strictObject({
   email: z.string(),
@@ -2086,12 +2095,40 @@ export function createApp(deps: AppDeps) {
     return c.json(found.suppression, 200);
   });
 
+  // Blocks all mail to one address, by hand (D-108). Safe to repeat, so it does not read an
+  // Idempotency-Key. It only adds a block: no route removes one. Core checks the scope and the
+  // address.
+  app.post("/v1/suppressions", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      blockAddressSchema,
+      "The request body is too big. Send a smaller request.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const blocked = await deps.blockAddress(auth.caller, { email: body.data.email });
+    if (!blocked.ok) return reply(c, blocked.error);
+    return c.json(blocked.suppression, blocked.created ? 201 : 200);
+  });
+
   app.all("/v1/suppressions", (c) => {
-    c.header("Allow", "GET");
+    c.header("Allow", "GET, POST");
     return reply(c, {
       code: "method_not_allowed",
-      message: "Use GET for this route.",
+      message: "Use GET to list suppressions, or POST to block an address.",
     });
+  });
+
+  // Unsubscribes one contact on request (D-108). Stops marketing only. Safe to repeat. The scope is
+  // checked first, then the ID, in core.
+  app.post("/v1/contacts/:id/unsubscribe", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    const done = await deps.unsubscribeContact(auth.caller, { contactId: c.req.param("id") });
+    if (!done.ok) return reply(c, done.error);
+    return c.json(done.suppression, done.created ? 201 : 200);
   });
 
   app.all("/v1/usage", (c) => {

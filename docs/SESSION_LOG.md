@@ -4,6 +4,24 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 108: Address control (branch `feat/manual-suppression`)
+
+**Date:** 2026-12-29
+**Scope:** The first of five pieces that Mridu asked for with "Pick next five". It starts from `main` (PRs 105 to 109 are merged). Merge the five in order, each with a merge commit.
+**Done:**
+- `packages/core/src/address-control.ts`: `blockAddressAs` and `unsubscribeContactAs`. Both go through `suppressAddress`.
+- `apps/api`: `POST /v1/suppressions` and `POST /v1/contacts/{id}/unsubscribe`. The method answer of `/v1/suppressions` now says `GET, POST`.
+- Tests: core database tests (26), route tests (19), a Workers test (5), a source scan (9).
+- Docs: `docs/API.md` and D-108.
+
+**Test strength:** 50 deliberate bugs were put into the new code, one at a time. All 50 were caught.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests changed on purpose:** `tests/approval/contact-changes.test.ts` (the exact list of contact routes that change data now has the unsubscribe route), `apps/api/src/list-suppressions-app.test.ts` and `apps/api/src/list-suppressions.workers.test.ts` (`POST /v1/suppressions` was a `405` and is a real route now, so they expect `Allow: GET, POST` and use `PUT`, `DELETE` and `PATCH` for the `405`).
+**Decisions:** D-108 (Proposed). Three open questions.
+**Not done:** removing a block (by the rule, nothing re-adds an address), a block of many addresses.
+**Mridu must do:** nothing for deploy.
+
 ## Session 107: Broadcast results (branch `feat/broadcast-results`)
 
 **Date:** 2026-12-29

@@ -132,6 +132,8 @@ function makeFakes(
     sendBroadcast: never("send a broadcast"),
     enqueueMarketing: never("queue marketing mail"),
     getBroadcastResults: never("read broadcast results"),
+    blockAddress: never("block an address"),
+    unsubscribeContact: never("unsubscribe a contact"),
     get: never("read an email"),
     list: never("list emails"),
     listContacts: never("list contacts"),
