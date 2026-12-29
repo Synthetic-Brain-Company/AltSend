@@ -25,6 +25,9 @@ export type SearchEventsInput = {
   // Only the events of the emails to this contact (D-079). A contact of another account matches
   // nothing.
   contactId?: string;
+  // Only the events of the emails sent from this domain (D-086). A domain of another account
+  // matches nothing.
+  domainId?: string;
   // Only events at or after this time.
   since?: Date;
   // Only events before this time.
@@ -86,6 +89,21 @@ export async function searchEventsAs(
                   and(
                     eq(messages.accountId, caller.accountId),
                     eq(messages.contactId, input.contactId),
+                  ),
+                ),
+            ),
+        // The same for a domain: the emails are looked up in the caller's account only.
+        input.domainId === undefined
+          ? undefined
+          : inArray(
+              emailEvents.messageId,
+              db
+                .select({ id: messages.id })
+                .from(messages)
+                .where(
+                  and(
+                    eq(messages.accountId, caller.accountId),
+                    eq(messages.domainId, input.domainId),
                   ),
                 ),
             ),

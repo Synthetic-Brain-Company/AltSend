@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 87: The events of one domain (branch `feat/events-by-domain`)
+
+**Date:** 2026-12-29
+**Scope:** The fourth of five stacked pieces (sixth round). It starts from `feat/emails-by-domain` (PR 88). Merge PRs 86, 87 and 88 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/search-events.ts`: `domainId` in `searchEventsAs`. The events are those of the emails sent from that domain, looked up in the caller's account only.
+- `apps/api`: the `domainId` query field on `GET /v1/events`, with the shape of a domain ID.
+- Docs: the query table in `docs/API.md`, D-086, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. No new error code.
+**Existing tests:** none removed, skipped, loosened or changed, and none touched. The new tests are in three new files.
+**Decisions:** D-086 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1868 passed, `pnpm test:db` 898 passed, `pnpm test:workers` all pass (api 376), `pnpm db:check` no drift.
+**Test strength:** 16 deliberate breaks. 15 caught. One survived: removing the account check inside the email sub-query. It cannot change an answer, because the event query is already scoped to the account and an event and its email are always in one account (the same as D-079). It stays as a second lock.
+
+---
+
 ## Session 86: The emails of one domain (branch `feat/emails-by-domain`)
 
 **Date:** 2026-12-29
