@@ -25,6 +25,8 @@ export type ReadActivityInput = {
   // The `nextCursor` of the page before.
   cursor?: string;
   actorType?: ActivityRead["actorType"];
+  // Only entries by this person, agent or key, exactly (D-095).
+  actorId?: string;
   // Only this action, exactly.
   action?: string;
   targetType?: string;
@@ -80,6 +82,7 @@ export async function readActivityAs(
         input.actorType === undefined
           ? undefined
           : eq(activityLogEntries.actorType, input.actorType),
+        input.actorId === undefined ? undefined : eq(activityLogEntries.actorId, input.actorId),
         input.action === undefined ? undefined : eq(activityLogEntries.action, input.action),
         input.targetType === undefined
           ? undefined

@@ -2,6 +2,26 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-095: The entries of one actor, `actorId` on the activity log
+
+**Date:** 2026-12-29
+**Status:** Proposed. Mridu said "Pick next five". This is the third of five stacked pieces (seventh round). Please review once.
+
+**What it does.** `GET /v1/activity` (D-066, D-076) reads the activity log. It could be cut by kind of actor (`actorType`), but not by one actor. A customer could not ask "what did this key do?" or "what did this person change?". This adds one optional query field, `actorId`, the ID of the person, agent or key that is shown in each entry. The contract is in `docs/API.md`. The change is in `readActivityAs` in `packages/core`.
+
+**The choices**
+- **The whole ID, exactly.** It is not a part of an ID and it is not a prefix. The same rule as `action`, `targetType` and `targetId`.
+- **The same safe shape as the other text filters.** Letters, digits, dots, dashes and underscores, 1 to 100 characters. An empty value, a space, a slash or a field that comes twice is refused with `400 invalid_request` and the field `actorId`. This keeps odd text out of the query.
+- **An ID, not an address.** The log holds IDs, never an email address (CLAUDE.md, rule 6), so this filter cannot be used to look a person up by address either (D-071).
+- **It works with every other filter.** With `actorType`, `action`, `targetType`, `targetId`, the time range and `cursor`, all of them must match.
+- **No new index.** The log is already limited to one account and ordered by time. A very large log would need an index on the actor. That is a question below, and not a change here.
+- The field is optional. A call without it gives the same answer as before, so the route stays as it was (CLAUDE.md, rule 8). No new error code, no new scope, no migration. Reading is not written to the activity log, as for D-054.
+
+Open questions for Mridu:
+1. **Should an index on the actor be added when the log grows?** The log is the table that grows fastest. A filter on one actor will be slow on a very large log without it. The index is a migration, and I would add it when you ask, or when the log gets large.
+2. **Should an actor ID of another account give an error?** Today it gives an empty page, the same as an ID that does not exist. This is the same rule as for the other filters, so a key cannot learn if an ID exists elsewhere.
+3. **Should a reader see what an actor is called?** The log shows IDs only. A name would need a join to keys and people, and so a new decision about what a key name may show.
+
 ## D-094: The consent records from one source, `source` on the consent list
 
 **Date:** 2026-12-29

@@ -203,6 +203,7 @@ const readActivityQuery = z.strictObject({
     .optional(),
   cursor: z.string().max(200).optional(),
   actorType: z.enum(["person", "agent", "key", "system"]).optional(),
+  actorId: z.string().regex(ACTIVITY_TEXT, "must be an actor ID").optional(),
   action: z.string().regex(ACTIVITY_TEXT, "must be an action name").optional(),
   targetType: z.string().regex(ACTIVITY_TEXT, "must be a target type").optional(),
   targetId: z.string().regex(ACTIVITY_TEXT, "must be a target ID").optional(),
@@ -938,11 +939,13 @@ export function createApp(deps: AppDeps) {
     }
     const query = readQuery(new URL(c.req.url).searchParams, readActivityQuery);
     if (!query.ok) return reply(c, query.error);
-    const { limit, cursor, actorType, action, targetType, targetId, since, until } = query.data;
+    const { limit, cursor, actorType, actorId, action, targetType, targetId, since, until } =
+      query.data;
     const page = await deps.readActivity(auth.caller, {
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
       ...(actorType === undefined ? {} : { actorType }),
+      ...(actorId === undefined ? {} : { actorId }),
       ...(action === undefined ? {} : { action }),
       ...(targetType === undefined ? {} : { targetType }),
       ...(targetId === undefined ? {} : { targetId }),
