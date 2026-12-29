@@ -211,6 +211,8 @@ const listSendersQuery = z.strictObject({
     .string()
     .regex(/^dom_[0-9A-Za-z]{24}$/, "must be a domain ID")
     .optional(),
+  since: queryTime.optional(),
+  until: queryTime.optional(),
 });
 
 // GET /v1/streams (D-064) takes no query. Any name is refused, as for the other routes.
@@ -872,11 +874,13 @@ export function createApp(deps: AppDeps) {
     }
     const query = readQuery(new URL(c.req.url).searchParams, listSendersQuery);
     if (!query.ok) return reply(c, query.error);
-    const { limit, cursor, domainId } = query.data;
+    const { limit, cursor, domainId, since, until } = query.data;
     const page = await deps.listSenders(auth.caller, {
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
       ...(domainId === undefined ? {} : { domainId }),
+      ...(since === undefined ? {} : { since: new Date(since) }),
+      ...(until === undefined ? {} : { until: new Date(until) }),
     });
     if (!page.ok) return reply(c, page.error);
     return c.json({ data: page.senders, nextCursor: page.nextCursor }, 200);
