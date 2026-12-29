@@ -84,6 +84,7 @@ export type DeliverMessageInput = { accountId: string; messageId: string };
 export type DeliveryFailureCode =
   | "recipient_suppressed"
   | "recipient_not_subscribed"
+  | "broadcast_cancelled"
   | "sender_domain_not_verified"
   | "sender_domain_not_allowed"
   | "body_missing"

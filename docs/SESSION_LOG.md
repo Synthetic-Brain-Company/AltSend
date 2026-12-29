@@ -4,6 +4,25 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 115: Cancel a broadcast (branch `feat/broadcast-cancel`)
+
+**Date:** 2026-12-29
+**Scope:** The third of five pieces that Mridu asked for with "Pick next five". It starts from the branch of PR 116. Merge them in order, each with a merge commit.
+**Done:**
+- `packages/db`: the broadcast status `cancelled`. Migration `0031` only adds the value.
+- `packages/core/src/broadcast-cancel.ts`: `cancelBroadcastAs`. The waiting emails fail with `broadcast_cancelled`, the broadcast becomes `cancelled`, one log entry.
+- `packages/core/src/deliver-marketing.ts`: an email of a cancelled broadcast fails before anything is built or claimed.
+- `apps/api`: `POST /v1/broadcasts/{id}/cancel`, the new error code `broadcast_not_sending`, and the list filter takes `cancelled`.
+- Tests: core database tests (16), route tests (10), a Workers test (4), a source scan (10). Two of the core tests run a cancel at the same moment as a delivery and as the end of the broadcast.
+- Docs: `docs/API.md` and D-115.
+
+**Test strength:** 32 deliberate bugs were put into the new code, one at a time. 30 were caught at once. Two survived (one is nearly equal in effect), so I added tests for both. All 32 are caught now.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** one, additive (`0031_reflective_squadron_sinister.sql`, one `ADD VALUE` line). I read the SQL.
+**Existing tests changed on purpose (two files):** `tests/approval/broadcast-draft.test.ts` and `tests/safeguards/broadcast-filter.test.ts` (each has an exact route list). See D-115.
+**Decisions:** D-115 (Proposed). Three open questions.
+**Mridu must do:** nothing for deploy.
+
 ## Session 114: Approval expiry and withdrawal (branch `feat/approval-expiry`)
 
 **Date:** 2026-12-29

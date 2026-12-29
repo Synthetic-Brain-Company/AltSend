@@ -88,6 +88,7 @@ export type ServiceError = {
     | "invalid_broadcast"
     | "broadcast_not_found"
     | "broadcast_not_draft"
+    | "broadcast_not_sending"
     | "broadcast_no_recipients"
     | "invalid_domain"
     | "domain_taken"

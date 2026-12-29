@@ -28,6 +28,7 @@ import { loadSenderDomainConfig } from "./load-sender-domain-config.js";
 // message ID that a broadcast send saved (D-105). The steps are the same as in `deliverMessage`,
 // and the last ones are the same code (`claimAndSend`). What differs, and why:
 //
+//   - A broadcast that was cancelled sends nothing more (D-115).
 //   - The words come from the broadcast row in Postgres. A marketing email has no body in R2.
 //   - Marketing goes only to a person who still has a stored opt-in. Any suppression stops it,
 //     the ones for all mail and the ones for marketing only (an unsubscribe). The check runs again
@@ -88,6 +89,7 @@ async function deliverOne(
       domainStatus: domains.status,
       bodyText: broadcasts.bodyText,
       bodyHtml: broadcasts.bodyHtml,
+      broadcastStatus: broadcasts.status,
     })
     .from(messages)
     .innerJoin(
@@ -107,6 +109,10 @@ async function deliverOne(
   if (row.status !== "queued") return { outcome: "skipped", reason: "not_queued" };
   if (row.sendingStartedAt !== null) return { outcome: "skipped", reason: "already_started" };
   if (row.stream !== "marketing") return { outcome: "skipped", reason: "unsupported_stream" };
+
+  // A broadcast that a key cancelled sends nothing more (D-115). The cancel already failed the
+  // emails that were waiting. This catches one that came back from a hold after it.
+  if (row.broadcastStatus === "cancelled") return failBeforeSend(db, input, "broadcast_cancelled");
 
   // Any suppression stops marketing: a bounce, a complaint, a manual one and an unsubscribe.
   const [suppressed] = await db

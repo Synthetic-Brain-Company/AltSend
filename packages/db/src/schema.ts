@@ -71,11 +71,14 @@ export const keyApprovalMode = pgEnum("key_approval_mode", ["pending_approval", 
 // `sending` is set when a person has approved the send and the emails are saved (D-105).
 // `sent` is set when no email of the broadcast is still queued (D-107). It means that every email
 // was handed to SES or failed. It does not mean that every email arrived.
+// `cancelled` is set when a key stops a broadcast that is sending (D-115). The emails that had
+// not gone out fail, and the broadcast never sends again.
 export const broadcastStatus = pgEnum("broadcast_status", [
   "draft",
   "discarded",
   "sending",
   "sent",
+  "cancelled",
 ]);
 // `expired` and `withdrawn` end a request that nobody decided on, or that was approved and never
 // used (D-114). Neither one is open, so the one-open-request index lets a new request in.
