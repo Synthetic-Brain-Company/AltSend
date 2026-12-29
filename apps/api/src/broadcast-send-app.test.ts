@@ -69,6 +69,9 @@ function makeApp(
     deleteSender: async () => {
       throw new Error("This test must not remove a sender.");
     },
+    withdrawApproval: async () => {
+      throw new Error("The route should not call withdrawApproval.");
+    },
     sendBroadcast:
       options.sendBroadcast ??
       (async (caller, input) => {

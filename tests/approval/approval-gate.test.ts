@@ -61,8 +61,11 @@ describe("the approval gate stays the only way to decide", () => {
     const approvalRoutes = routes.filter((route) => route.includes("/approvals"));
     expect(approvalRoutes.sort()).toEqual([
       "ALL /v1/approvals",
+      // D-114: the key that asked takes its own request back. It cannot decide or use anything.
+      "ALL /v1/approvals/:id/withdraw",
       "GET /v1/approvals",
       "GET /v1/approvals/:id",
+      "POST /v1/approvals/:id/withdraw",
     ]);
     expect(routes.filter((route) => /approve|reject|decide/i.test(route))).toEqual([]);
   });

@@ -77,7 +77,15 @@ export const broadcastStatus = pgEnum("broadcast_status", [
   "sending",
   "sent",
 ]);
-export const approvalStatus = pgEnum("approval_status", ["pending", "approved", "rejected"]);
+// `expired` and `withdrawn` end a request that nobody decided on, or that was approved and never
+// used (D-114). Neither one is open, so the one-open-request index lets a new request in.
+export const approvalStatus = pgEnum("approval_status", [
+  "pending",
+  "approved",
+  "rejected",
+  "expired",
+  "withdrawn",
+]);
 export const consentSource = pgEnum("consent_source", ["api", "form", "import", "dashboard"]);
 
 // An account is a customer workspace. Every query on customer data is scoped to one.

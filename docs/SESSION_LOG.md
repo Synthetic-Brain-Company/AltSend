@@ -4,6 +4,26 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 114: Approval expiry and withdrawal (branch `feat/approval-expiry`)
+
+**Date:** 2026-12-29
+**Scope:** The second of five pieces that Mridu asked for with "Pick next five". It starts from the branch of PR 115. Merge them in order, each with a merge commit.
+**Done:**
+- `packages/db`: two new approval statuses, `expired` and `withdrawn`. Migration `0030` only adds the two values.
+- `packages/core/src/approvals.ts`: `withdrawApprovalAs` and `expireApprovals`. The status list of `openApproval` is narrowed to the two open ones. `decideApprovalAs` says why a request that ended cannot be decided.
+- `apps/api`: `POST /v1/approvals/{id}/withdraw`, and the `status` filter takes the new values.
+- `apps/pipeline`: the setting `APPROVAL_TTL_HOURS` and the expiry job as the fourth job of the timer. It is off until the setting is set.
+- Tests: core database tests (25), route tests (12), setting tests (15), two Workers tests (5 and 4), a source scan (10).
+- Docs: `docs/API.md`, `docs/DEPLOYMENT.md`, `docs/GLOSSARY.md` and D-114.
+
+**A bug found by my own tests:** the first version of the expiry query put a date straight into raw SQL, and it failed. It now uses the query builder and a time text.
+**Test strength:** 45 deliberate bugs were put into the new code, one at a time. 40 were caught at once. Five survived, so I added tests for each. All 45 are caught now.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** one, additive (`0030_equal_mauler.sql`, two `ADD VALUE` lines). I read the SQL.
+**Existing tests changed on purpose (three files):** `tests/approval/approval-gate.test.ts`, `tests/approval/contact-changes.test.ts` and `tests/safeguards/body-cleanup.test.ts`. See D-114.
+**Decisions:** D-114 (Proposed). Four open questions.
+**Mridu must do:** nothing for deploy. To turn the expiry on, set `APPROVAL_TTL_HOURS` on `altsend-pipeline` (I recommend `168`).
+
 ## Session 113: Sender control (branch `feat/sender-control`)
 
 **Date:** 2026-12-29

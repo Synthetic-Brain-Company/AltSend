@@ -35,6 +35,7 @@ export {
   type DecideApprovalInput,
   type DecideApprovalResult,
   decideApprovalAs,
+  expireApprovals,
   type GetApprovalResult,
   getApprovalAs,
   type ListApprovalsInput,
@@ -46,6 +47,8 @@ export {
   type UseApprovalInput,
   type UseApprovalResult,
   useApproval,
+  type WithdrawApprovalResult,
+  withdrawApprovalAs,
 } from "./approvals.js";
 export {
   type BodyBucket,
