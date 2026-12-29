@@ -370,6 +370,10 @@ An address lands here when a person unsubscribes, an email to it bounces, it com
 | `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
 | `reason` | Only entries with this reason: `unsubscribe`, `bounce`, `complaint` or `manual`. |
 | `scope` | Only entries with this scope: `all` or `marketing`. |
+| `since` | Only entries made at or after this time. |
+| `until` | Only entries made before this time. |
+
+A time is in UTC, to the second, with up to three digits after it: `2026-12-22T09:00:00Z` or `2026-12-22T09:00:00.123Z`. No other zone and no other shape. A day that does not exist, such as 30 February, is refused. The time is when the entry was made (`createdAt`). `since` is in the window and `until` is not. If `since` is after `until`, the page is empty. The time filters work with `reason`, `scope` and `cursor` (D-081).
 
 **Answer: `200 OK`.**
 
