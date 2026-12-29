@@ -2,6 +2,25 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-076: A time range on the activity log, `since` and `until`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "Pick next five". This is the fourth of five stacked pieces (fourth round). Please review once.
+
+**What it does.** `GET /v1/activity` (D-066) lists the log, newest first. A reader who wants "what happened yesterday" had to page through everything. This adds two optional query fields, `since` and `until`, the same as `GET /v1/events` (D-060). The contract is in `docs/API.md`. The change is in `readActivityAs` in `packages/core`.
+
+**The choices**
+- **The same rules as the event search.** A time is UTC, to the second, with up to three digits after it. `since` is in the window and `until` is not. A day that does not exist is refused. A time that comes twice is refused.
+- **The window is on the time the entry was made.** That is also the order of the list, so a cursor works inside a window.
+- **`since` after `until` gives an empty page, not an error.** The same as the event search. It is not wrong to ask, and there is nothing in such a window.
+- **The fields are optional.** A call without them gives the same answer as before, so the route stays as it was (CLAUDE.md, rule 8). No new error code, no new scope, no migration.
+- Reading is not written to the log, as for D-054.
+
+Open questions for Mridu:
+1. **Should we refuse a window that is too wide?** Today a reader can ask for years. The list is paged, so it is safe, but a limit would protect the database.
+2. **Should we add the same time range to the other lists?** The email list is the next one (the next piece). Contacts, suppressions, keys, senders and pauses could follow.
+3. **Should an empty window with `since` after `until` be an error?** It helps a reader find a mistake. It differs from the event search, so it would be a change there too.
+
 ## D-075: Reading one stream pause, `GET /v1/streams/pauses/{id}`
 
 **Date:** 2026-12-28
