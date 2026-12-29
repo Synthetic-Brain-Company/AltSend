@@ -7,6 +7,7 @@ import type {
   CreateBroadcastDraftInput,
   CreateBroadcastDraftResult,
   CreateKeyAsInput,
+  DeleteContactResult,
   GetActivityEntryResult,
   GetApprovalResult,
   GetBroadcastResult,
@@ -22,6 +23,8 @@ import type {
   GetStatsResult,
   GetStreamsResult,
   GetSuppressionResult,
+  ImportContactsInput,
+  ImportContactsResult,
   KeyCaller,
   ListApprovalsInput,
   ListApprovalsResult,
@@ -131,6 +134,8 @@ export type AppDeps = {
   ) => Promise<GetSuppressionResult>;
   enqueue: (job: Job) => Promise<void>;
   upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
+  importContacts: (caller: KeyCaller, input: ImportContactsInput) => Promise<ImportContactsResult>;
+  deleteContact: (caller: KeyCaller, input: { contactId: string }) => Promise<DeleteContactResult>;
 };
 
 // The body of POST /v1/emails. Unknown fields are refused, so a typo is not ignored in silence.
@@ -173,6 +178,13 @@ const createKeySchema = z.strictObject({
   scopes: z.array(z.string()),
   approvalMode: z.string().optional(),
   dailyWriteLimit: z.number().nullable().optional(),
+});
+
+// The body of POST /v1/contacts/import (D-102). Core checks the count, the addresses and the note.
+const importContactsSchema = z.strictObject({
+  contacts: z.array(z.strictObject({ email: z.string() })),
+  subscribe: z.boolean().optional(),
+  consentNote: z.string().optional(),
 });
 
 const upsertContactSchema = z.strictObject({
@@ -694,6 +706,63 @@ export function createApp(deps: AppDeps) {
     return c.json({ ...saved.contact, created: saved.created }, saved.created ? 201 : 200);
   });
 
+  // Imports many contacts at once (D-102). Up to 1,000 run at once. A bigger import needs a person
+  // to approve it first (D-098): the first call saves the request and answers 202, and imports
+  // nothing. After a person approved it, the same call (same addresses, same options) imports.
+  // Safe to repeat, so it does not read an Idempotency-Key.
+  app.post("/v1/contacts/import", async (c) => {
+    const secret = BEARER.exec(c.req.header("authorization") ?? "")?.[1];
+    if (secret === undefined) {
+      return reply(c, {
+        code: "invalid_key",
+        message: "Send your API key in the Authorization header, as: Bearer <key>.",
+        field: "Authorization",
+      });
+    }
+    const auth = await deps.authenticate(secret);
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("contacts:write")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot write contacts. Use a key with the contacts:write scope.",
+      });
+    }
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      importContactsSchema,
+      "The request body is too big. Send a smaller request, or split the list into more than one import.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const done = await deps.importContacts(auth.caller, {
+      contacts: body.data.contacts,
+      ...(body.data.subscribe === undefined ? {} : { subscribe: body.data.subscribe }),
+      ...(body.data.consentNote === undefined ? {} : { consentNote: body.data.consentNote }),
+    });
+    if (!done.ok) return reply(c, done.error);
+    if (done.outcome === "approval_pending") {
+      return c.json(
+        {
+          status: "approval_pending",
+          total: done.total,
+          approval: { id: done.approvalId, status: "pending" },
+        },
+        202,
+      );
+    }
+    return c.json(
+      {
+        status: "imported",
+        total: done.total,
+        created: done.created,
+        existing: done.existing,
+        subscribed: done.subscribed,
+        skippedSuppressed: done.skippedSuppressed,
+      },
+      200,
+    );
+  });
+
   // Who is calling, for a route that reads. The same checks as the send route, in the same order.
   const callerOf = async (header: string | undefined) => {
     const secret = BEARER.exec(header ?? "")?.[1];
@@ -826,6 +895,35 @@ export function createApp(deps: AppDeps) {
   });
 
   // Lists the consent records of one contact, newest first, one page at a time (D-068).
+  // Deletes a contact (D-102). A person has to approve first (D-098). The first call saves the
+  // request and answers 202 with the approval ID, and deletes nothing. After a person approved it,
+  // the same call deletes the contact and answers 200. A contact that has emails or a stored
+  // opt-in is kept. This route cannot approve anything.
+  app.delete("/v1/contacts/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("contacts:delete")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot delete contacts. Use a key with the contacts:delete scope.",
+      });
+    }
+    const id = c.req.param("id");
+    if (!CONTACT_ID.test(id)) {
+      return reply(c, {
+        code: "contact_not_found",
+        message: "No contact with this ID. Check the ID and try again.",
+        field: "id",
+      });
+    }
+    const removed = await deps.deleteContact(auth.caller, { contactId: id });
+    if (!removed.ok) return reply(c, removed.error);
+    if (removed.outcome === "approval_pending") {
+      return c.json({ id, approval: { id: removed.approvalId, status: "pending" } }, 202);
+    }
+    return c.json({ id, deleted: true }, 200);
+  });
+
   app.get("/v1/contacts/:id/consents", async (c) => {
     const auth = await callerOf(c.req.header("authorization"));
     if (!auth.ok) return reply(c, auth.error);

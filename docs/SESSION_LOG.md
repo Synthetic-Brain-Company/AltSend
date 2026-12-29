@@ -4,6 +4,22 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 102: Contact changes (branch `feat/contact-changes`)
+
+**Date:** 2026-12-29
+**Scope:** The last of five separate pull requests that Mridu ordered (approval gate, domain setup, key control, broadcast drafts, contact changes). It starts from `feat/broadcast-draft` (PR 103). Merge them in order, each with a merge commit.
+**Done:**
+- `packages/core/src/contact-changes.ts`: `importContactsAs` (up to 1,000 addresses at once, more needs an approval for a fingerprint of the list) and `deleteContactAs` (needs an approval; a contact with emails or a stored opt-in is kept).
+- `apps/api`: `POST /v1/contacts/import`, `DELETE /v1/contacts/{id}`, the scope `contacts:delete`, and two error codes (`invalid_import`, `contact_has_history`).
+- `tests/approval/contact-changes.test.ts`: a contact is deleted in one place only, after an approval was used, and no route approves.
+- Docs: `docs/API.md`, D-102, the glossary and the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests:** none removed, skipped or weakened. Changed on purpose: (1) each of the 47 app test files that build the dependencies got two throwing fakes (`importContacts`, `deleteContact`); (2) `apps/api/src/read-contacts-app.test.ts`: the test "answers 404 not_found for another method on this path" listed `DELETE`. That method is now a real route, so the list is `POST` and `PUT`, and `DELETE` has its own tests in `contact-changes-app.test.ts`. The other methods still answer 404.
+**Decisions:** D-102 (Proposed). Three open questions.
+**Test strength:** 84 deliberate breaks of the code. 71 were caught by the quick tests at once. 13 were first missed. For 8 of them I added tests: the largest list (10,000), a suppression in another account, the fields of the delete log entry, a failure in the middle of an import (nothing is saved, and the approval stays good), an opt-in that appears just before a delete, and a contact that is deleted at the same moment. Five change nothing you can see, because a second check covers the same case: the `subscribe` flag in the fingerprint (the note already differs), the chunk size (one statement would still fit the limit at 10,000), the shape check of the contact ID (the database finds nothing anyway), the first look for the contact (the second look does the same), and the account filter on the delete (the look before it has the filter).
+**Not done:** merge of contacts, edit of a contact, import from a file, and any screen.
+
 ## Session 101: Broadcast drafts (branch `feat/broadcast-draft`)
 
 **Date:** 2026-12-29

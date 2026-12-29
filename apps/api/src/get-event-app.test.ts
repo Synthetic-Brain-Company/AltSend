@@ -98,6 +98,12 @@ function makeFakes(options: { caller?: KeyCaller; getEvent?: AppDeps["getEvent"]
     createBroadcast: async () => {
       throw new Error("This test must not make a broadcast.");
     },
+    importContacts: async () => {
+      throw new Error("This test must not import contacts.");
+    },
+    deleteContact: async () => {
+      throw new Error("This test must not delete a contact.");
+    },
     listBroadcasts: async () => {
       throw new Error("This test must not list broadcasts.");
     },

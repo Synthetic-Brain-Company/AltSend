@@ -76,6 +76,15 @@ export {
   checkAutoPause,
 } from "./check-auto-pause.js";
 export {
+  type DeleteContactResult,
+  deleteContactAs,
+  IMPORT_APPROVAL_THRESHOLD,
+  type ImportContactsInput,
+  type ImportContactsResult,
+  importContactsAs,
+  MAX_IMPORT_CONTACTS,
+} from "./contact-changes.js";
+export {
   type CreateSenderIdentityInput,
   type CreateSenderIdentityResult,
   createSenderIdentity,

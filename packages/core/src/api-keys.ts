@@ -21,6 +21,7 @@ export const API_KEY_SCOPES = [
   "keys:write",
   "broadcasts:read",
   "broadcasts:write",
+  "contacts:delete",
 ] as const;
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
 

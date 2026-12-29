@@ -114,6 +114,8 @@ function makeFakes(
     readActivity: never("read the activity log"),
     listKeys: never("list keys"),
     createBroadcast: never("make a broadcast"),
+    importContacts: never("import contacts"),
+    deleteContact: never("delete a contact"),
     listBroadcasts: never("list broadcasts"),
     getBroadcast: never("read a broadcast"),
     updateBroadcast: never("change a broadcast"),

@@ -38,6 +38,8 @@ const STATUS: Record<ApiErrorCode, number> = {
   invalid_key_limit: 400,
   key_paused: 403,
   key_limit_reached: 429,
+  invalid_import: 400,
+  contact_has_history: 409,
   invalid_broadcast: 400,
   broadcast_not_found: 404,
   broadcast_not_draft: 409,

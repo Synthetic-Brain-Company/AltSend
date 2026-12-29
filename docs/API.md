@@ -1447,6 +1447,95 @@ A key whose `approvalMode` is `blocked` cannot ask (D-100): the answer is `409 a
 | 429 | `key_limit_reached` | The key used its daily limit (D-100). |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
+## `POST /v1/contacts/import`
+
+Adds many contacts in one call (D-102). Scope: `contacts:write`. Marking the people as opted in needs a second scope, `contacts:subscribe`. **An import of more than 1,000 different addresses needs a person to approve it first** (D-098). Up to 1,000 run at once.
+
+**Body** (JSON object). A field that is not in this list is refused.
+
+| Field | Type | Notes |
+|---|---|---|
+| `contacts` | array | Required. 1 to 10,000 objects, each with one field, `email`. A bigger list has to be split into more than one import. The size of the body can make the limit lower: the answer is `413 request_too_large`. |
+| `subscribe` | boolean | `true` records that all of these people agreed to marketing mail. It needs the `contacts:subscribe` scope and a `consentNote`. `false` or missing leaves the status as it is. This route never unsubscribes. |
+| `consentNote` | string | How the people agreed, in 1 to 500 characters. One note for the whole import. Required with `subscribe: true`. Refused without it. |
+
+Every address is checked before anything is saved. One address that is not valid refuses the whole import, and nothing is imported. The same address twice (in any case, with spaces around it) counts once.
+
+**Answer: `200 OK`** when the import ran.
+
+```json
+{ "status": "imported", "total": 3, "created": 2, "existing": 1, "subscribed": 2, "skippedSuppressed": 0 }
+```
+
+| Field | Meaning |
+|---|---|
+| `total` | How many different addresses were in the list. |
+| `created` | New contacts. They start as `never_subscribed`. |
+| `existing` | Addresses that were already contacts. Their data is not changed, except that `subscribe` marks them as opted in. |
+| `subscribed` | Contacts that were marked as opted in now. Each one has its own consent record, with the source `import` and your note. A contact that was already subscribed is not counted and gets no second record. |
+| `skippedSuppressed` | With `subscribe: true`: suppressed addresses that were left out. Nothing re-adds a suppressed address. They are not added as contacts. |
+
+**Answer: `202 Accepted`** when a person has to approve first. **Nothing is imported.**
+
+```json
+{ "status": "approval_pending", "total": 1500, "approval": { "id": "apr_...", "status": "pending" } }
+```
+
+A person who is an owner or an admin decides, in the dashboard (not built yet). You can follow the request with `GET /v1/approvals/{id}`. After the approval, **send the same call again** (the same addresses and the same `subscribe` and `consentNote`) and it imports and answers `200`. The list itself is not saved. The approval is for a fingerprint of the list, so the order of the rows and the case of the addresses do not matter, and a list that differs by one address needs a new approval. An approval works once. If the first call ran again after an import, it asks again.
+
+- It is safe to repeat. A second call creates nothing new.
+- A key in the approval mode `blocked` (D-100) cannot ask. It gets `409 approval_required` and no request is saved.
+- The activity log gets one entry, `contact.imported`, for the whole import. It holds IDs and never an address.
+- It does not read an `Idempotency-Key`.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `key_paused` | The key is paused. |
+| 403 | `missing_scope` | The key has no `contacts:write` scope, or `subscribe` is `true` and it has no `contacts:subscribe` scope. This is checked before the body. |
+| 400 | `invalid_request` | The body is not JSON, a field has the wrong type, `contacts` is missing, or a field that we do not know is in it. |
+| 400 | `invalid_import` | The list is empty or has more than 10,000 contacts. The `field` is `contacts`. |
+| 400 | `invalid_email` | An address is not valid. The `field` names its place, such as `contacts.2.email`. Nothing was imported. |
+| 400 | `invalid_note` | `subscribe` is `true` and the note is missing or longer than 500 characters, or a note comes without `subscribe`. |
+| 409 | `approval_required` | The list needs a person, and the key is in the mode `blocked`. |
+| 429 | `key_limit_reached` | The key used its daily limit (D-100). |
+| 413 | `request_too_large` | The body is over the limit. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `DELETE /v1/contacts/{id}`
+
+Deletes a contact (D-102). Scope: `contacts:delete`. **Deleting data needs a person to approve it first** (D-098). The first call saves the request and answers `202`. It deletes nothing. After a person approved it, **send the same call again** and the contact is deleted, once.
+
+**Answer: `202 Accepted`** when a person has to approve.
+
+```json
+{ "id": "ctc_...", "approval": { "id": "apr_...", "status": "pending" } }
+```
+
+**Answer: `200 OK`** when the contact was deleted: `{ "id": "ctc_...", "deleted": true }`. Asking again after that gives `404 contact_not_found`.
+
+**What can be deleted.** Only a contact that has **no emails and no stored opt-in**, such as one that a wrong import made. Those rows are the record of what we sent and who agreed, so a contact that has them is kept: the answer is `409 contact_has_history`, and no request is saved. To stop mailing such a person, suppress the address instead. **A suppression is never removed** by a delete: a deleted address stays blocked.
+
+- The approval is for this one contact. An approval for another contact does not work.
+- If an email or an opt-in appears after the approval and before the delete, the call answers `409 contact_has_history` and the approval stays good.
+- A key in the approval mode `blocked` (D-100) cannot ask. It gets `409 approval_required`.
+- The activity log gets `contact.deleted`, with the ID and never the address.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `key_paused` | The key is paused. |
+| 403 | `missing_scope` | The key has no `contacts:delete` scope. This is checked before the ID. |
+| 404 | `contact_not_found` | No contact with this ID in your account. A contact of another account, and an ID that cannot be one of ours, get the same answer. The `field` is `id`. |
+| 409 | `contact_has_history` | The contact has emails or a stored opt-in. |
+| 409 | `approval_required` | The key is in the mode `blocked` and may not ask a person. |
+| 429 | `key_limit_reached` | The key used its daily limit (D-100). |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
 ## `POST /v1/contacts`
 
 Adds a contact, or finds the one you already have (D-056). Scope: `contacts:write`. Recording that a person agreed to marketing mail needs a second scope, `contacts:subscribe`.
