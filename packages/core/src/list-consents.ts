@@ -21,6 +21,8 @@ export type ListConsentsInput = {
   limit?: number;
   // The `nextCursor` of the page before.
   cursor?: string;
+  // Only records with this source (D-094).
+  source?: ConsentRead["source"];
   // Only records made at or after this time.
   since?: Date;
   // Only records made before this time.
@@ -81,6 +83,7 @@ export async function listConsentsAs(
       and(
         eq(consents.accountId, caller.accountId),
         eq(consents.contactId, contact.id),
+        input.source === undefined ? undefined : eq(consents.source, input.source),
         input.since === undefined ? undefined : gte(consents.createdAt, input.since),
         input.until === undefined ? undefined : lt(consents.createdAt, input.until),
         after === null
