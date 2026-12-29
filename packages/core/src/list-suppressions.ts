@@ -1,4 +1,4 @@
-import { and, type Db, desc, eq, sql, suppressions } from "@altsend/db";
+import { and, type Db, desc, eq, gte, lt, sql, suppressions } from "@altsend/db";
 import type { KeyCaller } from "./api-keys.js";
 import { encodeCursor, readPage, timeText } from "./cursor.js";
 import type { ServiceError } from "./send-transactional.js";
@@ -22,6 +22,10 @@ export type ListSuppressionsInput = {
   cursor?: string;
   reason?: SuppressionRead["reason"];
   scope?: SuppressionRead["scope"];
+  // Only entries made at or after this time.
+  since?: Date;
+  // Only entries made before this time.
+  until?: Date;
 };
 
 export type ListSuppressionsResult =
@@ -65,6 +69,8 @@ export async function listSuppressionsAs(
         eq(suppressions.accountId, caller.accountId),
         input.reason === undefined ? undefined : eq(suppressions.reason, input.reason),
         input.scope === undefined ? undefined : eq(suppressions.scope, input.scope),
+        input.since === undefined ? undefined : gte(suppressions.createdAt, input.since),
+        input.until === undefined ? undefined : lt(suppressions.createdAt, input.until),
         after === null
           ? undefined
           : sql`(${suppressions.createdAt}, ${suppressions.id}) < (${after.time}::timestamptz, ${after.id})`,

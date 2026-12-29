@@ -2,6 +2,27 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-081: A time range on the suppression list, `since` and `until`
+
+**Date:** 2026-12-29
+**Status:** Proposed. Mridu said "Pick next five". This is the fourth of five stacked pieces (fifth round). Please review once.
+
+**What it does.** `GET /v1/suppressions` (D-063) lists the blocked addresses, newest first. This adds two optional query fields, `since` and `until`, the same as the lists of emails, events, contacts and the activity log. A reader can ask "which addresses were blocked last week?", for example to see what a bad send did. The contract is in `docs/API.md`. The change is in `listSuppressionsAs` in `packages/core`.
+
+**The choices**
+- **The same rules as the other lists.** A time is UTC, to the second, with up to three digits after it. `since` is in the window and `until` is not. A day that does not exist is refused. A time that comes twice is refused.
+- **The window is on `createdAt`, the time the entry was made.** That is also the order of the list, so a cursor works inside a window. An entry is never changed or removed (CLAUDE.md, rule 4), so this time is also when the address was blocked.
+- **`since` after `until` gives an empty page, not an error.** The same as the other lists.
+- **It works with `reason`, `scope` and `cursor`.**
+- **No new index.** The list already has an index on account and `createdAt` (D-063), and a window uses the same index.
+- The fields are optional. A call without them gives the same answer as before, so the route stays as it was (CLAUDE.md, rule 8). No new error code, no new scope, no migration.
+- Reading is not written to the activity log, as for D-054.
+
+Open questions for Mridu:
+1. **Should the suppression list work with the same filter as the email list: by contact?** A support person may ask "is this contact blocked?". It would need a contact ID filter, because an address in a URL is not allowed (D-071).
+2. **Should we refuse a window that is too wide?** The same as D-076 question 1.
+3. **Should the API keys list get the same time range?** It is the next piece. Senders and pauses could follow.
+
 ## D-080: A time range on the contact list, `since` and `until`
 
 **Date:** 2026-12-29

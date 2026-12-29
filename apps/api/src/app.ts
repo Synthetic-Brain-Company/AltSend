@@ -223,6 +223,8 @@ const listSuppressionsQuery = z.strictObject({
   cursor: z.string().max(200).optional(),
   reason: z.enum(["unsubscribe", "bounce", "complaint", "manual"]).optional(),
   scope: z.enum(["all", "marketing"]).optional(),
+  since: queryTime.optional(),
+  until: queryTime.optional(),
 });
 
 // The query of GET /v1/stats (D-062). Both times are needed: there is no default time, so an
@@ -824,12 +826,14 @@ export function createApp(deps: AppDeps) {
     }
     const query = readQuery(new URL(c.req.url).searchParams, listSuppressionsQuery);
     if (!query.ok) return reply(c, query.error);
-    const { limit, cursor, reason, scope } = query.data;
+    const { limit, cursor, reason, scope, since, until } = query.data;
     const page = await deps.listSuppressions(auth.caller, {
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
       ...(reason === undefined ? {} : { reason }),
       ...(scope === undefined ? {} : { scope }),
+      ...(since === undefined ? {} : { since: new Date(since) }),
+      ...(until === undefined ? {} : { until: new Date(until) }),
     });
     if (!page.ok) return reply(c, page.error);
     return c.json({ data: page.suppressions, nextCursor: page.nextCursor }, 200);

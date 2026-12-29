@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 82: A time range on the suppression list (branch `feat/suppressions-time-range`)
+
+**Date:** 2026-12-29
+**Scope:** The fourth of five stacked pieces (fifth round). It starts from `feat/contacts-time-range` (PR 83). Merge PRs 81, 82 and 83 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/list-suppressions.ts`: `since` and `until` in `listSuppressionsAs`, on the time the entry was made.
+- `apps/api`: the two query fields on `GET /v1/suppressions`, with the same time rules as the other lists.
+- Docs: the query table in `docs/API.md`, D-081, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. No new error code.
+**Existing tests:** none removed, skipped, loosened or changed, and none touched. The new tests are in three new files.
+**Decisions:** D-081 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1765 passed, `pnpm test:db` 863 passed, `pnpm test:workers` all pass (api 325), `pnpm db:check` no drift.
+**Test strength:** 17 deliberate breaks, all caught.
+
+---
+
 ## Session 81: A time range on the contact list (branch `feat/contacts-time-range`)
 
 **Date:** 2026-12-29
