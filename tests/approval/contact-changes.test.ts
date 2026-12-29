@@ -108,6 +108,7 @@ describe("a big import and a delete of a contact need a person", () => {
       "POST /v1/contacts",
       "POST /v1/contacts/:id/unsubscribe",
       "POST /v1/contacts/import",
+      "POST /v1/contacts/unsubscribe",
     ]);
     expect(
       routes.filter((route) => /approv/.test(route) && /^(POST|PUT|PATCH|DELETE) /.test(route)),

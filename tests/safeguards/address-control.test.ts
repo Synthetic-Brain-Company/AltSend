@@ -48,9 +48,11 @@ describe("address control only adds blocks", () => {
       "GET /v1/suppressions",
       "GET /v1/suppressions/:id",
       "POST /v1/suppressions",
+      "POST /v1/suppressions/import",
     ]);
-    expect(routes.filter((route) => /unsubscribe/.test(route))).toEqual([
+    expect(routes.filter((route) => /unsubscribe/.test(route)).sort()).toEqual([
       "POST /v1/contacts/:id/unsubscribe",
+      "POST /v1/contacts/unsubscribe",
     ]);
   });
 

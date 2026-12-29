@@ -4,6 +4,24 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 111: Bulk address control (branch `feat/bulk-block`)
+
+**Date:** 2026-12-29
+**Scope:** The fourth of five pieces that Mridu asked for with "Pick next five". It starts from `feat/broadcast-emails` (PR 112). Merge them in order, each with a merge commit.
+**Done:**
+- `packages/core/src/address-bulk.ts`: `blockAddressesAs` and `unsubscribeContactsAs`, 1 to 500 each, all input checked first, each address through `suppressAddress`.
+- `apps/api`: `POST /v1/suppressions/import` and `POST /v1/contacts/unsubscribe`.
+- Tests: core database tests (27), route tests (24), a Workers test (5), a source scan (7).
+- Docs: `docs/API.md` and D-111.
+
+**Test strength:** 33 deliberate bugs were put into the new code, one at a time. All 33 were caught.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests changed on purpose (two):** `tests/approval/contact-changes.test.ts` and `tests/safeguards/address-control.test.ts`. Each is a list of routes. Each now has the new route. Both still refuse any other route.
+**Decisions:** D-111 (Proposed). Three open questions.
+**Not done:** removing a block, a bulk block by contact ID, an import from a file.
+**Mridu must do:** nothing for deploy.
+
 ## Session 110: Broadcast filter (branch `feat/broadcast-emails`)
 
 **Date:** 2026-12-29

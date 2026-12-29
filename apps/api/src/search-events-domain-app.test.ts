@@ -156,6 +156,12 @@ function makeFakes(
     unsubscribeContact: async () => {
       throw new Error("This test must not unsubscribe a contact.");
     },
+    blockAddresses: async () => {
+      throw new Error("This test must not block addresses.");
+    },
+    unsubscribeContacts: async () => {
+      throw new Error("This test must not unsubscribe contacts.");
+    },
     listBroadcasts: async () => {
       throw new Error("This test must not list broadcasts.");
     },

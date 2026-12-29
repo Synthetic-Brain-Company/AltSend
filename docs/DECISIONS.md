@@ -2,6 +2,45 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-111: Block many addresses and unsubscribe many contacts in one call
+
+**Date:** 2026-12-29
+**Status:** Proposed. Fourth of five pieces that Mridu asked for with "Pick next five". It starts from the broadcast filter (D-110). Please review once.
+
+**Why.** D-108 gave a key a way to block one address and unsubscribe one contact. A customer who gets a list of 300 people who asked for no mail had to make 300 calls, and each one counts against the daily limit of the key. D-108 listed this under "Not done".
+
+**What it does**
+- **`POST /v1/suppressions/import`** takes `{ "emails": [...] }`, 1 to 500 addresses, and blocks all of them for all mail (reason `manual`), as `POST /v1/suppressions` does for one.
+- **`POST /v1/contacts/unsubscribe`** takes `{ "contactIds": [...] }`, 1 to 500 contacts, and stops marketing mail to all of them (reason `unsubscribe`), as the single route does for one.
+- Both answer `200` with `{ total, created, alreadyBlocked }`.
+- **All input is checked first.** One bad address, or one ID that is not a contact of the account, refuses the whole call, names its position, and changes nothing.
+- Each address goes through `suppressAddress`, the one writer of suppressions, so every rule stays: an unsubscribe never widens, a manual block widens an unsubscribe, a bounce stays a bounce, and nothing removes a block.
+- The code is in its own file, `packages/core/src/address-bulk.ts`.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** This does not send mail and does not release anything. It only stops mail. A block is the safe direction. This is why it needs no approval, as for D-108.
+- **Transactional mail is never held.** The bulk unsubscribe stops marketing only. The bulk block stops all mail on purpose, and only for an address that a person asked to be blocked. This is the same as the single block (D-016).
+
+**Limits and checks**
+- 500 is a setting in code (`MAX_BULK_ADDRESSES`) for now. It is not a plan limit or a safeguard number, but it is a number that Mridu may want in a setting.
+- It is not one database transaction. Each address is its own small write. If the call stops half way, send the same call again. The first addresses count as `alreadyBlocked`.
+- The daily limit of a key is checked once, when the call starts. A call can go over the limit by up to 500. This is looser than 500 single calls.
+
+**Existing tests changed on purpose (two)**
+- `tests/approval/contact-changes.test.ts`: the list of write routes under `/v1/contacts` now has `POST /v1/contacts/unsubscribe`.
+- `tests/safeguards/address-control.test.ts`: the list of suppression routes now has `POST /v1/suppressions/import`, and the list of unsubscribe routes has the new route.
+Both tests still refuse any other route. Nothing was loosened.
+
+**Not done**
+- Removing a block. Nothing does it, on purpose.
+- A bulk block by contact ID, and a block that also turns the contact unsubscribed.
+- An import from a file.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should the daily limit of a key count every address in a bulk call? Default: no, one check at the start.
+2. Is 500 the right most? Default: 500. The contact import takes up to 10,000, but it needs approval over 1,000.
+3. Should a bulk block of more than some number need a person to approve it? Default: no, because a block only stops mail.
+
 ## D-110: A broadcast filter on emails, events and stats
 
 **Date:** 2026-12-29
