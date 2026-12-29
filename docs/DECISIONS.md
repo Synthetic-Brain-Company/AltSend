@@ -2,6 +2,26 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-092: The events of one stream, `stream` on the event search
+
+**Date:** 2026-12-29
+**Status:** Proposed. Mridu said "Pick next five". This is the fifth of five stacked pieces (seventh round). Please review once.
+
+**What it does.** `GET /v1/events` (D-060) searches the SES events of the account. The email list and the stats already take `stream` (D-090), but the event search did not. A customer could not ask "which complaints came from my marketing mail?". This adds one optional query field, `stream`, with the value `transactional` or `marketing`. The events are then those of emails in that stream. It works with every other filter. The contract is in `docs/API.md`. The change is in `searchEventsAs` in `packages/core`.
+
+**The choices**
+- **Two values only, and nothing else.** Any other value, a name in capitals, an empty value, a list in one value or a field that comes twice is refused with `400 invalid_request` and the field `stream`. The same names as the email list, the stats and the pause list.
+- **An event has no stream of its own.** It counts if its email is in that stream. The emails are looked up in the caller's account only, as for `contactId` and `domainId`.
+- **It works with the other filters.** With `type`, `messageId`, `contactId`, `domainId`, `since`, `until` and `cursor`, all of them must match. A `messageId` of an email in the other stream gives an empty page.
+- **No new index and no migration.** The event search is already limited to one account and ordered by time. The stream is a cheap check on the emails of the account.
+- The field is optional. A call without it gives the same answer as before, so the route stays as it was (CLAUDE.md, rule 8). No new error code, no new scope. Reading is not written to the activity log, as for D-054.
+- **One break test cannot be caught, and that is fine.** Removing the account check from the email sub-query changes no answer, because the event query is already limited to the account, and an event and its email are always in one account. It stays as a second lock, as in D-086.
+
+Open questions for Mridu:
+1. **Should `status` or `type` groups be added, such as "bounces" (hard and soft together)?** A reader of the marketing complaints often wants all bad news in one call. It would be a new field, so it needs your view.
+2. **Should the event show its stream?** Today an event shows its email ID, and the reader looks up the email. Showing the stream would save a call, but it adds a field to every answer, so it should wait for a decision on the event shape.
+3. **Should the list routes share one filter module?** The same filters now appear in four routes. Sharing the code would be cleaner, but it is a bigger change in many files, so I did not do it here.
+
 ## D-091: The numbers of one contact, `contactId` on the stats
 
 **Date:** 2026-12-29
