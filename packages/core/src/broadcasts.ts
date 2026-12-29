@@ -1,0 +1,638 @@
+import {
+  activityLogEntries,
+  and,
+  type broadcastStatus,
+  broadcasts,
+  contacts,
+  count,
+  type Db,
+  desc,
+  domains,
+  eq,
+  gte,
+  lt,
+  senderIdentities,
+  sql,
+} from "@altsend/db";
+import { type KeyCaller, mayAskApproval } from "./api-keys.js";
+import { openApproval } from "./approvals.js";
+import { encodeCursor, readPage, timeText } from "./cursor.js";
+import { checkWriteLimit } from "./key-control.js";
+import type { ServiceError } from "./send-transactional.js";
+
+// Broadcast drafts (D-101). An agent or a key prepares a marketing email here. Nothing in this
+// file sends mail. A send needs a person to approve it first (CLAUDE.md, rule 2), and the send
+// itself is a later piece. What this file does: make a draft, change it, drop it, list and read
+// drafts, and ask a person to approve a send.
+//
+// An approval names the draft AND its revision. Every edit makes a new revision, so a person who
+// approved one text cannot be made to send another one.
+
+export type BroadcastStatus = (typeof broadcastStatus.enumValues)[number];
+
+export const MAX_BROADCAST_NAME_LENGTH = 100;
+export const MAX_BROADCAST_SUBJECT_LENGTH = 200;
+export const MAX_BROADCAST_TEXT_LENGTH = 100_000;
+export const MAX_BROADCAST_HTML_LENGTH = 200_000;
+
+const BROADCAST_ID = /^bct_[0-9A-Za-z]{24}$/;
+const SENDER_ID = /^snd_[0-9A-Za-z]{24}$/;
+// A control character (line break, tab, and so on) or a character that changes the text direction
+// (U+202A to U+202E and U+2066 to U+2069). A name and a subject are one plain line: a line break
+// in a subject would end the header in the email.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this refuses.
+const REFUSED_IN_LINE = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
+// A body may have line breaks and tabs, and no other control character.
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this refuses.
+const REFUSED_IN_BODY = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+
+// What a customer may see about a draft in a list (D-101). No body.
+export type BroadcastSummary = {
+  id: string;
+  name: string;
+  senderId: string;
+  subject: string;
+  status: BroadcastStatus;
+  // Grows with every edit. An approval is for one revision.
+  revision: number;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+// One draft, with the words that people will read.
+export type BroadcastRead = BroadcastSummary & {
+  bodyText: string;
+  bodyHtml: string | null;
+};
+
+type Failure = { ok: false; error: ServiceError };
+
+function fail(code: ServiceError["code"], message: string, field?: string): Failure {
+  return { ok: false, error: field === undefined ? { code, message } : { code, message, field } };
+}
+
+const writeScope = () =>
+  fail(
+    "missing_scope",
+    "This API key cannot change broadcasts. Use a key with the broadcasts:write scope.",
+  );
+const readScope = () =>
+  fail(
+    "missing_scope",
+    "This API key cannot read broadcasts. Use a key with the broadcasts:read scope.",
+  );
+const notFound = () =>
+  fail("broadcast_not_found", "No broadcast with this ID. Check the ID and try again.", "id");
+const notDraft = () =>
+  fail(
+    "broadcast_not_draft",
+    "This broadcast was discarded. Only a draft can be changed, discarded or sent for approval. Make a new draft.",
+    "id",
+  );
+const noSender = () =>
+  fail(
+    "sender_not_found",
+    "No sender with this ID in your account. Check the ID and try again.",
+    "senderId",
+  );
+
+const summaryColumns = {
+  id: broadcasts.id,
+  name: broadcasts.name,
+  senderId: broadcasts.senderId,
+  subject: broadcasts.subject,
+  status: broadcasts.status,
+  revision: broadcasts.revision,
+  createdAt: broadcasts.createdAt,
+  updatedAt: broadcasts.updatedAt,
+};
+const readColumns = {
+  ...summaryColumns,
+  bodyText: broadcasts.bodyText,
+  bodyHtml: broadcasts.bodyHtml,
+};
+
+function checkName(value: string): { ok: true; name: string } | Failure {
+  const name = value.trim();
+  if (name.length === 0 || name.length > MAX_BROADCAST_NAME_LENGTH) {
+    return fail(
+      "invalid_broadcast",
+      `The name must be 1 to ${MAX_BROADCAST_NAME_LENGTH} characters. Change it and try again.`,
+      "name",
+    );
+  }
+  if (REFUSED_IN_LINE.test(name)) {
+    return fail(
+      "invalid_broadcast",
+      "The name cannot have line breaks, control characters or characters that change the text direction. Remove them and try again.",
+      "name",
+    );
+  }
+  return { ok: true, name };
+}
+
+function checkSubject(value: string): { ok: true; subject: string } | Failure {
+  const subject = value.trim();
+  if (subject.length === 0 || subject.length > MAX_BROADCAST_SUBJECT_LENGTH) {
+    return fail(
+      "invalid_broadcast",
+      `The subject must be 1 to ${MAX_BROADCAST_SUBJECT_LENGTH} characters. Change it and try again.`,
+      "subject",
+    );
+  }
+  if (REFUSED_IN_LINE.test(subject)) {
+    return fail(
+      "invalid_broadcast",
+      "The subject cannot have line breaks, control characters or characters that change the text direction. Remove them and try again.",
+      "subject",
+    );
+  }
+  return { ok: true, subject };
+}
+
+function checkText(value: string): { ok: true; text: string } | Failure {
+  if (value.trim().length === 0 || value.length > MAX_BROADCAST_TEXT_LENGTH) {
+    return fail(
+      "invalid_broadcast",
+      `The text must be 1 to ${MAX_BROADCAST_TEXT_LENGTH} characters. Change it and try again.`,
+      "bodyText",
+    );
+  }
+  if (REFUSED_IN_BODY.test(value)) {
+    return fail(
+      "invalid_broadcast",
+      "The text cannot have control characters. Only line breaks and tabs are allowed. Remove them and try again.",
+      "bodyText",
+    );
+  }
+  return { ok: true, text: value };
+}
+
+function checkHtml(value: string): { ok: true; html: string } | Failure {
+  if (value.trim().length === 0 || value.length > MAX_BROADCAST_HTML_LENGTH) {
+    return fail(
+      "invalid_broadcast",
+      `The HTML must be 1 to ${MAX_BROADCAST_HTML_LENGTH} characters, or null. Change it and try again.`,
+      "bodyHtml",
+    );
+  }
+  if (REFUSED_IN_BODY.test(value)) {
+    return fail(
+      "invalid_broadcast",
+      "The HTML cannot have control characters. Only line breaks and tabs are allowed. Remove them and try again.",
+      "bodyHtml",
+    );
+  }
+  return { ok: true, html: value };
+}
+
+export type CreateBroadcastDraftInput = {
+  name: string;
+  senderId: string;
+  subject: string;
+  bodyText: string;
+  bodyHtml?: string | null | undefined;
+  // A repeat of the same key in the same account gives the first draft.
+  idempotencyKey?: string | undefined;
+};
+
+export type CreateBroadcastDraftResult =
+  // `created` is false when the same Idempotency-Key already made this draft.
+  { ok: true; created: boolean; broadcast: BroadcastRead } | Failure;
+
+const IDEMPOTENCY_CONSTRAINT = "broadcasts_account_id_idempotency_key_key";
+
+function uniqueViolation(error: unknown): string | null {
+  const cause = (error as { cause?: unknown } | null)?.cause ?? error;
+  const pg = cause as { code?: unknown; constraint_name?: unknown } | null;
+  return pg?.code === "23505" && typeof pg.constraint_name === "string" ? pg.constraint_name : null;
+}
+
+// Makes a draft (D-101). It needs `broadcasts:write`. The draft says who it comes from, what the
+// subject is and what the text is. It does not need a verified domain yet, so an agent can
+// prepare while DNS waits: the check comes when a person is asked to approve the send. A draft
+// sends nothing and does not need approval.
+export async function createBroadcastDraftAs(
+  db: Db,
+  caller: KeyCaller,
+  input: CreateBroadcastDraftInput,
+): Promise<CreateBroadcastDraftResult> {
+  if (!caller.scopes.includes("broadcasts:write")) return writeScope();
+  const stopped = await checkWriteLimit(db, caller);
+  if (stopped) return { ok: false, error: stopped };
+
+  const name = checkName(input.name);
+  if (!name.ok) return name;
+  const subject = checkSubject(input.subject);
+  if (!subject.ok) return subject;
+  const text = checkText(input.bodyText);
+  if (!text.ok) return text;
+  let html: string | null = null;
+  if (input.bodyHtml !== undefined && input.bodyHtml !== null) {
+    const checked = checkHtml(input.bodyHtml);
+    if (!checked.ok) return checked;
+    html = checked.html;
+  }
+
+  const { accountId } = caller;
+  const key = input.idempotencyKey;
+  const findByKey = async () => {
+    if (key === undefined) return undefined;
+    const [row] = await db
+      .select(readColumns)
+      .from(broadcasts)
+      .where(and(eq(broadcasts.accountId, accountId), eq(broadcasts.idempotencyKey, key)));
+    return row;
+  };
+
+  if (!SENDER_ID.test(input.senderId)) return noSender();
+  const [sender] = await db
+    .select({ id: senderIdentities.id })
+    .from(senderIdentities)
+    .where(and(eq(senderIdentities.accountId, accountId), eq(senderIdentities.id, input.senderId)));
+  if (!sender) return noSender();
+
+  const earlier = await findByKey();
+  if (earlier) return { ok: true, created: false, broadcast: earlier };
+
+  try {
+    const row = await db.transaction(async (tx) => {
+      const [made] = await tx
+        .insert(broadcasts)
+        .values({
+          accountId,
+          name: name.name,
+          senderId: input.senderId,
+          subject: subject.subject,
+          bodyText: text.text,
+          bodyHtml: html,
+          ...(key === undefined ? {} : { idempotencyKey: key }),
+        })
+        .returning(readColumns);
+      if (!made) throw new Error("The draft was not saved.");
+      await tx.insert(activityLogEntries).values({
+        accountId,
+        actorType: "key",
+        actorId: caller.keyId,
+        action: "broadcast.created",
+        targetType: "broadcast",
+        targetId: made.id,
+      });
+      return made;
+    });
+    return { ok: true, created: true, broadcast: row };
+  } catch (error) {
+    // Two calls with the same key at the same moment: the second gets the first draft.
+    if (uniqueViolation(error) === IDEMPOTENCY_CONSTRAINT) {
+      const existing = await findByKey();
+      if (existing) return { ok: true, created: false, broadcast: existing };
+    }
+    throw error;
+  }
+}
+
+export type ListBroadcastsInput = {
+  limit?: number;
+  // The `nextCursor` of the page before.
+  cursor?: string;
+  status?: BroadcastStatus;
+  // Only drafts made at or after this time.
+  since?: Date;
+  // Only drafts made before this time.
+  until?: Date;
+};
+
+export type ListBroadcastsResult =
+  { ok: true; broadcasts: BroadcastSummary[]; nextCursor: string | null } | Failure;
+
+// Lists the broadcasts of the caller's account, newest first, one page at a time (D-101). It needs
+// `broadcasts:read`. The list shows no body: read one broadcast to see its words. Reading is not
+// written to the activity log (D-054).
+export async function listBroadcastsAs(
+  db: Db,
+  caller: KeyCaller,
+  input: ListBroadcastsInput,
+): Promise<ListBroadcastsResult> {
+  if (!caller.scopes.includes("broadcasts:read")) return readScope();
+  const request = readPage(input, BROADCAST_ID);
+  if (!request.ok) return request;
+  const { limit, after } = request;
+
+  const rows = await db
+    .select({ ...summaryColumns, createdAtText: timeText(broadcasts.createdAt) })
+    .from(broadcasts)
+    .where(
+      and(
+        eq(broadcasts.accountId, caller.accountId),
+        input.status === undefined ? undefined : eq(broadcasts.status, input.status),
+        input.since === undefined ? undefined : gte(broadcasts.createdAt, input.since),
+        input.until === undefined ? undefined : lt(broadcasts.createdAt, input.until),
+        after === null
+          ? undefined
+          : sql`(${broadcasts.createdAt}, ${broadcasts.id}) < (${after.time}::timestamptz, ${after.id})`,
+      ),
+    )
+    // The ID only breaks a tie between two drafts made in the same microsecond.
+    .orderBy(desc(broadcasts.createdAt), desc(broadcasts.id))
+    .limit(limit + 1);
+
+  const page = rows.slice(0, limit);
+  const last = page[page.length - 1];
+  const nextCursor =
+    rows.length > limit && last !== undefined ? encodeCursor(last.createdAtText, last.id) : null;
+  return {
+    ok: true,
+    broadcasts: page.map(({ createdAtText: _time, ...broadcast }) => broadcast),
+    nextCursor,
+  };
+}
+
+export type GetBroadcastResult = { ok: true; broadcast: BroadcastRead } | Failure;
+
+// Reads one broadcast of the caller's account, with its words (D-101). It needs `broadcasts:read`.
+// A broadcast of another account gets the same answer as one that does not exist.
+export async function getBroadcastAs(
+  db: Db,
+  caller: KeyCaller,
+  input: { broadcastId: string },
+): Promise<GetBroadcastResult> {
+  if (!caller.scopes.includes("broadcasts:read")) return readScope();
+  if (!BROADCAST_ID.test(input.broadcastId)) return notFound();
+  const [row] = await db
+    .select(readColumns)
+    .from(broadcasts)
+    .where(and(eq(broadcasts.accountId, caller.accountId), eq(broadcasts.id, input.broadcastId)));
+  if (!row) return notFound();
+  return { ok: true, broadcast: row };
+}
+
+export type UpdateBroadcastDraftInput = {
+  broadcastId: string;
+  name?: string | undefined;
+  senderId?: string | undefined;
+  subject?: string | undefined;
+  bodyText?: string | undefined;
+  // `null` takes the HTML away. Leave it out to keep it.
+  bodyHtml?: string | null | undefined;
+};
+
+export type ChangeBroadcastResult =
+  // `changed` is false when nothing was different. Nothing was written then, and the revision
+  // stays, so an approval for it still holds.
+  { ok: true; changed: boolean; broadcast: BroadcastRead } | Failure;
+
+// Changes a draft (D-101). It needs `broadcasts:write`. Only the fields that are given change.
+// A change makes a new revision, so an approval that a person gave for the old words does not
+// cover the new ones. A broadcast that was discarded cannot change.
+export async function updateBroadcastDraftAs(
+  db: Db,
+  caller: KeyCaller,
+  input: UpdateBroadcastDraftInput,
+): Promise<ChangeBroadcastResult> {
+  if (!caller.scopes.includes("broadcasts:write")) return writeScope();
+  const stopped = await checkWriteLimit(db, caller);
+  if (stopped) return { ok: false, error: stopped };
+  if (!BROADCAST_ID.test(input.broadcastId)) return notFound();
+
+  const changes: Partial<{
+    name: string;
+    senderId: string;
+    subject: string;
+    bodyText: string;
+    bodyHtml: string | null;
+  }> = {};
+  if (input.name !== undefined) {
+    const checked = checkName(input.name);
+    if (!checked.ok) return checked;
+    changes.name = checked.name;
+  }
+  if (input.subject !== undefined) {
+    const checked = checkSubject(input.subject);
+    if (!checked.ok) return checked;
+    changes.subject = checked.subject;
+  }
+  if (input.bodyText !== undefined) {
+    const checked = checkText(input.bodyText);
+    if (!checked.ok) return checked;
+    changes.bodyText = checked.text;
+  }
+  if (input.bodyHtml !== undefined) {
+    if (input.bodyHtml === null) changes.bodyHtml = null;
+    else {
+      const checked = checkHtml(input.bodyHtml);
+      if (!checked.ok) return checked;
+      changes.bodyHtml = checked.html;
+    }
+  }
+  if (input.senderId !== undefined) {
+    if (!SENDER_ID.test(input.senderId)) return noSender();
+    changes.senderId = input.senderId;
+  }
+  if (Object.keys(changes).length === 0) {
+    return fail(
+      "invalid_broadcast",
+      "Send at least one field to change: name, senderId, subject, bodyText or bodyHtml.",
+    );
+  }
+
+  const { accountId } = caller;
+  return db.transaction(async (tx): Promise<ChangeBroadcastResult> => {
+    // The row is locked, so an edit and a request for approval cannot cross.
+    const [before] = await tx
+      .select(readColumns)
+      .from(broadcasts)
+      .where(and(eq(broadcasts.accountId, accountId), eq(broadcasts.id, input.broadcastId)))
+      .for("update");
+    if (!before) return notFound();
+    if (before.status !== "draft") return notDraft();
+
+    if (changes.senderId !== undefined && changes.senderId !== before.senderId) {
+      const [sender] = await tx
+        .select({ id: senderIdentities.id })
+        .from(senderIdentities)
+        .where(
+          and(eq(senderIdentities.accountId, accountId), eq(senderIdentities.id, changes.senderId)),
+        );
+      if (!sender) return noSender();
+    }
+
+    const different =
+      (changes.name !== undefined && changes.name !== before.name) ||
+      (changes.senderId !== undefined && changes.senderId !== before.senderId) ||
+      (changes.subject !== undefined && changes.subject !== before.subject) ||
+      (changes.bodyText !== undefined && changes.bodyText !== before.bodyText) ||
+      (changes.bodyHtml !== undefined && changes.bodyHtml !== before.bodyHtml);
+    if (!different) return { ok: true, changed: false, broadcast: before };
+
+    const [after] = await tx
+      .update(broadcasts)
+      .set({ ...changes, revision: sql`${broadcasts.revision} + 1`, updatedAt: new Date() })
+      .where(and(eq(broadcasts.accountId, accountId), eq(broadcasts.id, input.broadcastId)))
+      .returning(readColumns);
+    if (!after) return notFound();
+    await tx.insert(activityLogEntries).values({
+      accountId,
+      actorType: "key",
+      actorId: caller.keyId,
+      action: "broadcast.updated",
+      targetType: "broadcast",
+      targetId: after.id,
+    });
+    return { ok: true, changed: true, broadcast: after };
+  });
+}
+
+// Drops a draft (D-101). It needs `broadcasts:write`. The row stays with the status `discarded`,
+// so the activity log and any approval still point at it, and a discarded broadcast never sends.
+// Safe to repeat.
+export async function discardBroadcastAs(
+  db: Db,
+  caller: KeyCaller,
+  input: { broadcastId: string },
+): Promise<ChangeBroadcastResult> {
+  if (!caller.scopes.includes("broadcasts:write")) return writeScope();
+  const stopped = await checkWriteLimit(db, caller);
+  if (stopped) return { ok: false, error: stopped };
+  if (!BROADCAST_ID.test(input.broadcastId)) return notFound();
+  const { accountId } = caller;
+  return db.transaction(async (tx): Promise<ChangeBroadcastResult> => {
+    const [changed] = await tx
+      .update(broadcasts)
+      .set({ status: "discarded", updatedAt: new Date() })
+      .where(
+        and(
+          eq(broadcasts.accountId, accountId),
+          eq(broadcasts.id, input.broadcastId),
+          eq(broadcasts.status, "draft"),
+        ),
+      )
+      .returning(readColumns);
+    if (changed) {
+      await tx.insert(activityLogEntries).values({
+        accountId,
+        actorType: "key",
+        actorId: caller.keyId,
+        action: "broadcast.discarded",
+        targetType: "broadcast",
+        targetId: changed.id,
+      });
+      return { ok: true, changed: true, broadcast: changed };
+    }
+    const [row] = await tx
+      .select(readColumns)
+      .from(broadcasts)
+      .where(and(eq(broadcasts.accountId, accountId), eq(broadcasts.id, input.broadcastId)));
+    if (!row) return notFound();
+    return { ok: true, changed: false, broadcast: row };
+  });
+}
+
+// How many contacts a broadcast would reach today: the people with a stored opt-in who are not
+// suppressed. An unsubscribe, a bounce and a complaint all keep marketing away (CLAUDE.md,
+// rule 4). The number is shown to the person who approves. The real list is made at send time.
+async function countAudience(db: Pick<Db, "select">, accountId: string): Promise<number> {
+  const [row] = await db
+    .select({ people: count() })
+    .from(contacts)
+    .where(
+      and(
+        eq(contacts.accountId, accountId),
+        eq(contacts.subscriptionStatus, "subscribed"),
+        sql`not exists (
+          select 1 from suppressions s
+          where s.account_id = ${contacts.accountId} and s.email = ${contacts.email}
+        )`,
+      ),
+    );
+  return row?.people ?? 0;
+}
+
+export type RequestBroadcastSendResult =
+  | {
+      ok: true;
+      approvalId: string;
+      approvalStatus: "pending" | "approved" | "rejected";
+      // False when the same revision already had an open request. That request is returned.
+      created: boolean;
+      // How many people had a stored opt-in and no suppression when the request was made.
+      recipients: number;
+      broadcast: BroadcastRead;
+    }
+  | Failure;
+
+// Asks a person to approve sending a draft (D-101, D-098). It needs `broadcasts:write`. This does
+// not send: it only saves a request of kind `broadcast_send` for exactly this revision, and a
+// person decides. The request is refused when the sender's domain is not verified or when nobody
+// has a stored opt-in, so a person is never asked to approve something that cannot send. A key in
+// the mode `blocked` may not ask. Asking again for the same revision gives the same request.
+export async function requestBroadcastSendAs(
+  db: Db,
+  caller: KeyCaller,
+  input: { broadcastId: string },
+): Promise<RequestBroadcastSendResult> {
+  if (!caller.scopes.includes("broadcasts:write")) return writeScope();
+  const stopped = await checkWriteLimit(db, caller);
+  if (stopped) return { ok: false, error: stopped };
+  if (!BROADCAST_ID.test(input.broadcastId)) return notFound();
+  if (!mayAskApproval(caller)) {
+    return fail(
+      "approval_required",
+      "A broadcast send needs a person to approve it, and this API key cannot ask for approval. Ask a person to send it, or use a key that can ask.",
+    );
+  }
+
+  const { accountId } = caller;
+  const [row] = await db
+    .select(readColumns)
+    .from(broadcasts)
+    .where(and(eq(broadcasts.accountId, accountId), eq(broadcasts.id, input.broadcastId)));
+  if (!row) return notFound();
+  if (row.status !== "draft") return notDraft();
+
+  const [domain] = await db
+    .select({ status: domains.status })
+    .from(senderIdentities)
+    .innerJoin(
+      domains,
+      and(
+        eq(domains.accountId, senderIdentities.accountId),
+        eq(domains.id, senderIdentities.domainId),
+      ),
+    )
+    .where(and(eq(senderIdentities.accountId, accountId), eq(senderIdentities.id, row.senderId)));
+  if (domain?.status !== "verified") {
+    return fail(
+      "sender_domain_not_verified",
+      "The sending domain of this broadcast is not verified. Finish the domain setup, or choose another sender, then ask again.",
+      "senderId",
+    );
+  }
+
+  const recipients = await countAudience(db, accountId);
+  if (recipients === 0) {
+    return fail(
+      "broadcast_no_recipients",
+      "Nobody has a stored opt-in and no suppression, so there is nobody to send this to. Add subscribed contacts first.",
+    );
+  }
+
+  const asked = await openApproval(db, {
+    accountId,
+    actor: { type: "key", id: caller.keyId },
+    kind: "broadcast_send",
+    subjectType: "broadcast",
+    subjectId: `${row.id}.r${row.revision}`,
+    summary: `Send the broadcast "${row.name}" (version ${row.revision}) to ${recipients} ${
+      recipients === 1 ? "person" : "people"
+    } who opted in.`,
+  });
+  if (!asked.ok) return asked;
+  return {
+    ok: true,
+    approvalId: asked.approvalId,
+    approvalStatus: asked.status,
+    created: asked.created,
+    recipients,
+    broadcast: row,
+  };
+}

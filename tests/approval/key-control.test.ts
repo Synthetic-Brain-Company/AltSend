@@ -43,7 +43,7 @@ describe("key control: only a person can resume a key or change its controls", (
     const index = read(join(root, "apps/api/src/index.ts"));
     expect(index).not.toMatch(/resumeKeyAs|updateKeyControlsAs/);
     const app = read(join(root, "apps/api/src/app.ts"));
-    expect(app).not.toMatch(/resumeKey|updateKeyControls|deps\.(resume|update)/);
+    expect(app).not.toMatch(/resumeKey|updateKeyControls|deps\.(resume|updateKey)/);
   });
 
   it("lets only an owner or an admin person run them, and never a key", () => {

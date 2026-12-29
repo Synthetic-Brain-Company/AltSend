@@ -104,6 +104,24 @@ function makeFakes(options: { caller?: KeyCaller; get?: AppDeps["get"] } = {}): 
     getDomainRecords: async () => {
       throw new Error("This test must not read domain records.");
     },
+    createBroadcast: async () => {
+      throw new Error("This test must not make a broadcast.");
+    },
+    listBroadcasts: async () => {
+      throw new Error("This test must not list broadcasts.");
+    },
+    getBroadcast: async () => {
+      throw new Error("This test must not read a broadcast.");
+    },
+    updateBroadcast: async () => {
+      throw new Error("This test must not change a broadcast.");
+    },
+    discardBroadcast: async () => {
+      throw new Error("This test must not discard a broadcast.");
+    },
+    requestBroadcastSend: async () => {
+      throw new Error("This test must not ask for a broadcast send.");
+    },
     createKey: async () => {
       throw new Error("This test must not make a key.");
     },

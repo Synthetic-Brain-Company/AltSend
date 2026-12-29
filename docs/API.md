@@ -1284,6 +1284,169 @@ A removed domain never sends again. Emails that were queued before the removal a
 | 503 | `domain_service_unavailable` | SES could not delete the domain. Nothing changed and the approval is still good. Call again later. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
+## `POST /v1/broadcasts`
+
+Makes a broadcast draft: one marketing email that is prepared now and sent to many people later. Scope: `broadcasts:write` (D-101). **A draft sends nothing and needs no approval.** A send needs a person to approve it first (see `POST /v1/broadcasts/{id}/request-send`).
+
+**Body**
+
+```json
+{
+  "name": "December news",
+  "senderId": "snd_...",
+  "subject": "What is new in December",
+  "bodyText": "Hello. Here is the news.",
+  "bodyHtml": "<p>Hello. Here is the news.</p>"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `name` | Required. 1 to 100 characters. For people to tell broadcasts apart. It is not the subject. |
+| `senderId` | Required. A sender of your account (`GET /v1/senders`). The domain does not have to be verified yet. |
+| `subject` | Required. 1 to 200 characters, on one line. |
+| `bodyText` | Required. The plain text version, 1 to 100,000 characters. |
+| `bodyHtml` | Optional. The HTML version, 1 to 200,000 characters, or `null`. |
+
+A name or a subject cannot have a line break, another control character or a character that changes the text direction. A body can have line breaks and tabs, and no other control character. The unsubscribe link and headers are added when the broadcast is sent. Do not add your own.
+
+**Safe to repeat.** Send an `Idempotency-Key` header (1 to 255 visible characters). The same key in the same account gives the first draft again.
+
+**Answer: `201 Created`** for a new draft, or **`200 OK`** with `"created": false` for a repeat.
+
+```json
+{
+  "id": "bct_...",
+  "name": "December news",
+  "senderId": "snd_...",
+  "subject": "What is new in December",
+  "status": "draft",
+  "revision": 1,
+  "createdAt": "2026-12-22T09:00:00.000Z",
+  "updatedAt": "2026-12-22T09:00:00.000Z",
+  "bodyText": "Hello. Here is the news.",
+  "bodyHtml": "<p>Hello. Here is the news.</p>",
+  "created": true
+}
+```
+
+- `status` is `draft`, or `discarded` for a draft that was dropped.
+- `revision` starts at 1 and grows with every change. An approval is for one revision.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `key_paused` | The key is paused. |
+| 403 | `missing_scope` | The key has no `broadcasts:write` scope. This is checked before the body. |
+| 400 | `invalid_request` | The body is not JSON, a field has the wrong type, a field is missing, a field that we do not know is in it, or the `Idempotency-Key` is not valid. The `field` names it. |
+| 400 | `invalid_broadcast` | A name, subject, text or HTML that is empty, too long or has a character that is not allowed. The `field` names it. |
+| 404 | `sender_not_found` | No sender with this ID in your account. A sender of another account gets the same answer. The `field` is `senderId`. |
+| 429 | `key_limit_reached` | The key used its daily limit (D-100). |
+| 413 | `request_too_large` | The body is over the limit. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET, POST`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `GET /v1/broadcasts`
+
+Lists the broadcasts of your account, newest first, one page at a time. Scope: `broadcasts:read` (D-101). The list shows no words: read one broadcast to see them. Reading is not written to the activity log.
+
+**Query.** All fields are optional. A name we do not know is refused, and so is a name that comes twice.
+
+| Field | Meaning |
+|---|---|
+| `limit` | How many in a page: a whole number from 1 to 100. The default is 20. |
+| `cursor` | The `nextCursor` of the page before. Send it as it is. |
+| `status` | `draft` or `discarded`. Leave it out for both. |
+| `since` | Only broadcasts made at or after this time (UTC, `2026-12-22T09:00:00Z`). |
+| `until` | Only broadcasts made before this time. |
+
+**Answer: `200 OK`.** `{ "data": [ ... ], "nextCursor": null }`. Each entry has `id`, `name`, `senderId`, `subject`, `status`, `revision`, `createdAt` and `updatedAt`.
+
+**Errors:** `401 invalid_key`, `403 key_paused`, `403 missing_scope` (no `broadcasts:read`), `400 invalid_request`, `400 invalid_limit`, `400 invalid_cursor`, `500 internal_error`.
+
+## `GET /v1/broadcasts/{id}`
+
+Reads one broadcast of your account, with its words. Scope: `broadcasts:read` (D-101).
+
+**Answer: `200 OK`.** The same fields as `POST /v1/broadcasts`, without `created`.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `broadcasts:read` scope. This is checked before the ID. |
+| 404 | `broadcast_not_found` | No broadcast with this ID in your account. A broadcast of another account, and an ID that cannot be one of ours, get the same answer. The `field` is `id`. |
+| 404 | `not_found` | Another method that is not `PATCH` or `DELETE`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `PATCH /v1/broadcasts/{id}`
+
+Changes a draft. Scope: `broadcasts:write` (D-101). Send only the fields to change: `name`, `senderId`, `subject`, `bodyText` and `bodyHtml` (`null` takes the HTML away). The values follow the same rules as `POST /v1/broadcasts`.
+
+**Answer: `200 OK`.** The draft, as in `GET /v1/broadcasts/{id}`, plus `changed`. A change that makes a difference gives a new `revision` and `"changed": true`. A change that sets the same values writes nothing, keeps the revision and answers `"changed": false`.
+
+**An edit needs a new approval.** An approval is for one revision. If a person approved revision 1 and you change the words, the new revision 2 has no approval, and you have to ask again.
+
+**Errors.** The same as `POST /v1/broadcasts`, and:
+
+| Status | Code | When |
+|---|---|---|
+| 404 | `broadcast_not_found` | No broadcast with this ID in your account. The `field` is `id`. |
+| 409 | `broadcast_not_draft` | The broadcast was discarded. |
+| 400 | `invalid_broadcast` | Also when no field is sent at all. |
+
+## `DELETE /v1/broadcasts/{id}`
+
+Discards a draft. Scope: `broadcasts:write` (D-101). The row stays with the status `discarded`, so the activity log and any approval still point at it. A discarded broadcast never sends and cannot change. Safe to repeat.
+
+**Answer: `200 OK`.** The broadcast, plus `changed`. `changed` is `false` when it was already discarded.
+
+**Errors:** `401 invalid_key`, `403 key_paused`, `403 missing_scope` (no `broadcasts:write`), `404 broadcast_not_found`, `429 key_limit_reached`, `500 internal_error`.
+
+## `POST /v1/broadcasts/{id}/request-send`
+
+Asks a person to approve sending a draft. Scope: `broadcasts:write` (D-101, D-098). **This route cannot send, and it cannot approve.** It saves a request of the kind `broadcast_send` for exactly this revision and answers `202 Accepted`. A person who is an owner or an admin decides, in the dashboard (not built yet). **Nothing sends a broadcast yet.** The send is a later piece. It will use this approval, once.
+
+Before it saves a request, it checks that a person could approve something real:
+
+- The broadcast is a draft.
+- The domain of its sender is `verified`.
+- At least one contact has a stored opt-in and is not suppressed. An unsubscribe, a bounce and a complaint all keep marketing away.
+
+**Answer: `202 Accepted`.**
+
+```json
+{
+  "id": "bct_...",
+  "revision": 1,
+  "status": "draft",
+  "recipients": 1204,
+  "approval": { "id": "apr_...", "status": "pending" }
+}
+```
+
+`recipients` is how many people qualify now. The real list is made when the broadcast is sent. Asking again for the same revision gives the same request. You can follow it with `GET /v1/approvals/{id}`.
+
+A key whose `approvalMode` is `blocked` cannot ask (D-100): the answer is `409 approval_required` and no request is saved.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `key_paused` | The key is paused. |
+| 403 | `missing_scope` | The key has no `broadcasts:write` scope. This is checked before the ID. |
+| 404 | `broadcast_not_found` | No broadcast with this ID in your account. The `field` is `id`. |
+| 409 | `broadcast_not_draft` | The broadcast was discarded. |
+| 403 | `sender_domain_not_verified` | The domain of the sender is not verified. Finish the domain setup, or change the sender. The `field` is `senderId`. |
+| 409 | `broadcast_no_recipients` | Nobody has a stored opt-in and no suppression. |
+| 409 | `approval_required` | The key is in the mode `blocked` and may not ask a person. |
+| 429 | `key_limit_reached` | The key used its daily limit (D-100). |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
 ## `POST /v1/contacts`
 
 Adds a contact, or finds the one you already have (D-056). Scope: `contacts:write`. Recording that a person agreed to marketing mail needs a second scope, `contacts:subscribe`.
