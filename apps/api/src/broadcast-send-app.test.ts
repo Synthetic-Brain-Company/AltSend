@@ -48,6 +48,12 @@ function makeApp(
     getBroadcastResults: async () => {
       throw new Error("This test must not read broadcast results.");
     },
+    blockAddress: async () => {
+      throw new Error("This test must not block an address.");
+    },
+    unsubscribeContact: async () => {
+      throw new Error("This test must not unsubscribe a contact.");
+    },
     sendBroadcast:
       options.sendBroadcast ??
       (async (caller, input) => {

@@ -2,6 +2,38 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-108: Address control: block an address, unsubscribe a contact
+
+**Date:** 2026-12-29
+**Status:** Proposed. First of five pieces that Mridu asked for with "Pick next five". It starts from `main`. Please review once.
+
+**Why.** The only blocks that a customer could make were the ones that we made: an unsubscribe through the link, a bounce or a complaint. A customer whose own system got a request, such as "stop writing to me" in a reply, had no way to say so to us.
+
+**What it does**
+- **`POST /v1/suppressions`** (scope `contacts:write`) blocks all mail to one address. The reason is `manual`, which already existed, and the scope is `all` (D-016).
+- **`POST /v1/contacts/{id}/unsubscribe`** (scope `contacts:write`) unsubscribes one contact. It blocks marketing only and turns the contact `unsubscribed`.
+- Both go through `suppressAddress`, the one function that writes a suppression. It is safe to repeat. It widens an unsubscribe to all mail, and nothing else. It never removes or narrows a block.
+- **No route removes a block.** A source test checks that no code deletes a suppression and no route is a delete on suppressions.
+- The activity log gets the same entries as for the link: `address.suppressed` and `contact.unsubscribed`, with the key as the actor and IDs as targets. Never an address.
+- A key's daily limit of changes (D-100) counts both. A contact of another account answers `404`, like an unknown one.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** Both actions only stop mail. Neither sends, queues, approves or releases anything. A source test checks that the code has no call to send, queue or approve.
+- **Transactional mail is never held.** `POST /v1/contacts/{id}/unsubscribe` blocks marketing only. `POST /v1/suppressions` blocks all mail, which is its purpose: a suppressed address may stop transactional mail (CLAUDE.md, rule 3).
+
+**Old tests changed on purpose.** `tests/approval/contact-changes.test.ts` lists the exact contact routes that change data. It now lists `POST /v1/contacts/:id/unsubscribe`, and its title says "these routes". Nothing is loosened: any other new route still fails the test. Two tests said that `POST /v1/suppressions` answers `405` with `Allow: GET`. That was true until now. `apps/api/src/list-suppressions-app.test.ts` and `apps/api/src/list-suppressions.workers.test.ts` now expect `Allow: GET, POST`, and check the other methods (`PUT`, `DELETE`, `PATCH`) for the `405`.
+
+**Not done**
+- Removing a block. By the rule, nothing re-adds a suppressed address. A person may need a way to undo a mistake (for example a manual block by a wrong key). That needs a decision and a person's approval path.
+- A block of many addresses in one call, and a block that expires.
+
+**Known limit.** A key with `contacts:write` can block any address of its account. A wrong block cannot be undone through the API.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should a person (not a key) be able to remove a manual block, with an approval? Default: not now, nothing removes a block.
+2. Should blocking need its own scope instead of `contacts:write`? Default: no, `contacts:write`.
+3. Should a block of an address that is a contact also turn the contact `unsubscribed`? Default: no. The block already stops all mail.
+
 ## D-107: Broadcast results: the end of a broadcast and what happened to its emails
 
 **Date:** 2026-12-29

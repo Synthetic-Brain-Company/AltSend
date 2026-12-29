@@ -465,7 +465,7 @@ A time is in UTC, to the second, with up to three digits after it: `2026-12-22T0
 | 400 | `invalid_request` | A query name that we do not know, a name that comes twice, a `limit` that is not digits, a `reason` or `scope` that we do not know, or a `cursor` that is too long. The `field` names it. |
 | 400 | `invalid_limit` | The `limit` is below 1 or above 100. The `field` is `limit`. |
 | 400 | `invalid_cursor` | The `cursor` is not one that we gave you. The `field` is `cursor`. |
-| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
+| 405 | `method_not_allowed` | Another method (not `GET` or `POST`). The `Allow` header says `GET, POST`. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `GET /v1/suppressions/{id}`
@@ -496,6 +496,48 @@ Reads one suppressed address of your account by its ID. Scope: `contacts:read` (
 | 403 | `missing_scope` | The key has no `contacts:read` scope. This is checked before the ID. |
 | 404 | `suppression_not_found` | No suppression with this ID in your account. A suppression of another account, and an ID that cannot be one of ours, get the same answer. The `field` is `id`. This is a new code. |
 | 404 | `not_found` | Another method. Nothing else is on this path yet. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `POST /v1/suppressions`
+
+Blocks all mail to one address, by hand (D-108). Scope: `contacts:write`. It only adds a block. **No route removes a block**: nothing re-adds a suppressed address.
+
+**Request**
+
+```json
+{ "email": "blocked@example.org" }
+```
+
+**Answer:** `201 Created` when the block is new, `200 OK` when the address was already blocked. The body is the suppression, the same shape as `GET /v1/suppressions/{id}`.
+
+```json
+{
+  "id": "sup_...",
+  "email": "blocked@example.org",
+  "reason": "manual",
+  "scope": "all",
+  "createdAt": "2026-12-29T09:00:00.000Z"
+}
+```
+
+- The reason is `manual` and the scope is `all`. Transactional and marketing mail both stop (D-016).
+- The address is saved in lower case, trimmed.
+- It is safe to repeat, so it does not read an `Idempotency-Key`. The second call gives the same suppression.
+- **An address that is already blocked is not changed, with one exception.** An earlier unsubscribe blocked marketing only. It widens to all mail, and the reason becomes `manual`. A bounce or a complaint stays as it is.
+- It does not change the contact. A blocked address that is also a contact stays in your contacts. Mail to it is refused.
+- The activity log gets `address.suppressed`, with the key as the actor and the suppression ID as the target. It never holds the address.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `contacts:write` scope. |
+| 400 | `invalid_request` | The body is not JSON, is not an object, has no `email`, has an `email` that is not text, or has a field that we do not know. The `field` names it. |
+| 400 | `invalid_email` | The address is not valid. The `field` is `email`. |
+| 413 | `request_too_large` | The body is too big. |
+| 429 | `key_limit_reached` | The key reached its limit of changes for today (D-100). |
+| 405 | `method_not_allowed` | Another method on this path. The `Allow` header says `GET, POST`. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `GET /v1/streams`
@@ -1758,6 +1800,38 @@ A person who is an owner or an admin decides, in the dashboard (not built yet). 
 | 409 | `approval_required` | The list needs a person, and the key is in the mode `blocked`. |
 | 429 | `key_limit_reached` | The key used its daily limit (D-100). |
 | 413 | `request_too_large` | The body is over the limit. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `POST /v1/contacts/{id}/unsubscribe`
+
+Unsubscribes one contact on request (D-108). Scope: `contacts:write`. Use it when your own system got the request, for example from a reply or a support ticket. It has no body.
+
+**Answer:** `201 Created` when the unsubscribe is new, `200 OK` when the contact was already blocked. The body is the suppression, the same shape as `GET /v1/suppressions/{id}`.
+
+```json
+{
+  "id": "sup_...",
+  "email": "person@example.org",
+  "reason": "unsubscribe",
+  "scope": "marketing",
+  "createdAt": "2026-12-29T09:00:00.000Z"
+}
+```
+
+- **It stops marketing only.** Transactional mail still goes. A person who wants no mail at all needs `POST /v1/suppressions`.
+- The contact turns `unsubscribed`. A person who unsubscribed can still be a contact. Nothing re-subscribes them: a contact that is suppressed cannot be subscribed again (D-016).
+- **It never widens a block.** A contact whose address is already blocked for all mail (a bounce, a complaint or a manual block) stays blocked for all mail, and the answer is `200` with that suppression.
+- It is safe to repeat, so it does not read an `Idempotency-Key`.
+- The activity log gets `address.suppressed` and `contact.unsubscribed`, with the key as the actor and IDs as the targets. It never holds the address.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `contacts:write` scope. This is checked before the ID. |
+| 404 | `contact_not_found` | No contact with this ID in your account. A contact of another account, and an ID that cannot be one of ours, get the same answer. The `field` is `id`. |
+| 429 | `key_limit_reached` | The key reached its limit of changes for today (D-100). |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `DELETE /v1/contacts/{id}`

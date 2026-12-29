@@ -96,14 +96,19 @@ describe("a big import and a delete of a contact need a person", () => {
     expect(body.indexOf("from(suppressions)")).toBeLessThan(body.indexOf(".insert(contacts)"));
   });
 
-  it("has only these two routes for contact changes, and no route that approves", () => {
+  it("has only these routes for contact changes, and no route that approves", () => {
     const app = read(join(root, "apps/api/src/app.ts"));
     const routes = [...app.matchAll(/app\.(get|post|put|patch|delete|all)\(\s*"([^"]+)"/g)].map(
       (match) => `${match[1]?.toUpperCase()} ${match[2]}`,
     );
     expect(
       routes.filter((route) => /^(POST|PUT|PATCH|DELETE) \/v1\/contacts/.test(route)).sort(),
-    ).toEqual(["DELETE /v1/contacts/:id", "POST /v1/contacts", "POST /v1/contacts/import"]);
+    ).toEqual([
+      "DELETE /v1/contacts/:id",
+      "POST /v1/contacts",
+      "POST /v1/contacts/:id/unsubscribe",
+      "POST /v1/contacts/import",
+    ]);
     expect(
       routes.filter((route) => /approv/.test(route) && /^(POST|PUT|PATCH|DELETE) /.test(route)),
     ).toEqual([]);

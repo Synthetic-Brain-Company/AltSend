@@ -1,4 +1,10 @@
 export {
+  type BlockAddressResult,
+  blockAddressAs,
+  type UnsubscribeContactResult,
+  unsubscribeContactAs,
+} from "./address-control.js";
+export {
   API_KEY_APPROVAL_MODES,
   API_KEY_SCOPES,
   type ApiKeyApprovalMode,
