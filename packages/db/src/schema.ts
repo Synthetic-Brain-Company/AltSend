@@ -331,6 +331,11 @@ export const messages = pgTable(
     // For the email list (D-058): one account's emails, newest first, one page at a time.
     // Postgres reads this index backwards for "newest first".
     index("messages_account_id_created_at_idx").on(t.accountId, t.createdAt, t.id),
+    // For the usage count (D-104): the emails that SES took in a month, for one account. Emails
+    // that were never sent have no time here and are not in the index.
+    index("messages_account_id_sent_at_idx")
+      .on(t.accountId, t.sentAt)
+      .where(sql`${t.sentAt} is not null`),
     // For the emails of one contact (D-078): that contact's emails, newest first.
     index("messages_account_id_contact_id_created_at_idx").on(
       t.accountId,

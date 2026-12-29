@@ -309,3 +309,10 @@ export {
   type UpsertContactResult,
   upsertContactAs,
 } from "./upsert-contact.js";
+export {
+  type GetUsageInput,
+  type GetUsageResult,
+  getUsageAs,
+  monthRange,
+  type UsageView,
+} from "./usage.js";

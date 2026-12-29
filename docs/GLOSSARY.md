@@ -5,7 +5,7 @@
 | Term | Meaning |
 |---|---|
 | Account | A customer workspace. Every query on customer data is scoped to one account. ID prefix `acc_`. |
-| Active contact | An address we emailed in the calendar month. Stored contacts are free. The count comes from send records. |
+| Active contact | An address we emailed in the calendar month. Stored contacts are free. The count comes from send records: an email counts when SES took it (D-104). Read it with `GET /v1/usage`. |
 | Agent | An AI that prepares work. It never sends a broadcast or releases a held send. Shown in violet with the word "Agent". |
 | Agent key | A credential for an agent. It has scopes, limits, an approval mode (`pending_approval` or `blocked`) and a kill switch. Shown once, stored only as a hash. See "Key controls". |
 | Key controls | Three fields on every API key (D-100). `approvalMode`: whether the key may ask a person to approve something. `pausedAt`: the kill switch, which refuses the key on every route until a person resumes it. `dailyWriteLimit`: the most changes the key may make in one UTC day. Sending email is never limited. |
@@ -27,7 +27,7 @@
 | Held job | A queue job that could not run yet because the send limiter had no slot, the stream was paused, or SES said to slow down. The Worker sends a new job with a delay and acknowledges the old one, so a held message is never counted against the queue's `max_retries` (D-032). |
 | API key | A secret that lets a program call the API for one account. It has scopes and no role. Shown once, saved only as a hash (D-034). ID prefix `key_`. |
 | Caller | Who is making a request. For now only a key, with its account, key ID and scopes. The account comes from the caller and never from the request (D-034). |
-| Scope | One thing a key may do. Today: `emails:send`, `emails:read`, `contacts:read`, `contacts:write`, `contacts:subscribe`, `domains:read`, `domains:write`, `activity:read`, `keys:read`, `keys:write`, `broadcasts:read`, `broadcasts:write`, `contacts:delete`, `approvals:read`, `lists:read` and `lists:write`. A key with no matching scope gets `missing_scope`. |
+| Scope | One thing a key may do. Today: `emails:send`, `emails:read`, `contacts:read`, `contacts:write`, `contacts:subscribe`, `domains:read`, `domains:write`, `activity:read`, `keys:read`, `keys:write`, `broadcasts:read`, `broadcasts:write`, `contacts:delete`, `approvals:read`, `lists:read`, `lists:write` and `usage:read`. A key with no matching scope gets `missing_scope`. |
 | Cursor | The place where one page of a list ended. A list answer gives it as `nextCursor`, and the customer sends it back as `cursor` to get the next page. It is a closed box: it holds a time and an ID, no address, and the customer never reads it (D-058). |
 | Claim | A mark on a message (`sending_started_at`) that says one worker has started to send it. Only one worker can set it. After it is set, the queue job never sends that message again, even after a crash. |
 | Sending domain | A domain that an account sends from. It is `pending` until its three DNS records are in place and SES accepts them, then `verified`. `failed` means SES gave up. `removed` means the owner removed it, with approval, and it never sends again. Only a `verified` domain can send. ID prefix `dom_`. |

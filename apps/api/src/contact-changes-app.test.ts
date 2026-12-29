@@ -97,6 +97,7 @@ function makeFakes(
     addListContacts: never("addListContacts"),
     removeListContact: never("removeListContact"),
     listListContacts: never("listListContacts"),
+    getUsage: never("read usage"),
     importContacts:
       options.importContacts ??
       (async (who, input): Promise<ImportContactsResult> => {

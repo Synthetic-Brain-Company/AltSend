@@ -368,6 +368,53 @@ A time is in UTC, to the second, with up to three digits after it: `2026-12-22T0
 | 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
+## `GET /v1/usage`
+
+Counts the **active contacts** and the emails of your account in one calendar month (D-104). Scope: `usage:read`. A key without it gets `403 missing_scope`, before the query is read. An active contact is an address that we emailed in the month. Stored contacts are free and are not counted. The numbers come from the stored send records every time. They are not a counter.
+
+**Query.** One optional field. A name we do not know is refused, and so is a name that comes twice.
+
+| Field | Meaning |
+|---|---|
+| `month` | The month, as `2026-12`. It is a calendar month in UTC. The years 2020 to 2200 are allowed. Without it, the answer is for the month that is running now. |
+
+**What counts.** An email counts in the month when **SES took it** (`sentAt`). An email that is still queued, and an email that failed and never left, do not count. A contact that got mail in both streams counts once in `total`, and once in each stream.
+
+**Answer: `200 OK`.**
+
+```json
+{
+  "month": "2026-12",
+  "since": "2026-12-01T00:00:00.000Z",
+  "until": "2027-01-01T00:00:00.000Z",
+  "activeContacts": { "total": 3, "byStream": { "transactional": 2, "marketing": 2 } },
+  "emails": { "total": 5, "byStream": { "transactional": 3, "marketing": 2 } },
+  "limit": 1000,
+  "remaining": 997,
+  "overLimit": false
+}
+```
+
+- `since` is in the month and `until` is not.
+- `limit` is the limit of active contacts that is set for the service, or `null` when none is set. Plans are not built yet, so the limit is one setting for all accounts (`ACTIVE_CONTACTS_LIMIT`). When billing comes, it will be the limit of the plan.
+- `remaining` is `limit` minus the active contacts, or `null` with no limit. It can be below 0.
+- `overLimit` is `true` when the active contacts are above the limit.
+- **A limit never holds, delays or blocks an email.** It is a number to show. A transactional email is never held by it (D-104).
+- Reading usage is not written to the activity log.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `key_paused` | The key is paused. |
+| 403 | `missing_scope` | The key has no `usage:read` scope. |
+| 400 | `invalid_request` | A query field that we do not know, or one that comes twice. |
+| 400 | `invalid_month` | The month is not like `2026-12`, is not a real month, or is outside 2020 to 2200. The `field` is `month`. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
+| 500 | `server_misconfigured` | The setting `ACTIVE_CONTACTS_LIMIT` is not a whole number. The message names the setting and shows no value. |
+| 500 | `internal_error` | Our fault. |
+
 ## `GET /v1/suppressions`
 
 Lists the addresses that we will not send to for your account, newest first, one page at a time. Scope: `contacts:read` (D-063). It is the same kind of data as the contact list, so it uses the same scope. A key without it gets `403 missing_scope`.

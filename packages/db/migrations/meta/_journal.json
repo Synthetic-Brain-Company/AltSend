@@ -183,6 +183,13 @@
       "when": 1798529820324,
       "tag": "0025_violet_scarlet_spider",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798532085689,
+      "tag": "0026_hesitant_mephisto",
+      "breakpoints": true
     }
   ]
 }

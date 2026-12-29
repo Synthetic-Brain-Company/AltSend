@@ -25,6 +25,7 @@ import {
   getStatsAs,
   getStreamsAs,
   getSuppressionAs,
+  getUsageAs,
   importContactsAs,
   listApprovalsAs,
   listBroadcastsAs,
@@ -60,6 +61,7 @@ import { errorBody, statusFor } from "./errors.js";
 import { createUnsubscribeApp } from "./unsubscribe-app.js";
 import { errorPage } from "./unsubscribe-page.js";
 import { readUnsubscribeSettings, type UnsubscribeSettings } from "./unsubscribe-settings.js";
+import { readUsageSettings, type UsageSettings } from "./usage-settings.js";
 
 // The setting `MAX_REQUEST_BYTES` is not in `wrangler.jsonc`. See the note there and D-035. The
 // HYPERDRIVE binding is there (D-041), and the Worker still checks for it, so a bad setup gives a
@@ -67,6 +69,7 @@ import { readUnsubscribeSettings, type UnsubscribeSettings } from "./unsubscribe
 type ApiEnv = Env &
   ApiSettings &
   UnsubscribeSettings &
+  UsageSettings &
   DomainIdentitySettings & { HYPERDRIVE?: { connectionString: string } };
 
 function notSetUp(reason: string): Response {
@@ -149,6 +152,32 @@ export default {
       upsertContact: (caller, input) => upsertContactAs(db, caller, input),
       importContacts: (caller, input) => importContactsAs(db, caller, input),
       deleteContact: (caller, input) => deleteContactAs(db, caller, input),
+      getUsage: async (caller, input) => {
+        // The scope is checked first, so a bad setting never shows to a key that may not ask.
+        if (!caller.scopes.includes("usage:read"))
+          return getUsageAs(db, caller, { ...input, limit: null });
+        // Only the read of the setting is in the try. A fault in the database is not a mistake in
+        // the settings, and it must not be called one.
+        let limit: number | null;
+        try {
+          limit = readUsageSettings(env).activeContactsLimit;
+        } catch (error) {
+          console.error(
+            JSON.stringify({ event: "api_not_set_up", reason: "ACTIVE_CONTACTS_LIMIT" }),
+          );
+          return {
+            ok: false,
+            error: {
+              code: "server_misconfigured",
+              message:
+                error instanceof Error
+                  ? error.message
+                  : "The setting ACTIVE_CONTACTS_LIMIT is bad.",
+            },
+          };
+        }
+        return getUsageAs(db, caller, { ...input, limit });
+      },
       createList: (caller, input) => createListAs(db, caller, input),
       listLists: (caller, input) => listListsAs(db, caller, input),
       getList: (caller, input) => getListAs(db, caller, input),

@@ -2,6 +2,32 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-104: Usage counts: how many active contacts in a month
+
+**Date:** 2026-12-29
+**Status:** Proposed. Second of five pieces that Mridu asked for with "Pick next five". It starts from audience lists (D-103). Please review once.
+
+**Why.** Billing is by active contacts (CLAUDE.md): an address that we emailed in the calendar month. Stored contacts are free. Before any plan or limit can be built, the number has to exist and be right. This piece builds only the number, and one route to read it.
+
+**What it does**
+- **`GET /v1/usage?month=2026-12`** (new scope `usage:read`) gives the active contacts and the emails of one calendar month, in total and for each stream, plus a limit, what remains and whether the count is over it.
+- **The number comes from the send records, each time.** It counts the different contacts that have an email with `sentAt` in the month. It is not a counter that could drift (CLAUDE.md, "Active contacts").
+- **A new index, `messages (account_id, sent_at)`** for emails that were sent. Migration `0026`, additive. Without it, a count for one month would read every email of the account.
+
+**The choices**
+- **"Emailed" means SES took the email (`sentAt`).** A queued email, and one that failed before it left (for example `recipient_suppressed`), do not make a contact active. We do not charge for mail that never left. The other choice, the time the email was made, would count mail that is stuck in the queue.
+- **The month is in UTC.** A customer in another zone may see a different month on their own clock. One fixed rule is easier to explain and to check than one per account.
+- **A limit is a number to show, never a stop.** CLAUDE.md, rule 3: billing limits never delay or block a transactional send. This code only reads. `tests/safeguards/usage.test.ts` reads the source and fails if the send code, the queue Worker or the SES event Worker knows about usage, or if the usage code writes anything.
+- **The limit is one setting, not a plan.** `ACTIVE_CONTACTS_LIMIT` is read by the API Worker. It is optional: without it the answer has `limit: null`. A bad value gives `server_misconfigured` on this route only, and names the setting. Plans and prices come with billing (Polar), and this setting will then give way to the limit of the plan. No number is hard-coded (CLAUDE.md, rule 9).
+- **The month is optional.** Without it the route answers for the month that is running now, in UTC. The answer always says which month it is for. The stats route (D-062) has no default, so an answer never depends on the day of the question. A bill is for "this month", so a default is more useful here.
+
+**Not done.** Plans, prices, the real limit per plan, a warning when a limit is near, a bill, Polar, and a history of past months in one call (ask for each month). The 30-email marketing ceiling and the free-plan card rule are not built.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should an email that SES took but that later bounced still make a contact active? Default: yes. We sent it, and SES charges for it.
+2. Should the month follow the time zone of the account, not UTC? Default: no, UTC for all.
+3. Should the limit be shown to a key that has only `usage:read`, or kept for a person in the dashboard? Default: shown. It is a plain number.
+
 ## D-103: Audience lists: name a group of contacts, and send a broadcast to it
 
 **Date:** 2026-12-29
