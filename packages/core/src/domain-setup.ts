@@ -1,7 +1,8 @@
 import { activityLogEntries, and, type Db, domains, eq, ne, sql } from "@altsend/db";
 import { checkSenderDomain } from "@altsend/safeguards";
-import type { KeyCaller } from "./api-keys.js";
+import { type KeyCaller, mayAskApproval } from "./api-keys.js";
 import { openApproval, useApproval } from "./approvals.js";
+import { checkWriteLimit } from "./key-control.js";
 import { loadSenderDomainConfig } from "./load-sender-domain-config.js";
 import type { DomainRead } from "./read-domains.js";
 import type { ServiceError } from "./send-transactional.js";
@@ -112,6 +113,8 @@ export async function addDomainAs(
   ses: DomainIdentityClient,
 ): Promise<AddDomainResult> {
   if (!caller.scopes.includes("domains:write")) return fail("missing_scope", WRITE_SCOPE_MESSAGE);
+  const stopped = await checkWriteLimit(db, caller);
+  if (stopped) return { ok: false, error: stopped };
   const name = input.name.trim().toLowerCase();
   if (!DOMAIN_NAME.test(name)) {
     return fail(
@@ -217,6 +220,8 @@ export async function verifyDomainAs(
   ses: DomainIdentityClient,
 ): Promise<VerifyDomainResult> {
   if (!caller.scopes.includes("domains:write")) return fail("missing_scope", WRITE_SCOPE_MESSAGE);
+  const stopped = await checkWriteLimit(db, caller);
+  if (stopped) return { ok: false, error: stopped };
   if (!DOMAIN_ID.test(input.domainId)) return notFound();
   const { accountId } = caller;
   const [row] = await db
@@ -303,6 +308,8 @@ export async function removeDomainAs(
   ses: DomainIdentityClient,
 ): Promise<RemoveDomainResult> {
   if (!caller.scopes.includes("domains:write")) return fail("missing_scope", WRITE_SCOPE_MESSAGE);
+  const stopped = await checkWriteLimit(db, caller);
+  if (stopped) return { ok: false, error: stopped };
   if (!DOMAIN_ID.test(input.domainId)) return notFound();
   const { accountId } = caller;
   const [row] = await db
@@ -371,6 +378,14 @@ export async function removeDomainAs(
     .where(and(eq(domains.accountId, accountId), eq(domains.id, row.id)));
   if (now?.status === "removed") {
     return { ok: true, outcome: "removed", changed: false, domain: now };
+  }
+
+  // A key in the mode `blocked` never asks a person (D-100). The action is refused.
+  if (!mayAskApproval(caller)) {
+    return fail(
+      "approval_required",
+      "This action needs a person to approve it, and this API key cannot ask for approval. Ask a person to do it, or use a key that can ask.",
+    );
   }
 
   const asked = await openApproval(db, {

@@ -7,6 +7,7 @@
 - **Sign in.** Send the API key in the header `Authorization: Bearer <key>`. A key belongs to one account and has scopes (D-034). The account always comes from the key. A request can never name an account.
 - **One error shape.** Every error answer is JSON: `{ "error": { "code": "...", "message": "...", "field": "..." } }`. The `field` is left out when no single field is to blame. The `code` is stable and in `snake_case`. The `message` says what went wrong and what to do next.
 - **Another account's resource is `404`,** never `403`.
+- **A paused key is refused everywhere.** A key that was paused (the kill switch, D-100) gets `403 key_paused` on every route, reads too, until a person resumes it. A key with a daily limit gets `429 key_limit_reached` on a change after it used its limit. Sending email and reading are never stopped by the limit. A key whose `approvalMode` is `blocked` gets `409 approval_required` when it asks for something that needs a person (no request is saved).
 - **No caching.** Every answer has `Cache-Control: no-store`.
 - **Safe retries.** Every create route accepts an `Idempotency-Key` header: 1 to 255 visible ASCII characters, no spaces. The same key in the same account is the same request.
 - **The API never waits on SES.** It checks, saves, queues, then answers.
@@ -681,7 +682,10 @@ A time is in UTC, to the second, with up to three digits after it: `2026-12-22T0
       "last4": "z9Y8",
       "scopes": ["emails:send", "emails:read"],
       "createdAt": "2026-12-22T09:00:00.000Z",
-      "revokedAt": null
+      "revokedAt": null,
+      "pausedAt": null,
+      "approvalMode": "pending_approval",
+      "dailyWriteLimit": null
     }
   ],
   "nextCursor": null
@@ -690,6 +694,8 @@ A time is in UTC, to the second, with up to three digits after it: `2026-12-22T0
 
 - `last4` is the last 4 characters of the secret. The secret is shown once, when the key is made, and cannot be read back.
 - `revokedAt` is `null` while the key works.
+- `pausedAt` is `null` unless the key is paused (the kill switch, see `POST /v1/keys/{id}/pause`). A paused key is refused on every route.
+- `approvalMode` is `pending_approval` or `blocked`. `dailyWriteLimit` is the most changes the key may make in one UTC day, or `null` for no limit (D-100).
 - A revoked key stays in the list, so the activity log still points at a key that can be found.
 - `nextCursor` is `null` on the last page.
 - Reading is not written to the activity log.
@@ -703,7 +709,7 @@ A time is in UTC, to the second, with up to three digits after it: `2026-12-22T0
 | 400 | `invalid_request` | A query name that we do not know, a name that comes twice, a `limit` that is not digits, a `status` that we do not know, or a `cursor` that is too long. The `field` names it. |
 | 400 | `invalid_limit` | The `limit` is below 1 or above 100. The `field` is `limit`. |
 | 400 | `invalid_cursor` | The `cursor` is not one that we gave you. The `field` is `cursor`. |
-| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET, POST`. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `GET /v1/approvals`
@@ -800,7 +806,10 @@ Reads one API key of your account by its ID. Scope: `keys:read` (D-072), the sam
   "last4": "z9Y8",
   "scopes": ["emails:send", "emails:read"],
   "createdAt": "2026-12-22T09:00:00.000Z",
-  "revokedAt": null
+  "revokedAt": null,
+  "pausedAt": null,
+  "approvalMode": "pending_approval",
+  "dailyWriteLimit": null
 }
 ```
 
@@ -815,8 +824,98 @@ Reads one API key of your account by its ID. Scope: `keys:read` (D-072), the sam
 | 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
 | 403 | `missing_scope` | The key has no `keys:read` scope. This is checked before the ID. |
 | 404 | `key_not_found` | No API key with this ID in your account. A key of another account, and an ID that cannot be one of ours, get the same answer. The `field` is `id`. |
-| 404 | `not_found` | Another method. Nothing else is on this path yet. |
+| 404 | `not_found` | Another method that is not `DELETE`. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `POST /v1/keys`
+
+Makes a new API key in your account. Scope: `keys:write` (D-100). The secret is in the answer **once**. We store only a hash, so we cannot show it again. Save it at once.
+
+**Body**
+
+```json
+{
+  "name": "Support agent",
+  "scopes": ["emails:read", "contacts:write"],
+  "approvalMode": "pending_approval",
+  "dailyWriteLimit": 200
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `name` | Required. 1 to 100 characters. |
+| `scopes` | Required. At least one scope. See "What a key can give" below. |
+| `approvalMode` | Optional. `pending_approval` (the default): when the key asks for something that needs a person, the request waits for one. `blocked`: the key may not ask at all, and the action is refused with `approval_required`. |
+| `dailyWriteLimit` | Optional. A whole number from 1 to 1,000,000, or `null` for no limit. The most changes the key may make in one UTC day. See "The daily limit" below. |
+
+**Answer: `201 Created`.**
+
+```json
+{
+  "id": "key_...",
+  "name": "Support agent",
+  "scopes": ["emails:read", "contacts:write"],
+  "last4": "z9Y8",
+  "approvalMode": "pending_approval",
+  "dailyWriteLimit": 200,
+  "secret": "sk_..."
+}
+```
+
+**What a key can give.** A key can make only a weaker key than itself:
+
+- It can give only scopes that it has itself.
+- It can never give `keys:write`. A person makes a key that can make keys.
+- A key whose `approvalMode` is `blocked` can make only keys that are `blocked`.
+- A key that has a daily limit can make only keys with a limit that is the same or lower. It must give one.
+
+**Not safe to repeat.** This route does not read an `Idempotency-Key`, because the secret cannot be saved to be given again. If you do not get the answer, check `GET /v1/keys` and revoke a key that you did not get the secret of.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `key_paused` | The key is paused. Only a person can resume it. |
+| 403 | `missing_scope` | The key has no `keys:write` scope. This is checked before the body. |
+| 400 | `invalid_request` | The body is not JSON, a field is missing or has the wrong type, or a field that we do not know is in it. The `field` names it. |
+| 400 | `invalid_key_name` | The `name` is empty or longer than 100 characters. |
+| 400 | `invalid_scopes` | No scope, a scope that we do not know, a scope that the calling key does not have, or `keys:write`. The `field` is `scopes`. |
+| 400 | `invalid_approval_mode` | An `approvalMode` that we do not know, or `pending_approval` from a key that is `blocked`. |
+| 400 | `invalid_key_limit` | A limit that is not a whole number from 1 to 1,000,000, or a limit that is higher than the calling key's own, or no limit from a key that has one. |
+| 429 | `key_limit_reached` | The calling key used its daily limit. |
+| 413 | `request_too_large` | The body is over the limit. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET, POST`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `DELETE /v1/keys/{id}`
+
+Revokes an API key of your account for good. Scope: `keys:write` (D-100). A key can revoke itself and any other key in the account. It works at once: the next call with the revoked key gets `401 invalid_key`. The key stays in `GET /v1/keys` with `revokedAt` set.
+
+**Answer: `200 OK`.** The key, as in `GET /v1/keys/{id}`, plus `changed`. `changed` is `false` when the key was already revoked. Safe to repeat. The daily limit does not stop it.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `key_paused` | The key is paused. |
+| 403 | `missing_scope` | The key has no `keys:write` scope. This is checked before the ID. |
+| 404 | `key_not_found` | No API key with this ID in your account, or an ID that is not one of ours. The `field` is `id`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `POST /v1/keys/{id}/pause`
+
+The kill switch (D-100). Pauses an API key of your account. Scope: `keys:write`. A key can pause itself and any other key in the account. It works at once: from now on every call with the paused key, read or write, gets `403 key_paused`.
+
+**There is no route to resume a key.** Only a person who is an owner or an admin can resume it, from the dashboard (not built yet). A key can never free a paused key, whatever scopes it has. Revoke the key if it must stay off for good.
+
+**Answer: `200 OK`.** The key, as in `GET /v1/keys/{id}`, plus `changed`. `pausedAt` is set. `changed` is `false` when the key was already paused or was revoked. Safe to repeat. The daily limit does not stop it.
+
+**Errors.** The same as `DELETE /v1/keys/{id}`.
+
+**The daily limit.** A key can have a `dailyWriteLimit` (D-100). It counts the changes that the key made today (UTC), from the activity log: a contact, a domain, a key. When the key reached the limit, the next change gets `429 key_limit_reached` and nothing is saved. Reads are never counted or stopped. **Sending email is never counted or stopped,** so a limit can never hold a transactional email. Revoking and pausing are not counted either, so a key at its limit can still be switched off. The limit is soft: two calls at the same moment can both pass at the edge. Only a person can change a limit or a mode after the key was made.
 
 ## `GET /v1/activity`
 

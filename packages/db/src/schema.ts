@@ -4,6 +4,7 @@ import {
   check,
   foreignKey,
   index,
+  integer,
   pgEnum,
   pgTable,
   text,
@@ -60,6 +61,9 @@ export const approvalKind = pgEnum("approval_kind", [
   "merge_data",
   "domain_change",
 ]);
+// What a key does when its action needs a person to approve it (D-100). `pending_approval` asks:
+// it saves a request for a person. `blocked` never asks: the action is refused.
+export const keyApprovalMode = pgEnum("key_approval_mode", ["pending_approval", "blocked"]);
 export const approvalStatus = pgEnum("approval_status", ["pending", "approved", "rejected"]);
 export const consentSource = pgEnum("consent_source", ["api", "form", "import", "dashboard"]);
 
@@ -146,9 +150,20 @@ export const apiKeys = pgTable(
     scopes: text("scopes").array().notNull(),
     createdAt: createdAt(),
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    // The controls of a key (D-100). The kill switch: while `paused_at` is set, the key is refused.
+    // Only a person can clear it.
+    pausedAt: timestamp("paused_at", { withTimezone: true }),
+    approvalMode: keyApprovalMode("approval_mode").notNull().default("pending_approval"),
+    // The most changes this key may make in one UTC day, or null for no limit. Sending a
+    // transactional email is never counted and never stopped by it (CLAUDE.md, rule 3).
+    dailyWriteLimit: integer("daily_write_limit"),
   },
   (t) => [
     unique("api_keys_key_hash_key").on(t.keyHash),
+    check(
+      "api_keys_daily_write_limit_range",
+      sql`${t.dailyWriteLimit} is null or ${t.dailyWriteLimit} between 1 and 1000000`,
+    ),
     index("api_keys_account_id_idx").on(t.accountId),
     check("api_keys_name_length", sql`char_length(${t.name}) between 1 and 100`),
     check("api_keys_last4_length", sql`char_length(${t.last4}) = 4`),

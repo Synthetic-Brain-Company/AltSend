@@ -211,7 +211,14 @@ describe("API keys", () => {
       const key = await make();
       expect(await authenticateApiKey(db, key.secret)).toEqual({
         ok: true,
-        caller: { kind: "key", accountId: a, keyId: key.id, scopes: ["emails:send"] },
+        caller: {
+          kind: "key",
+          accountId: a,
+          keyId: key.id,
+          scopes: ["emails:send"],
+          approvalMode: "pending_approval",
+          dailyWriteLimit: null,
+        },
       });
     });
 

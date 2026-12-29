@@ -4,6 +4,26 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 100: Key control (branch `feat/key-control`)
+
+**Date:** 2026-12-29
+**Scope:** The third of five separate pull requests that Mridu ordered (approval gate, domain setup, key control, broadcast drafts, contact changes). It starts from `feat/domain-setup` (PR 101). Merge them in order, each with a merge commit.
+**Done:**
+- `packages/db`: three columns on `api_keys` (`paused_at`, `approval_mode`, `daily_write_limit`), a range check, and the enum. Migration `0023` (additive, SQL read).
+- `packages/core/src/key-control.ts`: `createKeyAs`, `revokeKeyAs`, `pauseKeyAs`, `checkWriteLimit`, and two person-only functions with no route: `resumeKeyAs` and `updateKeyControlsAs`.
+- `packages/core/src/api-keys.ts`: the scope `keys:write`, the controls on the key caller, and `authenticateApiKey` refuses a paused key with `key_paused` on every route.
+- The daily limit is checked in contact writes, domain writes and key creation. Sending email is never checked. A key that is `blocked` cannot ask for approval (`removeDomainAs`).
+- `apps/api`: `POST /v1/keys`, `DELETE /v1/keys/{id}`, `POST /v1/keys/{id}/pause`, and four error codes (`invalid_approval_mode`, `invalid_key_limit`, `key_paused`, `key_limit_reached`).
+- `tests/approval/key-control.test.ts`: no door resumes a key or changes a limit, a key cannot make a stronger key, and the limit never touches a send.
+- Docs: `docs/API.md`, D-100, the glossary and the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** `0023` (additive, SQL read).
+**Existing tests:** none removed, skipped or weakened. Changed on purpose, because the shapes changed: (1) the 43 app test files that build the dependencies got three throwing fakes (`approvals-app.test.ts` and `domain-setup-app.test.ts` by hand); (2) the key read shape gained `pausedAt`, `approvalMode` and `dailyWriteLimit`, so these were updated: `api-keys.db.test.ts`, `get-key.db.test.ts`, `list-keys.db.test.ts`, `get-key-app.test.ts`, `list-keys-app.test.ts`, `list-keys-time-app.test.ts`, `get-key.workers.test.ts`, `list-keys.workers.test.ts`; (3) `/v1/keys` now allows `POST` and a key can be deleted, so the method examples in `list-keys-app.test.ts`, `get-key-app.test.ts`, `list-keys.workers.test.ts` and `get-key.workers.test.ts` changed from `POST` and `DELETE` to `PUT`, and the expected `Allow` header is `GET, POST`.
+**Decisions:** D-100 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 2278 passed, `pnpm test:db` 1150 passed, `pnpm test:workers` all pass (api 503, pipeline 85, edge 9), `pnpm test:approval` 33 passed, `pnpm db:check` no drift.
+**Test strength:** 74 deliberate breaks of the code. 71 were caught by the quick tests. One was missed at first (a limit-only change that reset the mode), so I added a test for it and it is caught now. Two are changes that do not alter behavior, because another check covers the same case: the scope list is made unique again inside `createApiKey`, and the key read before an update is already limited to the account.
+**Not done:** no resume or limit-change route (sign-in is not built), no automatic pause, no screen.
+
 ## Session 99: Domain setup (branch `feat/domain-setup`)
 
 **Date:** 2026-12-29

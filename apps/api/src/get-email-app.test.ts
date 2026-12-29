@@ -104,6 +104,15 @@ function makeFakes(options: { caller?: KeyCaller; get?: AppDeps["get"] } = {}): 
     getDomainRecords: async () => {
       throw new Error("This test must not read domain records.");
     },
+    createKey: async () => {
+      throw new Error("This test must not make a key.");
+    },
+    revokeKey: async () => {
+      throw new Error("This test must not revoke a key.");
+    },
+    pauseKey: async () => {
+      throw new Error("This test must not pause a key.");
+    },
     listKeys: async () => {
       throw new Error("The read route must not list keys.");
     },

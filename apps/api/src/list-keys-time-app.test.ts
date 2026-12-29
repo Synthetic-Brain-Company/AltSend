@@ -28,6 +28,9 @@ const entry: KeyRead = {
   scopes: ["emails:read"],
   createdAt: new Date("2026-12-22T09:00:09.000Z"),
   revokedAt: null,
+  pausedAt: null,
+  approvalMode: "pending_approval",
+  dailyWriteLimit: null,
 };
 type Fakes = {
   deps: AppDeps;
@@ -89,6 +92,15 @@ function makeFakes(options: { caller?: KeyCaller; listKeys?: AppDeps["listKeys"]
     },
     getDomainRecords: async () => {
       throw new Error("This test must not read domain records.");
+    },
+    createKey: async () => {
+      throw new Error("This test must not make a key.");
+    },
+    revokeKey: async () => {
+      throw new Error("This test must not revoke a key.");
+    },
+    pauseKey: async () => {
+      throw new Error("This test must not pause a key.");
     },
     listKeys:
       options.listKeys ??

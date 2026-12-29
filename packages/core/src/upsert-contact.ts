@@ -1,6 +1,7 @@
 import { activityLogEntries, and, contacts, type Db, eq } from "@altsend/db";
 import type { KeyCaller } from "./api-keys.js";
 import { normalizeEmail } from "./email.js";
+import { checkWriteLimit } from "./key-control.js";
 import { MAX_CONSENT_NOTE_LENGTH, recordOptIn } from "./record-opt-in.js";
 import type { ServiceError } from "./send-transactional.js";
 
@@ -58,6 +59,8 @@ export async function upsertContactAs(
       "This API key cannot write contacts. Use a key with the contacts:write scope.",
     );
   }
+  const stopped = await checkWriteLimit(db, caller);
+  if (stopped) return { ok: false, error: stopped };
   const subscribe = input.subscribe === true;
   if (subscribe && !caller.scopes.includes("contacts:subscribe")) {
     return fail(

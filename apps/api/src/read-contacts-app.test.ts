@@ -113,6 +113,15 @@ function makeFakes(
     getDomainRecords: async () => {
       throw new Error("This test must not read domain records.");
     },
+    createKey: async () => {
+      throw new Error("This test must not make a key.");
+    },
+    revokeKey: async () => {
+      throw new Error("This test must not revoke a key.");
+    },
+    pauseKey: async () => {
+      throw new Error("This test must not pause a key.");
+    },
     listKeys: async () => {
       throw new Error("The contact reads must not list keys.");
     },
