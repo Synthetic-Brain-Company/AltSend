@@ -218,6 +218,13 @@
       "when": 1798560765976,
       "tag": "0030_equal_mauler",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798561783626,
+      "tag": "0031_reflective_squadron_sinister",
+      "breakpoints": true
     }
   ]
 }

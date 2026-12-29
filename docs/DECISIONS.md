@@ -2,6 +2,40 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-115: Cancel a broadcast that is sending
+
+**Date:** 2026-12-29
+**Status:** Proposed. Third of five pieces that Mridu asked for with "Pick next five". It starts from the branch of piece 2 (D-114).
+
+**Why.** A person approves a broadcast, and then it sends in the background. Until now there was no way to stop it. If a mistake is seen after the approval (a wrong link, a wrong list), the only choice was to let thousands of emails go. An agent or a person with a key needs a stop button, and a stop must never need more approval than the send did.
+
+**What it does**
+- **`POST /v1/broadcasts/{id}/cancel`** stops a broadcast that is `sending`. Scope `broadcasts:write`.
+- **The emails that are still waiting fail** with the code `broadcast_cancelled`. They show in the results as failed, so nothing is hidden.
+- **An email that a worker already took is left alone.** SES may have it. Taking it back could make it go twice.
+- **The broadcast becomes `cancelled` for good.** It cannot be sent again, discarded or changed. A new draft is needed. The migration adds one value to the broadcast status list. It only adds.
+- **The delivery job also fails an email of a cancelled broadcast.** This covers an email that was held (a slow-down, a pause) and comes back after the cancel. It never reaches SES.
+- One log entry, `broadcast.cancelled`, by the key, with the broadcast ID only.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** A cancel only stops mail. It sends, releases or approves nothing, and it never uses an approval. So it needs no person. It is the same safe direction as a withdraw (D-114) or a key stopping itself (D-100).
+- **Transactional mail is never held.** The cancel changes only emails of the marketing stream that belong to this one broadcast. A test makes a transactional email that names the broadcast on purpose, and it is not touched. Transactional delivery was not changed.
+
+**Race safety.** The broadcast row is locked while it is cancelled. The job that ends a broadcast (`sending` to `sent`) either runs first, and then the cancel answers `broadcast_not_sending`, or runs after, and finds a broadcast that is not `sending`. A delivery and a cancel at the same moment give one result for each email: sent once, or failed once, never both. Tests run both races.
+
+**Existing tests changed on purpose (two).**
+- `tests/approval/broadcast-draft.test.ts` and `tests/safeguards/broadcast-filter.test.ts`: each has an exact list of broadcast routes. Both now have `POST /v1/broadcasts/:id/cancel`. Any other new route still fails them.
+
+**Not done**
+- A "pause and resume" of a broadcast. A cancel is for good.
+- An email to the owner when a broadcast is cancelled (owner notices are not built).
+- Cancelling a broadcast that is still waiting for approval. That is a withdraw (D-114), or a discard.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should a cancel need a different scope than `broadcasts:write`, for example `broadcasts:send`? Default: `broadcasts:write`, so a key that only prepares can still stop a send.
+2. Should the owner get a notice when a cancel happens? Default: no, notices are not built.
+3. Should a key at its daily limit be able to cancel? Default: yes, a stop is always allowed. The entry counts as one change.
+
 ## D-114: Approval expiry and withdrawal
 
 **Date:** 2026-12-29

@@ -174,6 +174,9 @@ function makeFakes(options: { caller?: KeyCaller; getKey?: AppDeps["getKey"] } =
     withdrawApproval: async () => {
       throw new Error("The route should not call withdrawApproval.");
     },
+    cancelBroadcast: async () => {
+      throw new Error("The route should not call cancelBroadcast.");
+    },
     listBroadcasts: async () => {
       throw new Error("This test must not list broadcasts.");
     },

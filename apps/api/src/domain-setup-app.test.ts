@@ -143,6 +143,7 @@ function makeFakes(
     renameSender: never("rename a sender"),
     deleteSender: never("remove a sender"),
     withdrawApproval: never("withdraw an approval"),
+    cancelBroadcast: never("cancel a broadcast"),
     listBroadcasts: never("list broadcasts"),
     getBroadcast: never("read a broadcast"),
     updateBroadcast: never("change a broadcast"),

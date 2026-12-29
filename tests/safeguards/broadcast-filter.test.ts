@@ -59,6 +59,8 @@ describe("the broadcastId filter stays a read inside the account", () => {
       "GET /v1/broadcasts/:id/results",
       "PATCH /v1/broadcasts/:id",
       "POST /v1/broadcasts",
+      // D-115: a key stops a broadcast that is sending. It sends and approves nothing.
+      "POST /v1/broadcasts/:id/cancel",
       "POST /v1/broadcasts/:id/request-send",
       "POST /v1/broadcasts/:id/send",
     ]);

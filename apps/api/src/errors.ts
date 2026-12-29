@@ -49,6 +49,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   invalid_broadcast: 400,
   broadcast_not_found: 404,
   broadcast_not_draft: 409,
+  broadcast_not_sending: 409,
   broadcast_no_recipients: 409,
   invalid_approval: 400,
   invalid_domain: 400,

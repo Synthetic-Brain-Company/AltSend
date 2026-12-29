@@ -65,6 +65,10 @@ export {
   serializeBody,
 } from "./body-store.js";
 export {
+  type CancelBroadcastResult,
+  cancelBroadcastAs,
+} from "./broadcast-cancel.js";
+export {
   type BroadcastResults,
   finishBroadcastOfMessage,
   finishBroadcastsOfMessages,

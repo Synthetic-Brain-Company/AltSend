@@ -1582,7 +1582,7 @@ A name or a subject cannot have a line break, another control character or a cha
 ```
 
 - `listId` is the list of the broadcast, or `null`. Every broadcast answer has it (D-103).
-- `status` is `draft`, or `discarded` for a draft that was dropped.
+- `status` is `draft`, or `discarded` for a draft that was dropped. A broadcast that was sent shows `sending`, `sent` or, when a key stopped it, `cancelled` (D-115).
 - `revision` starts at 1 and grows with every change. An approval is for one revision.
 
 **Errors**
@@ -1611,7 +1611,7 @@ Lists the broadcasts of your account, newest first, one page at a time. Scope: `
 |---|---|
 | `limit` | How many in a page: a whole number from 1 to 100. The default is 20. |
 | `cursor` | The `nextCursor` of the page before. Send it as it is. |
-| `status` | `draft`, `discarded`, `sending` or `sent`. Leave it out for all of them. |
+| `status` | `draft`, `discarded`, `sending`, `sent` or `cancelled` (D-115). Leave it out for all of them. |
 | `since` | Only broadcasts made at or after this time (UTC, `2026-12-22T09:00:00Z`). |
 | `until` | Only broadcasts made before this time. |
 
@@ -1747,6 +1747,30 @@ If anything fails, nothing is kept and the approval is free again. After the tra
 | 409 | `stream_paused` | The marketing stream is paused. A person lifts the pause. |
 | 409 | `broadcast_no_recipients` | Nobody has a stored opt-in and no suppression now. The approval is not used. |
 | 429 | `key_limit_reached` | The key used its daily limit (D-100). |
+
+## `POST /v1/broadcasts/{id}/cancel`
+
+Stops a broadcast that is sending (D-115). Scope: `broadcasts:write`. There is no body. **Stopping is the safe direction**: it sends, releases and approves nothing, so it needs no person to approve it. A key in the mode `blocked`, and a key that reached its daily limit (D-100), may still stop a broadcast.
+
+**Answer: `200 OK`.** `{ "id": "bct_...", "status": "cancelled", "changed": true, "cancelledEmails": 42 }`.
+
+- **The emails that are still waiting fail** with the code `broadcast_cancelled`. They show in the results of the broadcast as `failed`. `cancelledEmails` is how many this call stopped.
+- **An email that a worker already took is not touched.** SES may have it already, so it finishes as it would have. Stopping it could make it go twice, or hide an email that went. Because of this, a few emails can still go out right after the call.
+- The broadcast becomes `cancelled` and stays so. It cannot be sent again, discarded or changed. Make a new draft.
+- A later job for an email of this broadcast fails the email with `broadcast_cancelled` and sends nothing, also when the email was held and comes back after the cancel.
+- **Transactional mail is never touched.** Only marketing emails of this one broadcast change.
+- It is safe to repeat. A broadcast that is cancelled already answers `changed: false` and `cancelledEmails: 0`, and writes nothing.
+- The activity log gets `broadcast.cancelled`, with the key as the actor and the broadcast ID as the target. It never holds an address.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `broadcasts:write` scope. This is checked before the ID. |
+| 404 | `broadcast_not_found` | No broadcast with this ID in your account. A broadcast of another account, and an ID that cannot be one of ours, get the same answer. The `field` is `id`. |
+| 409 | `broadcast_not_sending` | The broadcast is a draft, was discarded or is `sent` already. A draft can be discarded with `DELETE /v1/broadcasts/{id}`. The `field` is `id`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `GET /v1/broadcasts/{id}/results`
 

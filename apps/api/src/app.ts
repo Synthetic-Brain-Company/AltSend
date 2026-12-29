@@ -4,6 +4,7 @@ import type {
   AuthenticateResult,
   BlockAddressResult,
   BulkAddressResult,
+  CancelBroadcastResult,
   ChangeBroadcastResult,
   ChangeKeyResult,
   CreateApiKeyResult,
@@ -126,6 +127,10 @@ export type AppDeps = {
   ) => Promise<RequestBroadcastSendResult>;
   // Saves the emails of an approved broadcast. It never queues them (D-105).
   sendBroadcast: (caller: KeyCaller, input: SendBroadcastInput) => Promise<SendBroadcastResult>;
+  cancelBroadcast: (
+    caller: KeyCaller,
+    input: { broadcastId: string },
+  ) => Promise<CancelBroadcastResult>;
   // Queues emails of the marketing stream, one call for the whole send. The door cuts it into
   // batches that the queue takes.
   enqueueMarketing: (jobs: Job[]) => Promise<void>;
@@ -399,7 +404,7 @@ const listBroadcastsQuery = z.strictObject({
     .regex(/^\d{1,4}$/, "must be a whole number")
     .optional(),
   cursor: z.string().max(200).optional(),
-  status: z.enum(["draft", "discarded", "sending", "sent"]).optional(),
+  status: z.enum(["draft", "discarded", "sending", "sent", "cancelled"]).optional(),
   since: queryTime.optional(),
   until: queryTime.optional(),
 });
@@ -1798,6 +1803,27 @@ export function createApp(deps: AppDeps) {
         queued,
       },
       202,
+    );
+  });
+
+  // Stops a broadcast that is sending (D-115). Only the safe direction: nothing is sent, released
+  // or approved by it, so it needs no person. Safe to repeat.
+  app.post("/v1/broadcasts/:id/cancel", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("broadcasts:write")) return reply(c, WRITE_BROADCASTS_SCOPE);
+    const id = c.req.param("id");
+    if (!BROADCAST_ID.test(id)) return reply(c, BROADCAST_NOT_FOUND);
+    const stopped = await deps.cancelBroadcast(auth.caller, { broadcastId: id });
+    if (!stopped.ok) return reply(c, stopped.error);
+    return c.json(
+      {
+        id: stopped.broadcastId,
+        status: stopped.status,
+        changed: stopped.changed,
+        cancelledEmails: stopped.cancelledEmails,
+      },
+      200,
     );
   });
 
