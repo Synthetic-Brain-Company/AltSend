@@ -129,6 +129,10 @@ const listEmailsQuery = z.strictObject({
   cursor: z.string().max(200).optional(),
   status: z.enum(["queued", "sent", "delivered", "bounced", "complained", "failed"]).optional(),
   stream: z.enum(["transactional", "marketing"]).optional(),
+  failureCode: z
+    .string()
+    .regex(/^[a-z][a-z0-9_]{0,63}$/, "must be a failure code")
+    .optional(),
   contactId: z
     .string()
     .regex(/^ctc_[0-9A-Za-z]{24}$/, "must be a contact ID")
@@ -574,12 +578,14 @@ export function createApp(deps: AppDeps) {
     }
     const query = readQuery(new URL(c.req.url).searchParams, listEmailsQuery);
     if (!query.ok) return reply(c, query.error);
-    const { limit, cursor, status, stream, contactId, domainId, since, until } = query.data;
+    const { limit, cursor, status, stream, failureCode, contactId, domainId, since, until } =
+      query.data;
     const page = await deps.list(auth.caller, {
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
       ...(status === undefined ? {} : { status }),
       ...(stream === undefined ? {} : { stream }),
+      ...(failureCode === undefined ? {} : { failureCode }),
       ...(contactId === undefined ? {} : { contactId }),
       ...(domainId === undefined ? {} : { domainId }),
       ...(since === undefined ? {} : { since: new Date(since) }),

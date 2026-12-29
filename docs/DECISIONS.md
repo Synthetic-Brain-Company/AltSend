@@ -2,6 +2,26 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-096: The emails that failed with one code, `failureCode` on the email list
+
+**Date:** 2026-12-29
+**Status:** Proposed. Mridu said "Pick next five". This is the fourth of five stacked pieces (seventh round). Please review once.
+
+**What it does.** `GET /v1/emails` (D-058) lists emails, and each one shows a `failureCode` when it failed, such as `recipient_suppressed` or `ses_rejected`. A customer could filter by `status=failed`, but could not ask "show me only the emails that SES rejected". This adds one optional query field, `failureCode`. The contract is in `docs/API.md`. The change is in `listMessagesAs` in `packages/core`.
+
+**The choices**
+- **The whole code, exactly.** It is not a part of a code and not a prefix. Capitals do not match.
+- **The shape of a code, not a fixed list.** A code is lower case letters, digits and underscores, starts with a letter, and is 1 to 64 characters long. We do not list the codes in the door, because a new code can be added in the pipeline without changing the API (CLAUDE.md, rule 8: add, never remove). A code with another shape, an empty value or a field that comes twice is refused with `400 invalid_request` and the field `failureCode`. A code that is well formed but that no email has gives an empty page.
+- **It works with every other filter.** With `status`, `stream`, `contactId`, `domainId`, the time range and `cursor`, all of them must match.
+- **No new index.** The list is already limited to one account and ordered by time.
+- The field is optional. A call without it gives the same answer as before, so the route stays as it was. No new error code, no new scope, no migration. Reading is not written to the activity log, as for D-054.
+- This only reads. Nothing here holds or releases a send, so no transactional send is held back (CLAUDE.md, rule 3).
+
+Open questions for Mridu:
+1. **Should the door check the code against a list?** Today any well formed code is accepted, and a code that does not exist gives an empty page. A list would give a clear error for a typo, but each new code would need a change to the API.
+2. **Should the filter also work on the event list?** An email that failed shows its code on the email, but an event does not carry one. This needs your view on what an event should show.
+3. **Should a reader be able to ask for emails with any failure, or none?** `status=failed` already covers most of it. A "has a code" or "has no code" option would be new.
+
 ## D-095: The entries of one actor, `actorId` on the activity log
 
 **Date:** 2026-12-29

@@ -68,6 +68,7 @@ Lists the emails of your account, newest first, one page at a time. Scope: `emai
 | `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
 | `status` | Only emails with this status: `queued`, `sent`, `delivered`, `bounced`, `complained` or `failed`. |
 | `stream` | Only emails of this stream: `transactional` or `marketing`. |
+| `failureCode` | Only emails that failed with this code, matched exactly, for example `ses_rejected` (D-096). A code is lower case letters, digits and underscores, starts with a letter, and is 1 to 64 characters long. Any other shape is refused. A code that no email has gives an empty page. |
 | `contactId` | Only emails to this contact. It must be a contact ID, such as `ctc_` and 24 letters or digits. An address is not accepted (D-071). |
 | `domainId` | Only emails sent from this domain. It must be a domain ID, such as `dom_` and 24 letters or digits. A domain name is not accepted. |
 | `since` | Only emails made at or after this time. |
