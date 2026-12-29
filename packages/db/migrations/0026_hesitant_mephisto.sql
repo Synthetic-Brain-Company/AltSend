@@ -1,0 +1,1 @@
+CREATE INDEX "messages_account_id_sent_at_idx" ON "messages" USING btree ("account_id","sent_at") WHERE "messages"."sent_at" is not null;

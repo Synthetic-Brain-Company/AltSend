@@ -27,6 +27,8 @@ import type {
   GetStatsResult,
   GetStreamsResult,
   GetSuppressionResult,
+  GetUsageInput,
+  GetUsageResult,
   ImportContactsInput,
   ImportContactsResult,
   KeyCaller,
@@ -127,6 +129,9 @@ export type AppDeps = {
     caller: KeyCaller,
     input: ListListContactsInput,
   ) => Promise<ListListContactsResult>;
+  getUsage: (caller: KeyCaller, input: Pick<GetUsageInput, "month">) => Promise<GetUsageResult>;
+  // The clock, for the default month of the usage route. Tests set it. The Worker leaves it out.
+  now?: (() => Date) | undefined;
   createKey: (caller: KeyCaller, input: CreateKeyAsInput) => Promise<CreateApiKeyResult>;
   revokeKey: (caller: KeyCaller, input: { keyId: string }) => Promise<ChangeKeyResult>;
   pauseKey: (caller: KeyCaller, input: { keyId: string }) => Promise<ChangeKeyResult>;
@@ -444,6 +449,12 @@ const getStatsQuery = z.strictObject({
     .string()
     .regex(/^ctc_[0-9A-Za-z]{24}$/, "must be a contact ID")
     .optional(),
+});
+
+// The query of GET /v1/usage (D-104). The month is "2026-12", in UTC. Core checks that it is a real
+// month. Without it, the answer is for the month that is running now.
+const getUsageQuery = z.strictObject({
+  month: z.string().optional(),
 });
 
 // The query of GET /v1/domains (D-061). The same rules as the other lists.
@@ -1254,6 +1265,25 @@ export function createApp(deps: AppDeps) {
     return c.json(result.stats, 200);
   });
 
+  // Counts the active contacts and the emails of the account in a calendar month (D-104).
+  app.get("/v1/usage", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    // The scope is checked before the query. Core checks it again. A door cannot skip it.
+    if (!auth.caller.scopes.includes("usage:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot read usage. Use a key with the usage:read scope.",
+      });
+    }
+    const query = readQuery(new URL(c.req.url).searchParams, getUsageQuery);
+    if (!query.ok) return reply(c, query.error);
+    const month = query.data.month ?? (deps.now?.() ?? new Date()).toISOString().slice(0, 7);
+    const result = await deps.getUsage(auth.caller, { month });
+    if (!result.ok) return reply(c, result.error);
+    return c.json(result.usage, 200);
+  });
+
   // Lists the suppressed addresses of the account, newest first, one page at a time (D-063).
   app.get("/v1/suppressions", async (c) => {
     const auth = await callerOf(c.req.header("authorization"));
@@ -1993,6 +2023,14 @@ export function createApp(deps: AppDeps) {
   });
 
   app.all("/v1/suppressions", (c) => {
+    c.header("Allow", "GET");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET for this route.",
+    });
+  });
+
+  app.all("/v1/usage", (c) => {
     c.header("Allow", "GET");
     return reply(c, {
       code: "method_not_allowed",

@@ -4,6 +4,24 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 104: Usage counts (branch `feat/usage-counts`)
+
+**Date:** 2026-12-29
+**Scope:** The second of five pieces that Mridu asked for with "Pick next five". It starts from `feat/audience-lists` (PR 105). Merge the five in order, each with a merge commit.
+**Done:**
+- `packages/core/src/usage.ts`: `getUsageAs` counts the active contacts and the emails of a calendar month (UTC) from the send records, in total and for each stream, with a limit, what remains and whether it is over.
+- `packages/db`: an index on `messages (account_id, sent_at)`. Migration `0026` (additive, one `CREATE INDEX`; the SQL was read).
+- `apps/api`: `GET /v1/usage`, the scope `usage:read`, the setting `ACTIVE_CONTACTS_LIMIT` (optional), the error code `invalid_month`, and an optional clock in the app dependencies for the default month.
+- `tests/safeguards/usage.test.ts`: usage is read only, and the send code and the two other Workers do not know about it.
+- Docs: `docs/API.md`, D-104, the glossary, the roadmap and `.dev.vars.example`.
+
+**Test strength:** 54 deliberate bugs were put into the new code one at a time. 51 were caught. Of the 3 that were not caught, 2 cannot change an answer: a short year such as `26-12` also fails the 2020 to 2200 range check, and the scope check in the Worker entry file is a second lock behind the route (the route checks first). The third showed that a database fault could be reported as a bad setting. The wiring was changed so that only the read of the setting is in the `try` block.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** `0026`, additive.
+**Existing tests:** none removed, skipped or weakened. Changed on purpose: each app test file that builds the dependencies got one throwing fake (`getUsage`). That is a type change, not a test change.
+**Decisions:** D-104 (Proposed). Three open questions.
+**Not done:** plans, prices, per-plan limits, Polar, a warning near a limit, and any screen. Mridu has to add `ACTIVE_CONTACTS_LIMIT` in Cloudflare if a limit should show. Without it the route shows no limit.
+
 ## Session 103: Audience lists (branch `feat/audience-lists`)
 
 **Date:** 2026-12-29

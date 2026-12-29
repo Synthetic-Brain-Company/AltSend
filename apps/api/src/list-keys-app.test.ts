@@ -144,6 +144,9 @@ function makeFakes(options: { caller?: KeyCaller; listKeys?: AppDeps["listKeys"]
     listListContacts: async () => {
       throw new Error("This test must not list the contacts of a list.");
     },
+    getUsage: async () => {
+      throw new Error("This test must not read usage.");
+    },
     listBroadcasts: async () => {
       throw new Error("This test must not list broadcasts.");
     },

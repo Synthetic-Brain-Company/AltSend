@@ -32,6 +32,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   invalid_cursor: 400,
   invalid_limit: 400,
   invalid_window: 400,
+  invalid_month: 400,
   invalid_key_name: 400,
   invalid_scopes: 400,
   invalid_approval_mode: 400,

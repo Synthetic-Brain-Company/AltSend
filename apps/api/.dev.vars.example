@@ -8,6 +8,10 @@ UNSUBSCRIBE_SECRET=example-unsubscribe-secret-0123456789abcdef
 # Optional. Old secrets that still read links already sent, as a JSON list (D-026).
 # UNSUBSCRIBE_PREVIOUS_SECRETS=["example-old-secret-0123456789abcdef0123"]
 
+# Optional. The limit of active contacts that GET /v1/usage shows (D-104). A whole number. It is a
+# number to show: it never holds or blocks an email. Without it the route shows no limit.
+# ACTIVE_CONTACTS_LIMIT=1000
+
 # The domain routes talk to SES (D-099). Made-up values. The real ones are set in Cloudflare, and
 # they are the same as the settings of the queue Worker. Without them the domain routes answer
 # "domain_service_unavailable" and the rest of the API works.

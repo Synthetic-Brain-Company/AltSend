@@ -51,6 +51,8 @@ export type ServiceError = {
     | "invalid_cursor"
     | "invalid_limit"
     | "invalid_window"
+    | "invalid_month"
+    | "server_misconfigured"
     | "invalid_sender"
     | "sender_not_found"
     | "sender_not_on_domain"

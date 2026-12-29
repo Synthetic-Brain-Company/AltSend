@@ -151,6 +151,7 @@ function makeFakes(
     createKey: never("make a key"),
     revokeKey: never("revoke a key"),
     pauseKey: never("pause a key"),
+    getUsage: never("read usage"),
     createBroadcast: never("make a broadcast"),
     listBroadcasts: never("list broadcasts"),
     getBroadcast: never("read a broadcast"),

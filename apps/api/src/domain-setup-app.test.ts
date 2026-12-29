@@ -131,6 +131,7 @@ function makeFakes(
     addListContacts: never("add contacts to a list"),
     removeListContact: never("remove a contact from a list"),
     listListContacts: never("list the contacts of a list"),
+    getUsage: never("read usage"),
     listBroadcasts: never("list broadcasts"),
     getBroadcast: never("read a broadcast"),
     updateBroadcast: never("change a broadcast"),
