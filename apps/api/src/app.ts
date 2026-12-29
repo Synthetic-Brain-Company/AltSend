@@ -79,6 +79,7 @@ import type {
   UpsertContactInput,
   UpsertContactResult,
   VerifyDomainResult,
+  WithdrawApprovalResult,
 } from "@altsend/core";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -172,6 +173,10 @@ export type AppDeps = {
   listKeys: (caller: KeyCaller, input: ListKeysInput) => Promise<ListKeysResult>;
   listApprovals: (caller: KeyCaller, input: ListApprovalsInput) => Promise<ListApprovalsResult>;
   getApproval: (caller: KeyCaller, input: { approvalId: string }) => Promise<GetApprovalResult>;
+  withdrawApproval: (
+    caller: KeyCaller,
+    input: { approvalId: string },
+  ) => Promise<WithdrawApprovalResult>;
   listConsents: (caller: KeyCaller, input: ListConsentsInput) => Promise<ListConsentsResult>;
   listPauses: (caller: KeyCaller, input: ListPausesInput) => Promise<ListPausesResult>;
   getSender: (caller: KeyCaller, input: { senderId: string }) => Promise<GetSenderResult>;
@@ -426,7 +431,7 @@ const listApprovalsQuery = z.strictObject({
     .regex(/^\d{1,4}$/, "must be a whole number")
     .optional(),
   cursor: z.string().max(200).optional(),
-  status: z.enum(["pending", "approved", "rejected"]).optional(),
+  status: z.enum(["pending", "approved", "rejected", "expired", "withdrawn"]).optional(),
   kind: z
     .enum([
       "broadcast_send",
@@ -2006,6 +2011,39 @@ export function createApp(deps: AppDeps) {
     const found = await deps.getApproval(auth.caller, { approvalId: id });
     if (!found.ok) return reply(c, found.error);
     return c.json(found.approval, 200);
+  });
+
+  // Lets the key that asked take its own request back (D-114). It cannot approve, reject or use
+  // anything: it only ends a request that is waiting, or approved and not used.
+  app.post("/v1/approvals/:id/withdraw", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("approvals:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message:
+          "This API key cannot withdraw approval requests. Use a key with the approvals:read scope.",
+      });
+    }
+    const id = c.req.param("id");
+    if (!APPROVAL_ID.test(id)) {
+      return reply(c, {
+        code: "approval_not_found",
+        message: "No approval request of this key with this ID. Check the ID and try again.",
+        field: "id",
+      });
+    }
+    const ended = await deps.withdrawApproval(auth.caller, { approvalId: id });
+    if (!ended.ok) return reply(c, ended.error);
+    return c.json({ id, status: ended.status, changed: ended.changed }, 200);
+  });
+
+  app.all("/v1/approvals/:id/withdraw", (c) => {
+    c.header("Allow", "POST");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use POST for this route.",
+    });
   });
 
   app.all("/v1/approvals", (c) => {

@@ -39,6 +39,10 @@ export type PipelineSettings = {
   BODY_RETENTION_DAYS?: string;
   // The most bodies one cleanup run deletes.
   BODY_CLEANUP_BATCH_SIZE?: string;
+  // The approval expiry job (D-114). The hours that a request may wait for a decision, or stay
+  // approved and unused, before it ends as `expired`. It is optional: when it is not set, no
+  // request ever expires.
+  APPROVAL_TTL_HOURS?: string;
 };
 
 type SettingName = keyof PipelineSettings;
@@ -140,6 +144,29 @@ export type AutoPauseJobConfig = { lookbackMs: number };
 // The rules (rates and sample sizes) are not settings. They are in `packages/safeguards` (D-049).
 export function readAutoPauseJobConfig(settings: PipelineSettings): AutoPauseJobConfig {
   return { lookbackMs: wholeNumber(settings, "AUTO_PAUSE_LOOKBACK_MS") };
+}
+
+export type ApprovalExpiryConfig = { ttlMs: number };
+
+const MS_PER_HOUR = 60 * 60 * 1000;
+
+// The approval expiry (D-114) is off until `APPROVAL_TTL_HOURS` is set, so a deploy never ends a
+// request by surprise. When it is set, it must be a whole number of hours above 0. A bad value
+// throws before the database is opened. An error names the setting and never shows a value.
+export function readApprovalExpiryConfig(settings: PipelineSettings): ApprovalExpiryConfig | null {
+  const hours = settings.APPROVAL_TTL_HOURS;
+  if (hours === undefined || hours === "") return null;
+  const count = Number(hours);
+  if (!WHOLE_NUMBER.test(hours) || !Number.isSafeInteger(count) || count <= 0) {
+    throw new Error(
+      "The setting APPROVAL_TTL_HOURS must be a whole number of hours above 0, such as 168. Fix it, or remove it so requests never expire.",
+    );
+  }
+  const ttlMs = count * MS_PER_HOUR;
+  if (!Number.isSafeInteger(ttlMs)) {
+    throw new Error("The setting APPROVAL_TTL_HOURS is too big. Use a smaller number of hours.");
+  }
+  return { ttlMs };
 }
 
 export type BodyCleanupConfig = { retentionMs: number; batchSize: number };

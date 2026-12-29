@@ -2,6 +2,40 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-114: Approval expiry and withdrawal
+
+**Date:** 2026-12-29
+**Status:** Proposed. Second of five pieces that Mridu asked for with "Pick next five". It starts from the branch of piece 1 (D-113).
+
+**Why.** A request for a person to approve (D-098) could wait for ever, and an approval that nobody used could stay valid for ever. A person who comes back after a month could approve an action that no longer makes sense. And a key that asked by mistake had no way to take the request back: it stayed open and blocked a new request for the same action.
+
+**What it does**
+- **Two new statuses, `expired` and `withdrawn`.** Neither is "open", so the one-open-request rule lets a new request for the same action in. The migration adds two values to the status list. It only adds. Nothing is changed or removed.
+- **`POST /v1/approvals/{id}/withdraw`.** The key that asked ends its own request. It works on a request that is waiting, or approved and not used. It is the safe direction, so it needs no person. It cannot approve, reject or use anything, and no other key can withdraw the request.
+- **Expiry by a setting.** `APPROVAL_TTL_HOURS` on the pipeline Worker. **When it is not set, nothing expires**, so a deploy changes nothing by surprise. When it is set, the timer ends each request that has waited longer than that for a decision (counted from the ask), and each request that was approved and not used for longer than that (counted from the decision). It writes `approval.expired.<kind>` by the system.
+- **No column and no change to the callers.** The job changes the status of old rows. The code that decides and the code that uses an approval already ignore a request that is not waiting or approved, so they needed no new time check, and no feature has to pass a time limit around.
+- The list filter `status` takes the two new values. A person who tries to decide an expired or withdrawn request gets `approval_already_decided` with a message that says what happened.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** Neither new way can approve, reject or use a request. Both only end one. The one writer of approval requests is still `packages/core/src/approvals.ts`. A withdraw and a use at the same moment cannot both win, and neither can an approval and an expiry: each is one statement.
+- **Transactional mail is never held.** No send path is touched.
+
+**Existing tests changed on purpose (three).**
+- `tests/approval/approval-gate.test.ts`: the exact list of routes on approvals now has `POST /v1/approvals/:id/withdraw` and its method guard.
+- `tests/approval/contact-changes.test.ts`: its check that no route approves now lets this one route through, by name. Any other route with "approv" in it still fails.
+- `tests/safeguards/body-cleanup.test.ts`: the timer now has a fourth job, `runApprovalExpiryJob`, after the body cleanup. The body cleanup still comes after the first three.
+
+**Not done**
+- A person withdrawing a request from the dashboard (sign-in is not built). A person can reject it.
+- A reminder to the person before a request expires.
+- A different time limit for each kind of request.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. How long should a request wait? Default: **not set** (never expires). I recommend 168 hours (seven days) when you turn it on.
+2. Should an approved request that nobody used also expire? Default: yes, counted from the decision, with the same limit.
+3. Should a key at its daily limit be able to withdraw? Default: yes, as a key at its limit may still stop itself (D-100). The withdraw still counts as one change.
+4. Should the scope to withdraw be its own (`approvals:write`)? Default: `approvals:read`, so there is no new scope that could drift toward deciding.
+
 ## D-113: Sender control: make, rename and remove a sender
 
 **Date:** 2026-12-29

@@ -121,9 +121,12 @@ describe("the body cleanup is the only way to delete a body", () => {
     expect(job.indexOf("if (config === null) return;")).toBeLessThan(job.indexOf("createDb("));
   });
 
-  it("runs last in the timer, so the other jobs keep their place", () => {
+  // The approval expiry (D-114) runs after it. The body cleanup still comes after the first three.
+  it("runs after the first three jobs in the timer, so they keep their place", () => {
     const index = text("apps/pipeline/src/index.ts");
-    expect(index).toContain("[runAutoPauseJob, runSweepJob, runBodyCleanupJob]");
+    expect(index).toContain(
+      "[runAutoPauseJob, runSweepJob, runBodyCleanupJob, runApprovalExpiryJob]",
+    );
   });
 
   it("logs counts only", () => {

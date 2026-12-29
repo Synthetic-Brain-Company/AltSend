@@ -945,7 +945,7 @@ Lists the approval requests of your account, newest first, one page at a time. S
 |---|---|
 | `limit` | How many requests in a page: a whole number from 1 to 100. The default is 20. |
 | `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
-| `status` | `pending`, `approved` or `rejected`. |
+| `status` | `pending`, `approved`, `rejected`, `expired` or `withdrawn` (D-114). |
 | `kind` | `broadcast_send`, `release_hold`, `contact_import`, `delete_data`, `merge_data` or `domain_change`. |
 | `since` | Only requests made at or after this time. |
 | `until` | Only requests made before this time. |
@@ -982,6 +982,7 @@ A time is in UTC, to the second, with up to three digits after it: `2026-12-22T0
 - `requestedByType` is `person`, `agent`, `key` or `system`. `requestedById` is `null` when there is no ID.
 - `decidedAt`, `decidedById` and `decisionNote` are `null` while the request is `pending`. `decidedById` is the user ID of the person who decided.
 - `usedAt` is the time the approved action ran. It is `null` until then. An approval runs one action, once.
+- **`expired`** (D-114) means nobody decided in time, or a person approved and the action did not run in time. The time limit is a setting of ours. It may be off. An expired request cannot be decided or used, and the same action can be asked again. **`withdrawn`** means the key that asked took the request back (see below). Neither one is a decision by a person, so `decidedAt` stays `null` for them.
 - Asking twice for the same action gives the same request, so a retry does not fill the list.
 - `nextCursor` is `null` on the last page.
 - Reading is not written to the activity log.
@@ -1013,7 +1014,28 @@ Reads one approval request of your account by its ID. Scope: `approvals:read` (D
 | 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
 | 403 | `missing_scope` | The key has no `approvals:read` scope. This is checked before the ID. |
 | 404 | `approval_not_found` | No request with this ID in your account. A request of another account, and an ID that cannot be one of ours, get the same answer. The `field` is `id`. |
-| 404 | `not_found` | Another method, or a path such as `/v1/approvals/{id}/approve`. No route changes a request. |
+| 404 | `not_found` | Another method, or a path such as `/v1/approvals/{id}/approve`. The only route that changes a request is the withdraw below. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `POST /v1/approvals/{id}/withdraw`
+
+Lets the key that asked take its own request back (D-114). Scope: `approvals:read`, the scope that sees the request. There is no body. It only ever makes things safer: the action cannot run after it, and the same action can be asked again as a new request. **It cannot approve, reject or use anything.** Only a person approves.
+
+**Answer: `200 OK`.** `{ "id": "apr_...", "status": "withdrawn", "changed": true }`. `changed` is `false` when the request was withdrawn already. Nothing was written then, so it is safe to call twice.
+
+- It works on a request that is `pending`, or `approved` and not used yet. A request that a person already rejected, that was used, or that expired cannot be withdrawn: the answer is `409 approval_already_decided`.
+- **Only the key that made the request may withdraw it.** A request of another key, a request that a person made, a request of another account, an ID that does not exist and an ID that cannot be one of ours all get the same answer: `404 approval_not_found`.
+- A key that reached its daily limit (D-100) may still withdraw. The withdraw is in the activity log as `approval.withdrawn.<kind>`, with the key as the actor and the request ID as the target. It never holds the summary.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `approvals:read` scope. This is checked before the ID. |
+| 404 | `approval_not_found` | See above. The `field` is `id`. |
+| 409 | `approval_already_decided` | The request was rejected, used or expired. The message says which. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `POST`. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `GET /v1/keys/{id}`

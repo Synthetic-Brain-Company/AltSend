@@ -161,6 +161,9 @@ function makeFakes(options: { caller?: KeyCaller; getEvent?: AppDeps["getEvent"]
     deleteSender: async () => {
       throw new Error("This test must not remove a sender.");
     },
+    withdrawApproval: async () => {
+      throw new Error("The route should not call withdrawApproval.");
+    },
     listBroadcasts: async () => {
       throw new Error("This test must not list broadcasts.");
     },

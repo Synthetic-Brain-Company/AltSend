@@ -7,7 +7,9 @@ import {
   desc,
   eq,
   gte,
+  isNull,
   lt,
+  or,
   sql,
 } from "@altsend/db";
 import type { KeyCaller } from "./api-keys.js";
@@ -33,7 +35,7 @@ import type { Actor, ServiceError } from "./send-transactional.js";
 // used again. No route, tool or agent calls SES or the send queue around this gate.
 
 export type ApprovalKind = (typeof approvalKind.enumValues)[number];
-export type ApprovalStatus = "pending" | "approved" | "rejected";
+export type ApprovalStatus = "pending" | "approved" | "rejected" | "expired" | "withdrawn";
 
 // Only these roles may decide (D-016, D-052). A developer, a marketer and every key may not.
 const DECIDE_ROLES: readonly string[] = ["owner", "admin"];
@@ -96,7 +98,8 @@ export type OpenApprovalInput = {
 
 export type OpenApprovalResult =
   // `created` is false when the same action already had an open request. That request is returned.
-  | { ok: true; approvalId: string; status: ApprovalStatus; created: boolean }
+  // An open request is waiting or approved and not used. Never one of the ended statuses.
+  | { ok: true; approvalId: string; status: "pending" | "approved"; created: boolean }
   | { ok: false; error: ServiceError };
 
 // Asks a person to approve one action (D-098). This only saves the request and writes a log entry.
@@ -176,7 +179,13 @@ export async function openApproval(db: Db, input: OpenApprovalInput): Promise<Op
     // The open request was used or decided between the two statements. Ask again.
     return openApproval(db, input);
   }
-  return { ok: true, approvalId: open.id, status: open.status, created: false };
+  // The query above only finds a request that is waiting, or approved and not used.
+  return {
+    ok: true,
+    approvalId: open.id,
+    status: open.status === "approved" ? "approved" : "pending",
+    created: false,
+  };
 }
 
 export type DecideApprovalInput = {
@@ -261,6 +270,13 @@ export async function decideApprovalAs(
       );
     if (!existing) return notFound;
     if (existing.status === status) return { ok: true, status, changed: false };
+    if (existing.status === "expired" || existing.status === "withdrawn") {
+      return fail(
+        "approval_already_decided",
+        `This request ${existing.status === "expired" ? "expired" : "was withdrawn"}, so it cannot be decided. Ask for a new approval.`,
+        "id",
+      );
+    }
     return fail(
       "approval_already_decided",
       `This request was already ${existing.status}. Ask for a new approval if you changed your mind.`,
@@ -320,6 +336,137 @@ export async function useApproval(
     targetId: used.id,
   });
   return { ok: true, approvalId: used.id };
+}
+
+export type WithdrawApprovalResult =
+  // `changed` is false when the request was withdrawn already, for example when the same call is
+  // sent twice.
+  { ok: true; status: "withdrawn"; changed: boolean } | { ok: false; error: ServiceError };
+
+// Lets the key that asked take its own request back (D-114). The request must be waiting, or
+// approved and not used. This only ever makes things safer: the action cannot run after it, and a
+// new request for the same action may be made. It cannot approve, reject or use anything.
+//
+// Only the key that made the request may withdraw it. A request of another account, one that
+// another key or a person made, and an ID that does not exist all get the same answer:
+// `approval_not_found`. The scope is `approvals:read`, the scope that sees the request. A key at
+// its daily limit may still withdraw, as a key at its limit may still stop itself (D-100). Safe to
+// call twice: the second call changes nothing. One statement decides, so a withdraw and a use of
+// the same approval at the same moment cannot both win.
+export async function withdrawApprovalAs(
+  db: Db,
+  caller: KeyCaller,
+  input: { approvalId: string },
+): Promise<WithdrawApprovalResult> {
+  if (!caller.scopes.includes("approvals:read")) {
+    return fail(
+      "missing_scope",
+      "This API key cannot withdraw approval requests. Use a key with the approvals:read scope.",
+    );
+  }
+  const notFound = fail(
+    "approval_not_found",
+    "No approval request of this key with this ID. Check the ID and try again.",
+    "id",
+  );
+  if (!APPROVAL_ID.test(input.approvalId)) return notFound;
+  const { accountId, keyId } = caller;
+  return db.transaction(async (tx): Promise<WithdrawApprovalResult> => {
+    const [ended] = await tx
+      .update(approvalRequests)
+      .set({ status: "withdrawn" })
+      .where(
+        and(
+          eq(approvalRequests.accountId, accountId),
+          eq(approvalRequests.id, input.approvalId),
+          eq(approvalRequests.requestedByType, "key"),
+          eq(approvalRequests.requestedById, keyId),
+          sql`(${approvalRequests.status} = 'pending' or (${approvalRequests.status} = 'approved' and ${approvalRequests.usedAt} is null))`,
+        ),
+      )
+      .returning({ id: approvalRequests.id, kind: approvalRequests.kind });
+    if (ended) {
+      await tx.insert(activityLogEntries).values({
+        accountId,
+        actorType: "key",
+        actorId: keyId,
+        action: `approval.withdrawn.${ended.kind}`,
+        targetType: "approval_request",
+        targetId: ended.id,
+      });
+      return { ok: true, status: "withdrawn", changed: true };
+    }
+    const [existing] = await tx
+      .select({
+        status: approvalRequests.status,
+        usedAt: approvalRequests.usedAt,
+        requestedByType: approvalRequests.requestedByType,
+        requestedById: approvalRequests.requestedById,
+      })
+      .from(approvalRequests)
+      .where(
+        and(eq(approvalRequests.accountId, accountId), eq(approvalRequests.id, input.approvalId)),
+      );
+    if (existing?.requestedByType !== "key" || existing.requestedById !== keyId) {
+      return notFound;
+    }
+    if (existing.status === "withdrawn") return { ok: true, status: "withdrawn", changed: false };
+    const state = existing.usedAt === null ? existing.status : "used";
+    return fail(
+      "approval_already_decided",
+      `This request is already ${state}, so it cannot be withdrawn.`,
+      "id",
+    );
+  });
+}
+
+// Ends the requests that nobody finished (D-114). A request that has waited longer than the
+// time limit without a decision is `expired`. A request that a person approved and that no one
+// used within the time limit, counted from the decision, is `expired` too. The pipeline runs this
+// from a setting. Nothing is deleted: the request stays in the list, with its new status.
+//
+// Each one statement, so a person who approves, or an action that uses an approval, at the same
+// moment either wins before it or finds the request expired. An expired request cannot be
+// decided or used, and the action can be asked again. Each ended request writes one log entry by
+// the system, with the request ID. The log never holds a summary.
+export async function expireApprovals(
+  db: Db,
+  input: { now: Date; ttlMs: number },
+): Promise<{ expired: number }> {
+  const cutoff = new Date(input.now.getTime() - input.ttlMs);
+  return db.transaction(async (tx) => {
+    const ended = await tx
+      .update(approvalRequests)
+      .set({ status: "expired" })
+      .where(
+        or(
+          and(eq(approvalRequests.status, "pending"), lt(approvalRequests.createdAt, cutoff)),
+          and(
+            eq(approvalRequests.status, "approved"),
+            isNull(approvalRequests.usedAt),
+            sql`coalesce(${approvalRequests.decidedAt}, ${approvalRequests.createdAt}) < ${cutoff.toISOString()}::timestamptz`,
+          ),
+        ),
+      )
+      .returning({
+        id: approvalRequests.id,
+        accountId: approvalRequests.accountId,
+        kind: approvalRequests.kind,
+      });
+    if (ended.length > 0) {
+      await tx.insert(activityLogEntries).values(
+        ended.map((row) => ({
+          accountId: row.accountId,
+          actorType: "system" as const,
+          actorId: null,
+          action: `approval.expired.${row.kind}`,
+          targetType: "approval_request",
+          targetId: row.id,
+        })),
+      );
+    }
+    return { expired: ended.length };
+  });
 }
 
 export type ListApprovalsInput = {

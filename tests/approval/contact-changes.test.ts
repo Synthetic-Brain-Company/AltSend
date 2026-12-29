@@ -115,8 +115,15 @@ describe("a big import and a delete of a contact need a person", () => {
       "POST /v1/contacts/import",
       "POST /v1/contacts/unsubscribe",
     ]);
+    // The one route on approvals is the withdraw of a key's own request (D-114). It ends a request
+    // and cannot approve one. tests/approval/approval-gate.test.ts holds the full list.
     expect(
-      routes.filter((route) => /approv/.test(route) && /^(POST|PUT|PATCH|DELETE) /.test(route)),
+      routes.filter(
+        (route) =>
+          /approv/.test(route) &&
+          /^(POST|PUT|PATCH|DELETE) /.test(route) &&
+          route !== "POST /v1/approvals/:id/withdraw",
+      ),
     ).toEqual([]);
   });
 

@@ -61,6 +61,7 @@ import {
   updateBroadcastDraftAs,
   upsertContactAs,
   verifyDomainAs,
+  withdrawApprovalAs,
 } from "@altsend/core";
 import { createDb } from "@altsend/db";
 import { type ApiSettings, readApiSettings } from "./api-settings.js";
@@ -239,6 +240,7 @@ export default {
       listKeys: (caller, input) => listKeysAs(db, caller, input),
       listApprovals: (caller, input) => listApprovalsAs(db, caller, input),
       getApproval: (caller, input) => getApprovalAs(db, caller, input),
+      withdrawApproval: (caller, input) => withdrawApprovalAs(db, caller, input),
       listConsents: (caller, input) => listConsentsAs(db, caller, input),
       listPauses: (caller, input) => listPausesAs(db, caller, input),
       getSender: (caller, input) => getSenderAs(db, caller, input),

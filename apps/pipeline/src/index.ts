@@ -5,6 +5,7 @@ import {
   deleteOldBodies,
   deliverMarketingMessage,
   deliverMessage,
+  expireApprovals,
   failStuckClaims,
   findActiveStreams,
   findStaleQueuedMessages,
@@ -17,6 +18,7 @@ import { AUTO_PAUSE_RULES, reportAutoPause, runAutoPause } from "./auto-pause.js
 import { type MarketingSettings, readMarketingConfig } from "./marketing-settings.js";
 import {
   type PipelineSettings,
+  readApprovalExpiryConfig,
   readAutoPauseJobConfig,
   readBodyCleanupConfig,
   readDeliverConfig,
@@ -221,6 +223,24 @@ async function runBodyCleanupJob(env: PipelineEnv): Promise<void> {
   }
 }
 
+// Ends the approval requests that waited too long (D-114). It is off, and does not open the
+// database, until `APPROVAL_TTL_HOURS` is set. The log line holds a count only.
+async function runApprovalExpiryJob(env: PipelineEnv): Promise<void> {
+  const config = readApprovalExpiryConfig(env);
+  if (config === null) return;
+  const connectionString = env.HYPERDRIVE?.connectionString;
+  if (typeof connectionString !== "string" || connectionString === "") {
+    throw new Error("The HYPERDRIVE binding is not set. Add it in the Worker settings and retry.");
+  }
+  const { db, close } = createDb(connectionString);
+  try {
+    const summary = await expireApprovals(db, { now: new Date(), ttlMs: config.ttlMs });
+    console.log(JSON.stringify({ event: "approval_expiry", ...summary }));
+  } finally {
+    await close();
+  }
+}
+
 export default {
   // Runs the queues. The SES news queue and its dead-letter queue are saved by `saveSesEvents`
   // (D-037, D-057). The marketing queue is delivered by `deliverMarketingBatch` (D-106). Every
@@ -283,7 +303,7 @@ export default {
   // sight and the next one tries again.
   async scheduled(_controller: ScheduledController, env: PipelineEnv): Promise<void> {
     const failures: unknown[] = [];
-    for (const job of [runAutoPauseJob, runSweepJob, runBodyCleanupJob]) {
+    for (const job of [runAutoPauseJob, runSweepJob, runBodyCleanupJob, runApprovalExpiryJob]) {
       try {
         await job(env);
       } catch (error) {
