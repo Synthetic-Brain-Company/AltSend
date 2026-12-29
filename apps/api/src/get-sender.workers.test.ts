@@ -187,8 +187,9 @@ describe("GET /v1/senders/{id} in the Worker", () => {
     expect((await get(path, doomed.secret)).status).toBe(401);
   });
 
+  // DELETE and PATCH are routes on this path since D-113, so this test uses PUT.
   it("gives the no-such-route answer for another method", async () => {
-    const answer = await request(`/v1/senders/${mine.id}`, readerA.secret, "DELETE");
+    const answer = await request(`/v1/senders/${mine.id}`, readerA.secret, "PUT");
     expect(answer.status).toBe(404);
     expect(answer.text).toContain("not_found");
   });

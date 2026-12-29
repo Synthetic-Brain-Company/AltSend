@@ -151,6 +151,15 @@ function makeFakes(
     unsubscribeContacts: async () => {
       throw new Error("This test must not unsubscribe contacts.");
     },
+    createSender: async () => {
+      throw new Error("This test must not make a sender.");
+    },
+    renameSender: async () => {
+      throw new Error("This test must not rename a sender.");
+    },
+    deleteSender: async () => {
+      throw new Error("This test must not remove a sender.");
+    },
     listBroadcasts: async () => {
       throw new Error("This test must not list broadcasts.");
     },

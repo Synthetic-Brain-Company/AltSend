@@ -226,9 +226,9 @@ describe("GET /v1/senders in the Worker", () => {
     expect(answer.text).toContain(code);
   });
 
-  it("answers 405 for another method, saying GET is allowed", async () => {
-    const answer = await request("/v1/senders", readerA.secret, "POST");
+  it("answers 405 for another method, saying GET and POST are allowed", async () => {
+    const answer = await request("/v1/senders", readerA.secret, "PUT");
     expect(answer.status).toBe(405);
-    expect(answer.headers.get("allow")).toBe("GET");
+    expect(answer.headers.get("allow")).toBe("GET, POST");
   });
 });

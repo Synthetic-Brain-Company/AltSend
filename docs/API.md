@@ -753,7 +753,7 @@ A time is in UTC, to the second, with up to three digits after it: `2026-12-22T0
 | 400 | `invalid_request` | A query name that we do not know, a name that comes twice, a `limit` that is not digits, a `domainId` that is not a domain ID, or a `cursor` that is too long. The `field` names it. |
 | 400 | `invalid_limit` | The `limit` is below 1 or above 100. The `field` is `limit`. |
 | 400 | `invalid_cursor` | The `cursor` is not one that we gave you. The `field` is `cursor`. |
-| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET, POST` (D-113). |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `GET /v1/senders/{id}`
@@ -782,7 +782,100 @@ Reads one sender identity of your account by its ID. Scope: `domains:read` (D-07
 | 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
 | 403 | `missing_scope` | The key has no `domains:read` scope. This is checked before the ID. |
 | 404 | `sender_not_found` | No sender with this ID in your account. A sender of another account, and an ID that cannot be one of ours, get the same answer. The `field` is `id`. |
-| 404 | `not_found` | Another method. Nothing else is on this path yet. |
+| 404 | `not_found` | `POST` or `PUT` on this path. `PATCH` and `DELETE` are routes since D-113. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `POST /v1/senders`
+
+Makes a sender identity (D-113). Scope: `domains:write`. A sender is a from address on one of your domains and the name that people see in their inbox.
+
+**Request**
+
+```json
+{ "domainId": "dom_...", "fromEmail": "hello@mail.example.com", "fromName": "Example Team" }
+```
+
+**Answer:** `201 Created` when the sender is new, `200 OK` when the same sender was there already. The body is the sender, the same as `GET /v1/senders/{id}`, with `created`.
+
+```json
+{
+  "id": "snd_...",
+  "domainId": "dom_...",
+  "fromEmail": "hello@mail.example.com",
+  "fromName": "Example Team",
+  "createdAt": "2026-12-29T09:00:00.000Z",
+  "created": true
+}
+```
+
+- The address is saved in lower case. The name is trimmed. The name is 1 to 100 characters, with no line break, no control character, no character that changes the text direction, and no `@`, `<` or `>`.
+- **The address must be on the domain you name.** The domain must be one of yours. A free mailbox domain, such as gmail.com, is refused. The domain does not have to be verified yet, so you can set up while DNS waits. Sending still needs a verified domain.
+- It is safe to repeat, so it does not read an `Idempotency-Key`. The same address and the same name give the same sender. The same address with another name is `409 sender_exists`: use `PATCH` to change the name.
+- The activity log gets `sender.created`, with the key as the actor and the sender ID as the target. It never holds an address or a name.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `domains:write` scope. |
+| 400 | `invalid_request` | The body is not JSON, is not an object, has a field of the wrong type, is missing a field, or has a field that we do not know. |
+| 400 | `invalid_email` | The address is not valid. The `field` is `fromEmail`. |
+| 400 | `invalid_from_name` | The name breaks the rules above. The `field` is `fromName`. |
+| 404 | `sender_domain_not_found` | The domain is not one of yours, or does not exist, or the ID is not a domain ID. The cases look the same. The `field` is `domainId`. |
+| 403 | `sender_domain_not_allowed` | The domain is a free mailbox. |
+| 422 | `sender_not_on_domain` | The address is not on the domain. |
+| 409 | `sender_exists` | The address is a sender already, with another name. |
+| 413 | `request_too_large` | The body is too big. |
+| 429 | `key_limit_reached` | The key reached its limit of changes for today (D-100). |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `PATCH /v1/senders/{id}`
+
+Changes the name of a sender (D-113). Scope: `domains:write`. The address does not change: make a new sender for another address.
+
+**Request:** `{ "fromName": "New Name" }`, with the same rules for the name as `POST /v1/senders`.
+
+**Answer: `200 OK`.** The sender, with `changed`. `changed` is `false` when the sender had this name already. Nothing was written then.
+
+- **A rename is refused while a person has not decided on a send of this sender.** If a draft of this sender has a request to send that is waiting, or approved and not used yet, the answer is `409 sender_in_use`. A person who said yes to a draft must not find another name on the email. Wait until the request is used or rejected, then rename.
+- The activity log gets `sender.renamed`. It never holds a name.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `domains:write` scope. |
+| 404 | `sender_not_found` | No sender with this ID in your account. A sender of another account, and an ID that cannot be one of ours, get the same answer. The `field` is `id`. |
+| 400 | `invalid_request` | The body is not JSON, is not an object, has no `fromName`, has a `fromName` that is not text, or has a field that we do not know. |
+| 400 | `invalid_from_name` | The name breaks the rules. The `field` is `fromName`. |
+| 409 | `sender_in_use` | A request to send a draft of this sender is open. |
+| 413 | `request_too_large` | The body is too big. |
+| 429 | `key_limit_reached` | The key reached its limit of changes for today (D-100). |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `DELETE /v1/senders/{id}`
+
+Removes a sender (D-113). Scope: `domains:write`. **Removing data needs a person to approve it** (D-098). This route cannot approve anything.
+
+- The first call saves a request for a person and removes nothing. The answer is `202 Accepted` with the approval ID: `{ "id": "snd_...", "approval": { "id": "apr_...", "status": "pending" } }`. Follow it with `GET /v1/approvals/{id}`.
+- After an owner or an admin approved it, **send the same call again**. The sender is removed once, and the answer is `200 OK`: `{ "id": "snd_...", "deleted": true }`.
+- **A sender that a broadcast points at is kept**, whatever the state of the broadcast. The answer is `409 sender_in_use`, and no person is asked. The broadcast is the record of who it came from.
+- Emails that were sent keep the address they were sent from.
+- The request says which sender and on which domain. It never holds an address.
+- The activity log gets `sender.deleted`.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `domains:write` scope. |
+| 404 | `sender_not_found` | No sender with this ID in your account. A sender of another account, and an ID that cannot be one of ours, get the same answer. |
+| 409 | `sender_in_use` | A broadcast uses this sender. |
+| 409 | `approval_required` | The key is in the mode `blocked`: it cannot ask a person. |
+| 429 | `key_limit_reached` | The key reached its limit of changes for today (D-100). |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `GET /v1/keys`

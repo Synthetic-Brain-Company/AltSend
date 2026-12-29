@@ -4,6 +4,25 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 113: Sender control (branch `feat/sender-control`)
+
+**Date:** 2026-12-29
+**Scope:** The first of five pieces that Mridu asked for with "Pick next five" (the second round of that name). It starts from `main` after PR 114. Merge them in order, each with a merge commit.
+**Done:**
+- `packages/core/src/sender-control.ts`: `createSenderAs`, `renameSenderAs` and `deleteSenderAs`. Removing goes through the approval gate. A rename is refused under an open send request.
+- `packages/core/src/open-send-approval.ts`: the look-up for that rule.
+- `apps/api`: `POST /v1/senders`, `PATCH /v1/senders/{id}` and `DELETE /v1/senders/{id}`, with the new error code `sender_in_use`.
+- Tests: core database tests (41), route tests (41), a Workers test (7), a source scan (9).
+- Docs: `docs/API.md` and D-113.
+
+**Test strength:** 55 deliberate bugs were put into the new code, one at a time. All 55 were caught.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests changed on purpose (five files):** `apps/api/src/list-senders-app.test.ts`, `apps/api/src/list-senders.workers.test.ts`, `apps/api/src/get-sender-app.test.ts`, `apps/api/src/get-sender.workers.test.ts` and `tests/approval/contact-changes.test.ts`. See D-113.
+**Decisions:** D-113 (Proposed). Three open questions.
+**Not done:** a change of the address of a sender, a default sender.
+**Mridu must do:** nothing for deploy.
+
 ## Session 112: Contact list filters (branch `feat/contact-filters`)
 
 **Date:** 2026-12-29

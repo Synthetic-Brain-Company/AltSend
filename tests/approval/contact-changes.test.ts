@@ -45,8 +45,13 @@ describe("a big import and a delete of a contact need a person", () => {
 
   it("opens each kind of request in one place", () => {
     expect(where(/kind:\s*"contact_import"/)).toEqual([CHANGES]);
-    // A list is deleted with the same kind of request (D-103). Each file opens it for its own data.
-    expect(where(/kind:\s*"delete_data"/).sort()).toEqual([CHANGES, "packages/core/src/lists.ts"]);
+    // A list (D-103) and a sender (D-113) are deleted with the same kind of request. Each file
+    // opens it for its own data.
+    expect(where(/kind:\s*"delete_data"/).sort()).toEqual([
+      CHANGES,
+      "packages/core/src/lists.ts",
+      "packages/core/src/sender-control.ts",
+    ]);
   });
 
   it("asks only after the checks, and a key in the mode blocked cannot ask", () => {

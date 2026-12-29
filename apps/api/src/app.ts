@@ -11,8 +11,10 @@ import type {
   CreateBroadcastDraftResult,
   CreateKeyAsInput,
   CreateListResult,
+  CreateSenderResult,
   DeleteContactResult,
   DeleteListResult,
+  DeleteSenderResult,
   GetActivityEntryResult,
   GetApprovalResult,
   GetBroadcastResult,
@@ -64,6 +66,7 @@ import type {
   RemoveDomainResult,
   RemoveListContactResult,
   RenameListResult,
+  RenameSenderResult,
   RequestBroadcastSendResult,
   SearchEventsInput,
   SearchEventsResult,
@@ -172,6 +175,15 @@ export type AppDeps = {
   listConsents: (caller: KeyCaller, input: ListConsentsInput) => Promise<ListConsentsResult>;
   listPauses: (caller: KeyCaller, input: ListPausesInput) => Promise<ListPausesResult>;
   getSender: (caller: KeyCaller, input: { senderId: string }) => Promise<GetSenderResult>;
+  createSender: (
+    caller: KeyCaller,
+    input: { domainId: string; fromEmail: string; fromName: string },
+  ) => Promise<CreateSenderResult>;
+  renameSender: (
+    caller: KeyCaller,
+    input: { senderId: string; fromName: string },
+  ) => Promise<RenameSenderResult>;
+  deleteSender: (caller: KeyCaller, input: { senderId: string }) => Promise<DeleteSenderResult>;
   getPause: (caller: KeyCaller, input: { pauseId: string }) => Promise<GetPauseResult>;
   getEvent: (caller: KeyCaller, input: { eventId: string }) => Promise<GetEventResult>;
   getActivityEntry: (
@@ -258,6 +270,12 @@ const importContactsSchema = z.strictObject({
 });
 
 const blockAddressSchema = z.strictObject({ email: z.string() });
+const createSenderSchema = z.strictObject({
+  domainId: z.string(),
+  fromEmail: z.string(),
+  fromName: z.string(),
+});
+const renameSenderSchema = z.strictObject({ fromName: z.string() });
 const blockAddressesSchema = z.strictObject({ emails: z.array(z.string()) });
 const unsubscribeContactsSchema = z.strictObject({ contactIds: z.array(z.string()) });
 
@@ -575,6 +593,15 @@ const BROADCAST_NOT_FOUND: ApiError = {
   field: "id",
 };
 const LIST_ID = /^lst_[0-9A-Za-z]{24}$/;
+const WRITE_SENDERS_SCOPE: ApiError = {
+  code: "missing_scope",
+  message: "This API key cannot change senders. Use a key with the domains:write scope.",
+};
+const SENDER_NOT_FOUND: ApiError = {
+  code: "sender_not_found",
+  message: "No sender with this ID. Check the ID and try again.",
+  field: "id",
+};
 const WRITE_LISTS_SCOPE: ApiError = {
   code: "missing_scope",
   message: "This API key cannot change lists. Use a key with the lists:write scope.",
@@ -2039,11 +2066,68 @@ export function createApp(deps: AppDeps) {
     return c.json(found.sender, 200);
   });
 
+  // Makes a sender identity (D-113). Safe to repeat: the same address and name gives the same
+  // sender, so it does not read an Idempotency-Key. 201 when new, 200 when it was there.
+  app.post("/v1/senders", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("domains:write")) return reply(c, WRITE_SENDERS_SCOPE);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      createSenderSchema,
+      "The request body is too big. Send a smaller request.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const made = await deps.createSender(auth.caller, body.data);
+    if (!made.ok) return reply(c, made.error);
+    return c.json({ ...made.sender, created: made.created }, made.created ? 201 : 200);
+  });
+
+  // Renames a sender (D-113): the name that people see. The address does not change.
+  app.patch("/v1/senders/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("domains:write")) return reply(c, WRITE_SENDERS_SCOPE);
+    const id = c.req.param("id");
+    if (!SENDER_ID.test(id)) return reply(c, SENDER_NOT_FOUND);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      renameSenderSchema,
+      "The request body is too big. Send a smaller request.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const renamed = await deps.renameSender(auth.caller, {
+      senderId: id,
+      fromName: body.data.fromName,
+    });
+    if (!renamed.ok) return reply(c, renamed.error);
+    return c.json({ ...renamed.sender, changed: renamed.changed }, 200);
+  });
+
+  // Removes a sender (D-113). A person has to approve first (D-098). The first call saves the
+  // request and answers 202 with the approval ID, and deletes nothing. After a person approved it,
+  // the same call deletes the sender and answers 200. This route cannot approve anything.
+  app.delete("/v1/senders/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("domains:write")) return reply(c, WRITE_SENDERS_SCOPE);
+    const id = c.req.param("id");
+    if (!SENDER_ID.test(id)) return reply(c, SENDER_NOT_FOUND);
+    const removed = await deps.deleteSender(auth.caller, { senderId: id });
+    if (!removed.ok) return reply(c, removed.error);
+    if (removed.outcome === "approval_pending") {
+      return c.json({ id, approval: { id: removed.approvalId, status: "pending" } }, 202);
+    }
+    return c.json({ id, deleted: true }, 200);
+  });
+
   app.all("/v1/senders", (c) => {
-    c.header("Allow", "GET");
+    c.header("Allow", "GET, POST");
     return reply(c, {
       code: "method_not_allowed",
-      message: "Use GET for this route.",
+      message: "Use GET or POST for this route.",
     });
   });
 
