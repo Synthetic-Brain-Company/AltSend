@@ -63,6 +63,12 @@ function makeFakes(
     getDomain: never("read a domain"),
     getStats: never("read stats"),
     listConsents: never("list consent records"),
+    listApprovals: async () => {
+      throw new Error("This test must not list approval requests.");
+    },
+    getApproval: async () => {
+      throw new Error("This test must not read an approval request.");
+    },
     listKeys: never("list keys"),
     getSender: never("read a sender"),
     getSuppression: never("read a suppression"),

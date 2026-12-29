@@ -1,0 +1,203 @@
+import type {
+  AuthenticateResult,
+  KeyCaller,
+  ListPausesInput,
+  ListPausesResult,
+  PauseRead,
+} from "@altsend/core";
+import { describe, expect, it } from "vitest";
+import { type AppDeps, createApp } from "./app.js";
+
+// The GET /v1/streams/pauses route, with every dependency faked (D-069).
+const SECRET = `sk_${"A".repeat(43)}`;
+const READER: KeyCaller = {
+  kind: "key",
+  accountId: "acc_example",
+  keyId: "key_example",
+  scopes: ["emails:read"],
+};
+const OTHER_SCOPES: KeyCaller = {
+  ...READER,
+  scopes: ["contacts:read", "domains:read", "activity:read"],
+};
+
+const entry: PauseRead = {
+  id: "pau_abcdefghijklmnopqrstuvwx",
+  stream: "marketing",
+  reason: "bounce_rate",
+  pausedAt: new Date("2026-12-22T09:00:09.000Z"),
+  liftedAt: null,
+};
+
+type Fakes = {
+  deps: AppDeps;
+  authenticated: string[];
+  lists: { caller: KeyCaller; input: ListPausesInput }[];
+};
+
+function makeFakes(
+  options: { caller?: KeyCaller; listPauses?: AppDeps["listPauses"] } = {},
+): Fakes {
+  const fakes: Fakes = { deps: undefined as unknown as AppDeps, authenticated: [], lists: [] };
+  const caller = options.caller ?? READER;
+  const never = (what: string) => async () => {
+    throw new Error(`The pause list must not ${what}.`);
+  };
+  fakes.deps = {
+    maxRequestBytes: 2000,
+    authenticate: async (secret): Promise<AuthenticateResult> => {
+      fakes.authenticated.push(secret);
+      return secret === SECRET
+        ? { ok: true, caller }
+        : { ok: false, error: { code: "invalid_key", message: "The API key is not valid." } };
+    },
+    send: never("send"),
+    enqueue: never("queue"),
+    upsertContact: never("write contacts"),
+    get: never("read an email"),
+    list: never("list emails"),
+    listContacts: never("list contacts"),
+    getContact: never("read a contact"),
+    searchEvents: never("search events"),
+    listDomains: never("list domains"),
+    getDomain: never("read a domain"),
+    getStats: never("read stats"),
+    listConsents: never("list consent records"),
+    listApprovals: async () => {
+      throw new Error("This test must not list approval requests.");
+    },
+    getApproval: async () => {
+      throw new Error("This test must not read an approval request.");
+    },
+    listKeys: never("list keys"),
+    getSender: never("read a sender"),
+    getSuppression: never("read a suppression"),
+    getPause: never("read a pause"),
+    getEvent: never("read an event"),
+    getActivityEntry: never("read an activity entry"),
+    getKey: never("read a key"),
+    getStreams: never("read streams"),
+    listSuppressions: never("list suppressions"),
+    listSenders: never("list senders"),
+    readActivity: never("read the activity log"),
+    listPauses:
+      options.listPauses ??
+      (async (who, input): Promise<ListPausesResult> => {
+        fakes.lists.push({ caller: who, input });
+        return { ok: true, pauses: [entry], nextCursor: "next-cursor_1" };
+      }),
+  };
+  return fakes;
+}
+
+const call = (fakes: Fakes, query = "", init: { method?: string; auth?: string | null } = {}) =>
+  createApp(fakes.deps).request(`/v1/streams/pauses${query}`, {
+    method: init.method ?? "GET",
+    headers: init.auth === null ? {} : { authorization: init.auth ?? `Bearer ${SECRET}` },
+  });
+
+describe("GET /v1/streams/pauses with a lift time window", () => {
+  it("gives core the liftedSince and liftedUntil times as dates", async () => {
+    const fakes = makeFakes();
+    const response = await call(
+      fakes,
+      "?liftedSince=2026-12-20T00:00:00Z&liftedUntil=2026-12-22T09:00:00.123Z",
+    );
+    expect(response.status).toBe(200);
+    expect(fakes.lists).toEqual([
+      {
+        caller: READER,
+        input: {
+          liftedSince: new Date("2026-12-20T00:00:00.000Z"),
+          liftedUntil: new Date("2026-12-22T09:00:00.123Z"),
+        },
+      },
+    ]);
+  });
+
+  it("gives core only the time that was sent", async () => {
+    const fakes = makeFakes();
+    await call(fakes, "?liftedSince=2026-12-20T00:00:00Z");
+    await call(fakes, "?liftedUntil=2026-12-22T00:00:00Z");
+    expect(fakes.lists.map((list) => list.input)).toEqual([
+      { liftedSince: new Date("2026-12-20T00:00:00.000Z") },
+      { liftedUntil: new Date("2026-12-22T00:00:00.000Z") },
+    ]);
+  });
+
+  it("keeps the start time and the lift time apart", async () => {
+    const fakes = makeFakes();
+    await call(fakes, "?since=2026-12-01T00:00:00Z&liftedUntil=2026-12-22T00:00:00Z");
+    expect(fakes.lists[0]?.input).toEqual({
+      since: new Date("2026-12-01T00:00:00.000Z"),
+      liftedUntil: new Date("2026-12-22T00:00:00.000Z"),
+    });
+  });
+
+  it("gives core no lift time when none was sent", async () => {
+    const fakes = makeFakes();
+    await call(fakes, "?status=lifted");
+    expect(fakes.lists[0]?.input).toEqual({ status: "lifted" });
+  });
+
+  it("works with every other filter and with a cursor", async () => {
+    const fakes = makeFakes();
+    await call(
+      fakes,
+      "?limit=5&cursor=abc_-123&stream=marketing&reason=ses_block&status=lifted&since=2026-12-01T00:00:00Z&until=2026-12-02T00:00:00Z&liftedSince=2026-12-20T00:00:00Z&liftedUntil=2026-12-23T00:00:00Z",
+    );
+    expect(fakes.lists[0]?.input).toEqual({
+      limit: 5,
+      cursor: "abc_-123",
+      stream: "marketing",
+      reason: "ses_block",
+      status: "lifted",
+      since: new Date("2026-12-01T00:00:00.000Z"),
+      until: new Date("2026-12-02T00:00:00.000Z"),
+      liftedSince: new Date("2026-12-20T00:00:00.000Z"),
+      liftedUntil: new Date("2026-12-23T00:00:00.000Z"),
+    });
+  });
+
+  it.each(["liftedSince", "liftedUntil"])(
+    "refuses a bad %s with 400 invalid_request, naming the field, without asking core",
+    async (field) => {
+      for (const value of [
+        "2026-12-22",
+        "2026-12-22T09:00:00",
+        "2026-12-22T09:00:00+02:00",
+        "2026-12-22T09:00:00.1234Z",
+        "2026-02-30T09:00:00Z",
+        "2026-12-22T24:00:00Z",
+        "x2026-12-22T09:00:00Z",
+        "2026-12-22T09:00:00Zx",
+        "",
+      ]) {
+        const fakes = makeFakes();
+        const response = await call(fakes, `?${field}=${encodeURIComponent(value)}`);
+        expect(response.status, value).toBe(400);
+        expect(await response.json()).toMatchObject({
+          error: { code: "invalid_request", field },
+        });
+        expect(fakes.lists).toEqual([]);
+      }
+    },
+  );
+
+  it("refuses a time that comes twice", async () => {
+    const fakes = makeFakes();
+    const response = await call(
+      fakes,
+      "?liftedSince=2026-12-20T00:00:00Z&liftedSince=2026-12-21T00:00:00Z",
+    );
+    expect(response.status).toBe(400);
+    expect(fakes.lists).toEqual([]);
+  });
+
+  it("still checks the scope before the lift time", async () => {
+    const fakes = makeFakes({ caller: OTHER_SCOPES });
+    const response = await call(fakes, "?liftedSince=nonsense");
+    expect(response.status).toBe(403);
+    expect(fakes.lists).toEqual([]);
+  });
+});

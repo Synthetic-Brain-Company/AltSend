@@ -90,6 +90,12 @@ function makeFakes(
     listPauses: never("list pauses"),
     getSender: never("read a sender"),
     getSuppression: never("read a suppression"),
+    listApprovals: async () => {
+      throw new Error("This test must not list approval requests.");
+    },
+    getApproval: async () => {
+      throw new Error("This test must not read an approval request.");
+    },
     listKeys: never("list keys"),
     getStreams: never("read streams"),
     listSuppressions: never("list suppressions"),

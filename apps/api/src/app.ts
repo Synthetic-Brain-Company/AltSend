@@ -1,6 +1,7 @@
 import type {
   AuthenticateResult,
   GetActivityEntryResult,
+  GetApprovalResult,
   GetContactResult,
   GetDomainResult,
   GetEventResult,
@@ -13,6 +14,8 @@ import type {
   GetStreamsResult,
   GetSuppressionResult,
   KeyCaller,
+  ListApprovalsInput,
+  ListApprovalsResult,
   ListConsentsInput,
   ListConsentsResult,
   ListContactsInput,
@@ -67,6 +70,8 @@ export type AppDeps = {
   listSenders: (caller: KeyCaller, input: ListSendersInput) => Promise<ListSendersResult>;
   readActivity: (caller: KeyCaller, input: ReadActivityInput) => Promise<ReadActivityResult>;
   listKeys: (caller: KeyCaller, input: ListKeysInput) => Promise<ListKeysResult>;
+  listApprovals: (caller: KeyCaller, input: ListApprovalsInput) => Promise<ListApprovalsResult>;
+  getApproval: (caller: KeyCaller, input: { approvalId: string }) => Promise<GetApprovalResult>;
   listConsents: (caller: KeyCaller, input: ListConsentsInput) => Promise<ListConsentsResult>;
   listPauses: (caller: KeyCaller, input: ListPausesInput) => Promise<ListPausesResult>;
   getSender: (caller: KeyCaller, input: { senderId: string }) => Promise<GetSenderResult>;
@@ -169,6 +174,8 @@ const listPausesQuery = z.strictObject({
   status: z.enum(["active", "lifted"]).optional(),
   since: queryTime.optional(),
   until: queryTime.optional(),
+  liftedSince: queryTime.optional(),
+  liftedUntil: queryTime.optional(),
 });
 
 // The query of GET /v1/contacts/{id}/consents (D-068). The same rules as the other lists.
@@ -191,6 +198,28 @@ const listKeysQuery = z.strictObject({
     .optional(),
   cursor: z.string().max(200).optional(),
   status: z.enum(["active", "revoked"]).optional(),
+  since: queryTime.optional(),
+  until: queryTime.optional(),
+});
+
+// The query of GET /v1/approvals (D-098). The same rules as the other lists.
+const listApprovalsQuery = z.strictObject({
+  limit: z
+    .string()
+    .regex(/^\d{1,4}$/, "must be a whole number")
+    .optional(),
+  cursor: z.string().max(200).optional(),
+  status: z.enum(["pending", "approved", "rejected"]).optional(),
+  kind: z
+    .enum([
+      "broadcast_send",
+      "release_hold",
+      "contact_import",
+      "delete_data",
+      "merge_data",
+      "domain_change",
+    ])
+    .optional(),
   since: queryTime.optional(),
   until: queryTime.optional(),
 });
@@ -310,6 +339,7 @@ const DOMAIN_ID = /^dom_[0-9A-Za-z]{24}$/;
 const SENDER_ID = /^snd_[0-9A-Za-z]{24}$/;
 const SUPPRESSION_ID = /^sup_[0-9A-Za-z]{24}$/;
 const KEY_ID = /^key_[0-9A-Za-z]{24}$/;
+const APPROVAL_ID = /^apr_[0-9A-Za-z]{24}$/;
 const ACTIVITY_ID = /^act_[0-9A-Za-z]{24}$/;
 const EVENT_ID = /^evt_[0-9A-Za-z]{24}$/;
 const PAUSE_ID = /^pau_[0-9A-Za-z]{24}$/;
@@ -1041,6 +1071,69 @@ export function createApp(deps: AppDeps) {
     return c.json(found.key, 200);
   });
 
+  // Lists the approval requests of the account, newest first, one page at a time (D-098). A key can
+  // read requests. No route makes, approves or rejects one: only a person decides, and sign-in is
+  // not built yet.
+  app.get("/v1/approvals", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    // The scope is checked before the query. Core checks it again. A door cannot skip it.
+    if (!auth.caller.scopes.includes("approvals:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message:
+          "This API key cannot read approval requests. Use a key with the approvals:read scope.",
+      });
+    }
+    const query = readQuery(new URL(c.req.url).searchParams, listApprovalsQuery);
+    if (!query.ok) return reply(c, query.error);
+    const { limit, cursor, status, kind, since, until } = query.data;
+    const page = await deps.listApprovals(auth.caller, {
+      ...(limit === undefined ? {} : { limit: Number(limit) }),
+      ...(cursor === undefined ? {} : { cursor }),
+      ...(status === undefined ? {} : { status }),
+      ...(kind === undefined ? {} : { kind }),
+      ...(since === undefined ? {} : { since: new Date(since) }),
+      ...(until === undefined ? {} : { until: new Date(until) }),
+    });
+    if (!page.ok) return reply(c, page.error);
+    return c.json({ data: page.approvals, nextCursor: page.nextCursor }, 200);
+  });
+
+  // Reads one approval request by its ID (D-098). Only GET is on this path.
+  app.get("/v1/approvals/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("approvals:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message:
+          "This API key cannot read approval requests. Use a key with the approvals:read scope.",
+      });
+    }
+    const id = c.req.param("id");
+    // An ID that cannot be one of ours gets the same answer as a request that does not exist,
+    // without a database call.
+    if (!APPROVAL_ID.test(id)) {
+      return reply(c, {
+        code: "approval_not_found",
+        message: "No approval request with this ID. Check the ID and try again.",
+        field: "id",
+      });
+    }
+    const found = await deps.getApproval(auth.caller, { approvalId: id });
+    if (!found.ok) return reply(c, found.error);
+    return c.json(found.approval, 200);
+  });
+
+  app.all("/v1/approvals", (c) => {
+    c.header("Allow", "GET");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET for this route.",
+    });
+  });
+
   app.all("/v1/keys", (c) => {
     c.header("Allow", "GET");
     return reply(c, {
@@ -1104,7 +1197,8 @@ export function createApp(deps: AppDeps) {
     }
     const query = readQuery(new URL(c.req.url).searchParams, listPausesQuery);
     if (!query.ok) return reply(c, query.error);
-    const { limit, cursor, stream, reason, status, since, until } = query.data;
+    const { limit, cursor, stream, reason, status, since, until, liftedSince, liftedUntil } =
+      query.data;
     const page = await deps.listPauses(auth.caller, {
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
@@ -1113,6 +1207,8 @@ export function createApp(deps: AppDeps) {
       ...(status === undefined ? {} : { status }),
       ...(since === undefined ? {} : { since: new Date(since) }),
       ...(until === undefined ? {} : { until: new Date(until) }),
+      ...(liftedSince === undefined ? {} : { liftedSince: new Date(liftedSince) }),
+      ...(liftedUntil === undefined ? {} : { liftedUntil: new Date(liftedUntil) }),
     });
     if (!page.ok) return reply(c, page.error);
     return c.json({ data: page.pauses, nextCursor: page.nextCursor }, 200);

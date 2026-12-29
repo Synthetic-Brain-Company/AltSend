@@ -20,6 +20,7 @@
     "db:migrate:production": "pnpm --filter @altsend/db run db:migrate:production",
     "db:check": "pnpm --filter @altsend/db run db:check",
     "db:seed": "pnpm --filter @altsend/db run db:seed",
+    "test:approval": "vitest run --dir tests/approval",
     "test:safeguards": "vitest run --dir packages/safeguards"
   },
   "devDependencies": {

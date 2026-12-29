@@ -48,6 +48,17 @@ export const emailEventType = pgEnum("email_event_type", [
   "delivery_delay",
 ]);
 export const actorType = pgEnum("actor_type", ["person", "agent", "key", "system"]);
+// The things a person must approve (CLAUDE.md, rule 2). Add a kind here when a new action needs the
+// approval gate. Never remove or rename one: requests already hold them.
+export const approvalKind = pgEnum("approval_kind", [
+  "broadcast_send",
+  "release_hold",
+  "contact_import",
+  "delete_data",
+  "merge_data",
+  "domain_change",
+]);
+export const approvalStatus = pgEnum("approval_status", ["pending", "approved", "rejected"]);
 export const consentSource = pgEnum("consent_source", ["api", "form", "import", "dashboard"]);
 
 // An account is a customer workspace. Every query on customer data is scoped to one.
@@ -370,6 +381,46 @@ export const streamPauses = pgTable(
       .where(sql`${t.liftedAt} is null`),
     // For the pause history, newest first (D-069).
     index("stream_pauses_account_id_created_at_idx").on(t.accountId, t.createdAt, t.id),
+  ],
+);
+
+// A request for a person to approve one action (D-098). An agent, a key or a person prepares the
+// action and asks. Only a person who is an owner or an admin decides. The action then runs once
+// and marks the approval as used. The subject is named by ID, never by an address or a body.
+export const approvalRequests = pgTable(
+  "approval_requests",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId("apr")),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    kind: approvalKind("kind").notNull(),
+    status: approvalStatus("status").notNull().default("pending"),
+    // What the request is about: the kind of thing and its ID, for example a broadcast.
+    subjectType: text("subject_type").notNull(),
+    subjectId: text("subject_id").notNull(),
+    // A short plain sentence for the person who decides. It never holds an address or a body.
+    summary: text("summary").notNull(),
+    requestedByType: actorType("requested_by_type").notNull(),
+    requestedById: text("requested_by_id"),
+    createdAt: createdAt(),
+    // Set when a person approves or rejects. `decidedById` is the user ID of that person.
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decidedById: text("decided_by_id"),
+    decisionNote: text("decision_note"),
+    // Set when the approved action ran. An approval is used once.
+    usedAt: timestamp("used_at", { withTimezone: true }),
+  },
+  (t) => [
+    // One open request per action: pending, or approved and not yet used. A second ask for the
+    // same action gets the first one.
+    uniqueIndex("approval_requests_one_open_idx")
+      .on(t.accountId, t.kind, t.subjectType, t.subjectId)
+      .where(sql`${t.status} = 'pending' or (${t.status} = 'approved' and ${t.usedAt} is null)`),
+    // For the approval list, newest first.
+    index("approval_requests_account_id_created_at_idx").on(t.accountId, t.createdAt, t.id),
   ],
 );
 

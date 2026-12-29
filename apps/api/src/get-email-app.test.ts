@@ -86,6 +86,12 @@ function makeFakes(options: { caller?: KeyCaller; get?: AppDeps["get"] } = {}): 
     readActivity: async () => {
       throw new Error("The read route must not read the activity log.");
     },
+    listApprovals: async () => {
+      throw new Error("This test must not list approval requests.");
+    },
+    getApproval: async () => {
+      throw new Error("This test must not read an approval request.");
+    },
     listKeys: async () => {
       throw new Error("The read route must not list keys.");
     },

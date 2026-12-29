@@ -82,6 +82,12 @@ function makeFakes(options: { caller?: KeyCaller; getSender?: AppDeps["getSender
     getEvent: never("read an event"),
     getActivityEntry: never("read an activity entry"),
     getKey: never("read a key"),
+    listApprovals: async () => {
+      throw new Error("This test must not list approval requests.");
+    },
+    getApproval: async () => {
+      throw new Error("This test must not read an approval request.");
+    },
     listKeys: never("list keys"),
     getStreams: never("read streams"),
     listSuppressions: never("list suppressions"),
