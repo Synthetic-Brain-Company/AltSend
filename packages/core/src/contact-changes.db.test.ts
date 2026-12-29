@@ -238,6 +238,7 @@ describe("contact import and delete", () => {
         existing: 0,
         subscribed: 0,
         skippedSuppressed: 0,
+        addedToList: 0,
       });
       const saved = await db.select().from(contacts).where(eq(contacts.accountId, s.accountId));
       expect(saved.map((row) => row.email).sort()).toEqual([a, b].sort());
@@ -552,6 +553,7 @@ describe("contact import and delete", () => {
           existing: 0,
           subscribed: 2_500,
           skippedSuppressed: 0,
+          addedToList: 0,
         });
         expect(await countContacts(s.accountId)).toBe(2_500);
         expect(

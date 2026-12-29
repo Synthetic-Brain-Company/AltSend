@@ -7,6 +7,7 @@ import {
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -412,6 +413,65 @@ export const streamPauses = pgTable(
   ],
 );
 
+// A list of contacts (D-103): a name for a group of people, so a broadcast can go to one group.
+// A list holds no consent. A contact on a list is emailed by marketing only when it has a stored
+// opt-in and is not suppressed. The name is unique in an account, in any case.
+export const lists = pgTable(
+  "lists",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId("lst")),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    name: text("name").notNull(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("lists_account_id_id_key").on(t.accountId, t.id),
+    uniqueIndex("lists_account_id_name_lower_idx").on(t.accountId, sql`lower(${t.name})`),
+    // For the list of lists, newest first.
+    index("lists_account_id_created_at_idx").on(t.accountId, t.createdAt, t.id),
+  ],
+);
+
+// Which contacts are on which list. A row is only a link, so it goes when the list or the
+// contact goes. It is not a record of what we sent or of who agreed.
+export const listMembers = pgTable(
+  "list_members",
+  {
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    listId: text("list_id").notNull(),
+    contactId: text("contact_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ name: "list_members_pkey", columns: [t.listId, t.contactId] }),
+    // The list and the contact must belong to the same account as the link.
+    foreignKey({
+      name: "list_members_list_fk",
+      columns: [t.accountId, t.listId],
+      foreignColumns: [lists.accountId, lists.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "list_members_contact_fk",
+      columns: [t.accountId, t.contactId],
+      foreignColumns: [contacts.accountId, contacts.id],
+    }).onDelete("cascade"),
+    // For the contacts of one list, in the order they were added.
+    index("list_members_account_id_list_id_created_at_idx").on(
+      t.accountId,
+      t.listId,
+      t.createdAt,
+      t.contactId,
+    ),
+  ],
+);
+
 // A broadcast: one marketing email that is prepared now and sent to many people later (D-101). A
 // draft holds the words and who it comes from. Nothing here sends: a send needs a person to
 // approve it first (CLAUDE.md, rule 2). The bodies are plain text columns, so a person can read
@@ -432,6 +492,9 @@ export const broadcasts = pgTable(
     subject: text("subject").notNull(),
     bodyText: text("body_text").notNull(),
     bodyHtml: text("body_html"),
+    // Who it goes to (D-103): the members of this list. Empty means every contact with a stored
+    // opt-in. A list cannot be deleted while a broadcast points at it.
+    listId: text("list_id"),
     status: broadcastStatus("status").notNull().default("draft"),
     revision: integer("revision").notNull().default(1),
     // So a repeat of the same create call gives the same draft.
@@ -445,6 +508,11 @@ export const broadcasts = pgTable(
       name: "broadcasts_sender_fk",
       columns: [t.accountId, t.senderId],
       foreignColumns: [senderIdentities.accountId, senderIdentities.id],
+    }),
+    foreignKey({
+      name: "broadcasts_list_fk",
+      columns: [t.accountId, t.listId],
+      foreignColumns: [lists.accountId, lists.id],
     }),
     unique("broadcasts_account_id_idempotency_key_key").on(t.accountId, t.idempotencyKey),
     check("broadcasts_revision_positive", sql`${t.revision} >= 1`),

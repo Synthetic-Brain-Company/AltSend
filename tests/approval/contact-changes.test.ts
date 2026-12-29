@@ -45,7 +45,8 @@ describe("a big import and a delete of a contact need a person", () => {
 
   it("opens each kind of request in one place", () => {
     expect(where(/kind:\s*"contact_import"/)).toEqual([CHANGES]);
-    expect(where(/kind:\s*"delete_data"/)).toEqual([CHANGES]);
+    // A list is deleted with the same kind of request (D-103). Each file opens it for its own data.
+    expect(where(/kind:\s*"delete_data"/).sort()).toEqual([CHANGES, "packages/core/src/lists.ts"]);
   });
 
   it("asks only after the checks, and a key in the mode blocked cannot ask", () => {
@@ -62,7 +63,7 @@ describe("a big import and a delete of a contact need a person", () => {
     expect(text).toMatch(/IMPORT_APPROVAL_THRESHOLD\s*=\s*1_000;/);
     const body = part("importContactsAs");
     expect(body).toContain("emails.length > IMPORT_APPROVAL_THRESHOLD");
-    expect(body).toMatch(/fingerprint\(emails, subscribe, note\)/);
+    expect(body).toMatch(/fingerprint\(emails, subscribe, note, listId\)/);
     const run = body.slice(body.indexOf("if (!needsApproval)"));
     expect(run.indexOf("useApproval(")).toBeGreaterThan(0);
     expect(run.indexOf("useApproval(")).toBeLessThan(run.indexOf("run(tx, used.approvalId)"));

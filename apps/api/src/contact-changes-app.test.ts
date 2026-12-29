@@ -89,6 +89,14 @@ function makeFakes(
     getSuppression: never("getSuppression"),
     enqueue: never("enqueue"),
     upsertContact: never("upsertContact"),
+    createList: never("createList"),
+    listLists: never("listLists"),
+    getList: never("getList"),
+    renameList: never("renameList"),
+    deleteList: never("deleteList"),
+    addListContacts: never("addListContacts"),
+    removeListContact: never("removeListContact"),
+    listListContacts: never("listListContacts"),
     importContacts:
       options.importContacts ??
       (async (who, input): Promise<ImportContactsResult> => {
@@ -102,6 +110,7 @@ function makeFakes(
           existing: 1,
           subscribed: 2,
           skippedSuppressed: 0,
+          addedToList: 0,
         };
       }),
     deleteContact:
@@ -146,6 +155,7 @@ describe("POST /v1/contacts/import", () => {
       existing: 1,
       subscribed: 2,
       skippedSuppressed: 0,
+      addedToList: 0,
     });
     expect(fakes.imports).toEqual([LIST]);
     expect(fakes.callers).toEqual([WRITER]);

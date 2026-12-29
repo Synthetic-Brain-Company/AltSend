@@ -182,6 +182,30 @@ export {
   listSuppressionsAs,
   type SuppressionRead,
 } from "./list-suppressions.js";
+export {
+  type AddListContactsResult,
+  addListContactsAs,
+  type CreateListResult,
+  createListAs,
+  type DeleteListResult,
+  deleteListAs,
+  type GetListResult,
+  getListAs,
+  type ListContactView,
+  type ListListContactsInput,
+  type ListListContactsResult,
+  type ListListsInput,
+  type ListListsResult,
+  type ListSummary,
+  listListContactsAs,
+  listListsAs,
+  MAX_LIST_ADD,
+  MAX_LIST_NAME_LENGTH,
+  type RemoveListContactResult,
+  type RenameListResult,
+  removeListContactAs,
+  renameListAs,
+} from "./lists.js";
 export { loadSenderDomainConfig } from "./load-sender-domain-config.js";
 export {
   type PauseReason,

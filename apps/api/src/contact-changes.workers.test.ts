@@ -139,6 +139,7 @@ describe("the contact import and delete routes in the Worker", () => {
       existing: 0,
       subscribed: 0,
       skippedSuppressed: 0,
+      addedToList: 0,
     });
     const again = await request("/v1/contacts/import", keyA.secret, {
       method: "POST",

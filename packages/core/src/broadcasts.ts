@@ -10,6 +10,8 @@ import {
   domains,
   eq,
   gte,
+  listMembers,
+  lists,
   lt,
   senderIdentities,
   sql,
@@ -37,6 +39,7 @@ export const MAX_BROADCAST_HTML_LENGTH = 200_000;
 
 const BROADCAST_ID = /^bct_[0-9A-Za-z]{24}$/;
 const SENDER_ID = /^snd_[0-9A-Za-z]{24}$/;
+const LIST_ID = /^lst_[0-9A-Za-z]{24}$/;
 // A control character (line break, tab, and so on) or a character that changes the text direction
 // (U+202A to U+202E and U+2066 to U+2069). A name and a subject are one plain line: a line break
 // in a subject would end the header in the email.
@@ -52,6 +55,8 @@ export type BroadcastSummary = {
   name: string;
   senderId: string;
   subject: string;
+  // The list it goes to (D-103). `null` means every contact with a stored opt-in.
+  listId: string | null;
   status: BroadcastStatus;
   // Grows with every edit. An approval is for one revision.
   revision: number;
@@ -89,6 +94,12 @@ const notDraft = () =>
     "This broadcast was discarded. Only a draft can be changed, discarded or sent for approval. Make a new draft.",
     "id",
   );
+const noList = () =>
+  fail(
+    "list_not_found",
+    "No list with this ID in your account. Check the ID and try again.",
+    "listId",
+  );
 const noSender = () =>
   fail(
     "sender_not_found",
@@ -101,6 +112,7 @@ const summaryColumns = {
   name: broadcasts.name,
   senderId: broadcasts.senderId,
   subject: broadcasts.subject,
+  listId: broadcasts.listId,
   status: broadcasts.status,
   revision: broadcasts.revision,
   createdAt: broadcasts.createdAt,
@@ -192,9 +204,25 @@ export type CreateBroadcastDraftInput = {
   subject: string;
   bodyText: string;
   bodyHtml?: string | null | undefined;
+  // The list it goes to (D-103). Leave it out for every contact with a stored opt-in.
+  listId?: string | null | undefined;
   // A repeat of the same key in the same account gives the first draft.
   idempotencyKey?: string | undefined;
 };
+
+// Says if a list is one of this account's. A list of another account is not.
+async function listInAccount(
+  db: Pick<Db, "select">,
+  accountId: string,
+  listId: string,
+): Promise<boolean> {
+  if (!LIST_ID.test(listId)) return false;
+  const [row] = await db
+    .select({ id: lists.id })
+    .from(lists)
+    .where(and(eq(lists.accountId, accountId), eq(lists.id, listId)));
+  return row !== undefined;
+}
 
 export type CreateBroadcastDraftResult =
   // `created` is false when the same Idempotency-Key already made this draft.
@@ -251,6 +279,8 @@ export async function createBroadcastDraftAs(
     .from(senderIdentities)
     .where(and(eq(senderIdentities.accountId, accountId), eq(senderIdentities.id, input.senderId)));
   if (!sender) return noSender();
+  const listId = input.listId ?? null;
+  if (listId !== null && !(await listInAccount(db, accountId, listId))) return noList();
 
   const earlier = await findByKey();
   if (earlier) return { ok: true, created: false, broadcast: earlier };
@@ -266,6 +296,7 @@ export async function createBroadcastDraftAs(
           subject: subject.subject,
           bodyText: text.text,
           bodyHtml: html,
+          listId,
           ...(key === undefined ? {} : { idempotencyKey: key }),
         })
         .returning(readColumns);
@@ -374,6 +405,8 @@ export type UpdateBroadcastDraftInput = {
   bodyText?: string | undefined;
   // `null` takes the HTML away. Leave it out to keep it.
   bodyHtml?: string | null | undefined;
+  // `null` sends it to every contact with a stored opt-in again. Leave it out to keep it.
+  listId?: string | null | undefined;
 };
 
 export type ChangeBroadcastResult =
@@ -400,6 +433,7 @@ export async function updateBroadcastDraftAs(
     subject: string;
     bodyText: string;
     bodyHtml: string | null;
+    listId: string | null;
   }> = {};
   if (input.name !== undefined) {
     const checked = checkName(input.name);
@@ -428,10 +462,14 @@ export async function updateBroadcastDraftAs(
     if (!SENDER_ID.test(input.senderId)) return noSender();
     changes.senderId = input.senderId;
   }
+  if (input.listId !== undefined) {
+    if (input.listId !== null && !LIST_ID.test(input.listId)) return noList();
+    changes.listId = input.listId;
+  }
   if (Object.keys(changes).length === 0) {
     return fail(
       "invalid_broadcast",
-      "Send at least one field to change: name, senderId, subject, bodyText or bodyHtml.",
+      "Send at least one field to change: name, senderId, subject, bodyText, bodyHtml or listId.",
     );
   }
 
@@ -456,12 +494,22 @@ export async function updateBroadcastDraftAs(
       if (!sender) return noSender();
     }
 
+    if (
+      changes.listId !== undefined &&
+      changes.listId !== null &&
+      changes.listId !== before.listId &&
+      !(await listInAccount(tx, accountId, changes.listId))
+    ) {
+      return noList();
+    }
+
     const different =
       (changes.name !== undefined && changes.name !== before.name) ||
       (changes.senderId !== undefined && changes.senderId !== before.senderId) ||
       (changes.subject !== undefined && changes.subject !== before.subject) ||
       (changes.bodyText !== undefined && changes.bodyText !== before.bodyText) ||
-      (changes.bodyHtml !== undefined && changes.bodyHtml !== before.bodyHtml);
+      (changes.bodyHtml !== undefined && changes.bodyHtml !== before.bodyHtml) ||
+      (changes.listId !== undefined && changes.listId !== before.listId);
     if (!different) return { ok: true, changed: false, broadcast: before };
 
     const [after] = await tx
@@ -529,8 +577,13 @@ export async function discardBroadcastAs(
 
 // How many contacts a broadcast would reach today: the people with a stored opt-in who are not
 // suppressed. An unsubscribe, a bounce and a complaint all keep marketing away (CLAUDE.md,
-// rule 4). The number is shown to the person who approves. The real list is made at send time.
-async function countAudience(db: Pick<Db, "select">, accountId: string): Promise<number> {
+// rule 4). With a list, only the people on it count (D-103). The number is shown to the person
+// who approves. The real list is made at send time.
+async function countAudience(
+  db: Pick<Db, "select">,
+  accountId: string,
+  listId: string | null,
+): Promise<number> {
   const [row] = await db
     .select({ people: count() })
     .from(contacts)
@@ -538,6 +591,14 @@ async function countAudience(db: Pick<Db, "select">, accountId: string): Promise
       and(
         eq(contacts.accountId, accountId),
         eq(contacts.subscriptionStatus, "subscribed"),
+        listId === null
+          ? undefined
+          : sql`exists (
+              select 1 from ${listMembers} lm
+              where lm.account_id = ${contacts.accountId}
+                and lm.contact_id = ${contacts.id}
+                and lm.list_id = ${listId}
+            )`,
         sql`not exists (
           select 1 from suppressions s
           where s.account_id = ${contacts.accountId} and s.email = ${contacts.email}
@@ -608,12 +669,21 @@ export async function requestBroadcastSendAs(
     );
   }
 
-  const recipients = await countAudience(db, accountId);
+  const recipients = await countAudience(db, accountId, row.listId);
   if (recipients === 0) {
     return fail(
       "broadcast_no_recipients",
       "Nobody has a stored opt-in and no suppression, so there is nobody to send this to. Add subscribed contacts first.",
     );
+  }
+
+  let listName: string | null = null;
+  if (row.listId !== null) {
+    const [list] = await db
+      .select({ name: lists.name })
+      .from(lists)
+      .where(and(eq(lists.accountId, accountId), eq(lists.id, row.listId)));
+    listName = list?.name ?? null;
   }
 
   const asked = await openApproval(db, {
@@ -624,7 +694,7 @@ export async function requestBroadcastSendAs(
     subjectId: `${row.id}.r${row.revision}`,
     summary: `Send the broadcast "${row.name}" (version ${row.revision}) to ${recipients} ${
       recipients === 1 ? "person" : "people"
-    } who opted in.`,
+    } who opted in${listName === null ? "" : ` on the list "${listName}"`}.`,
   });
   if (!asked.ok) return asked;
   return {

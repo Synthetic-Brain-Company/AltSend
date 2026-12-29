@@ -1296,7 +1296,8 @@ Makes a broadcast draft: one marketing email that is prepared now and sent to ma
   "senderId": "snd_...",
   "subject": "What is new in December",
   "bodyText": "Hello. Here is the news.",
-  "bodyHtml": "<p>Hello. Here is the news.</p>"
+  "bodyHtml": "<p>Hello. Here is the news.</p>",
+  "listId": "lst_..."
 }
 ```
 
@@ -1307,6 +1308,7 @@ Makes a broadcast draft: one marketing email that is prepared now and sent to ma
 | `subject` | Required. 1 to 200 characters, on one line. |
 | `bodyText` | Required. The plain text version, 1 to 100,000 characters. |
 | `bodyHtml` | Optional. The HTML version, 1 to 200,000 characters, or `null`. |
+| `listId` | Optional. A list of your account (`POST /v1/lists`), or `null`. The broadcast then goes only to the people on that list who have a stored opt-in and are not suppressed (D-103). Without a list, it goes to everyone with a stored opt-in. A list adds no consent. |
 
 A name or a subject cannot have a line break, another control character or a character that changes the text direction. A body can have line breaks and tabs, and no other control character. The unsubscribe link and headers are added when the broadcast is sent. Do not add your own.
 
@@ -1320,6 +1322,7 @@ A name or a subject cannot have a line break, another control character or a cha
   "name": "December news",
   "senderId": "snd_...",
   "subject": "What is new in December",
+  "listId": "lst_...",
   "status": "draft",
   "revision": 1,
   "createdAt": "2026-12-22T09:00:00.000Z",
@@ -1330,6 +1333,7 @@ A name or a subject cannot have a line break, another control character or a cha
 }
 ```
 
+- `listId` is the list of the broadcast, or `null`. Every broadcast answer has it (D-103).
 - `status` is `draft`, or `discarded` for a draft that was dropped.
 - `revision` starts at 1 and grows with every change. An approval is for one revision.
 
@@ -1343,6 +1347,7 @@ A name or a subject cannot have a line break, another control character or a cha
 | 400 | `invalid_request` | The body is not JSON, a field has the wrong type, a field is missing, a field that we do not know is in it, or the `Idempotency-Key` is not valid. The `field` names it. |
 | 400 | `invalid_broadcast` | A name, subject, text or HTML that is empty, too long or has a character that is not allowed. The `field` names it. |
 | 404 | `sender_not_found` | No sender with this ID in your account. A sender of another account gets the same answer. The `field` is `senderId`. |
+| 404 | `list_not_found` | No list with this ID in your account. A list of another account gets the same answer. The `field` is `listId`. |
 | 429 | `key_limit_reached` | The key used its daily limit (D-100). |
 | 413 | `request_too_large` | The body is over the limit. |
 | 405 | `method_not_allowed` | Another method. The `Allow` header says `GET, POST`. |
@@ -1384,7 +1389,7 @@ Reads one broadcast of your account, with its words. Scope: `broadcasts:read` (D
 
 ## `PATCH /v1/broadcasts/{id}`
 
-Changes a draft. Scope: `broadcasts:write` (D-101). Send only the fields to change: `name`, `senderId`, `subject`, `bodyText` and `bodyHtml` (`null` takes the HTML away). The values follow the same rules as `POST /v1/broadcasts`.
+Changes a draft. Scope: `broadcasts:write` (D-101). Send only the fields to change: `name`, `senderId`, `subject`, `bodyText`, `bodyHtml` (`null` takes the HTML away) and `listId` (`null` takes the list away, so the broadcast goes to everyone with a stored opt-in again). A new list makes a new revision, so a person has to approve again. The values follow the same rules as `POST /v1/broadcasts`.
 
 **Answer: `200 OK`.** The draft, as in `GET /v1/broadcasts/{id}`, plus `changed`. A change that makes a difference gives a new `revision` and `"changed": true`. A change that sets the same values writes nothing, keeps the revision and answers `"changed": false`.
 
@@ -1397,6 +1402,7 @@ Changes a draft. Scope: `broadcasts:write` (D-101). Send only the fields to chan
 | 404 | `broadcast_not_found` | No broadcast with this ID in your account. The `field` is `id`. |
 | 409 | `broadcast_not_draft` | The broadcast was discarded. |
 | 400 | `invalid_broadcast` | Also when no field is sent at all. |
+| 404 | `list_not_found` | The `listId` is not a list of your account. The `field` is `listId`. |
 
 ## `DELETE /v1/broadcasts/{id}`
 
@@ -1447,6 +1453,119 @@ A key whose `approvalMode` is `blocked` cannot ask (D-100): the answer is `409 a
 | 429 | `key_limit_reached` | The key used its daily limit (D-100). |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
+## `POST /v1/lists`
+
+Makes a list (D-103). Scope: `lists:write`. A list is a name for a group of contacts. **A list holds no consent.** A person on a list gets marketing mail only when they have a stored opt-in and are not suppressed, as without a list. Putting someone on a list never changes their status.
+
+**Body.** `{ "name": "Customers" }`. The name is 1 to 100 characters, with no control character and no character that changes the text direction. Spaces at the start and the end are cut off. A field that is not in this list is refused.
+
+**Safe to repeat.** A name is unique in your account, in any case: "Customers" and "customers" are the same list. If a list with this name is there, you get it back with `"created": false`.
+
+**Answer: `201 Created`** for a new list, or **`200 OK`** with `"created": false`.
+
+```json
+{
+  "id": "lst_...",
+  "name": "Customers",
+  "memberCount": 0,
+  "createdAt": "2026-12-29T09:00:00.000Z",
+  "updatedAt": "2026-12-29T09:00:00.000Z",
+  "created": true
+}
+```
+
+The activity log gets `list.created` for a new list, and nothing for a repeat.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `key_paused` | The key is paused. |
+| 403 | `missing_scope` | The key has no `lists:write` scope. This is checked before the body. |
+| 400 | `invalid_request` | The body is not JSON, `name` is missing or not text, or a field that we do not know is in it. |
+| 400 | `invalid_list` | The name is empty, too long or has a character that is not allowed. The `field` is `name`. |
+| 429 | `key_limit_reached` | The key used its daily limit (D-100). Every list change counts. |
+| 413 | `request_too_large` | The body is over the limit. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `GET, POST`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `GET /v1/lists`
+
+Lists the lists of your account, newest first, one page at a time. Scope: `lists:read` (D-103). A key without it gets `403 missing_scope`.
+
+**Query.** All fields are optional. A name we do not know is refused.
+
+| Field | Meaning |
+|---|---|
+| `limit` | How many lists in a page: a whole number from 1 to 100. The default is 20. |
+| `cursor` | The `nextCursor` of the page before. Send it as it is. |
+| `since` | Only lists made at or after this time (UTC, as for `GET /v1/contacts`). |
+| `until` | Only lists made before this time. |
+
+**Answer: `200 OK`.** `{ "data": [ ...lists ], "nextCursor": "..." | null }`. Each list has `id`, `name`, `memberCount`, `createdAt` and `updatedAt`. `memberCount` is how many contacts are on it now.
+
+**Errors.** `invalid_key`, `key_paused`, `missing_scope` (no `lists:read`), `invalid_request` (a bad query), `invalid_limit`, `invalid_cursor`, `internal_error`. The same as the other lists.
+
+## `GET /v1/lists/{id}`
+
+Reads one list (D-103). Scope: `lists:read`. The answer is one list, as in the page above. A list of another account, an ID that cannot be one of ours and an unknown ID all give `404 list_not_found` (the `field` is `id`).
+
+## `PATCH /v1/lists/{id}`
+
+Renames a list (D-103). Scope: `lists:write`. **Body.** `{ "name": "Clients" }`, with the same rules as `POST /v1/lists`.
+
+**Answer: `200 OK`.** The list, plus `changed`. The same name writes nothing and answers `"changed": false`. A change of case counts as a change. The activity log gets `list.renamed`.
+
+**Errors.** As for `POST /v1/lists`, and `404 list_not_found`, and `409 list_name_taken` (another list of your account has this name, in any case; the `field` is `name`).
+
+## `DELETE /v1/lists/{id}`
+
+Deletes a list (D-103). Scope: `lists:write`. **Deleting data needs a person to approve it first** (D-098). The first call saves the request and answers `202`. It deletes nothing. After a person approved it, **send the same call again** and the list is deleted, once.
+
+**Answer: `202 Accepted`** when a person has to approve: `{ "id": "lst_...", "approval": { "id": "apr_...", "status": "pending" } }`. A second call gives the same request.
+
+**Answer: `200 OK`** when the list was deleted: `{ "id": "lst_...", "deleted": true }`. Asking again gives `404 list_not_found`.
+
+- **The contacts stay.** Only the list and its links to contacts are deleted. No consent and no suppression changes.
+- **A list that a broadcast uses is kept.** The answer is `409 list_in_use`, and no request is saved. Change or discard the broadcast first. If a broadcast starts to use the list after the approval and before the delete, the call also answers `409 list_in_use` and the approval stays good.
+- The approval is for this one list. An approval for another list does not work.
+- A key in the approval mode `blocked` (D-100) cannot ask. It gets `409 approval_required`.
+- The request says the name of the list and how many links it has. It has no address.
+- The activity log gets `list.deleted`.
+
+**Errors.** `invalid_key`, `key_paused`, `missing_scope` (no `lists:write`, checked before the ID), `404 list_not_found`, `409 list_in_use`, `409 approval_required`, `429 key_limit_reached`, `internal_error`.
+
+## `POST /v1/lists/{id}/contacts`
+
+Puts contacts on a list, by contact ID (D-103). Scope: `lists:write`. The contacts must already exist (`POST /v1/contacts` or `POST /v1/contacts/import`). **It never changes a status and never records consent.**
+
+**Body.** `{ "contactIds": ["ctc_...", "ctc_..."] }`. 1 to 1,000 IDs. A bigger group has to be split into more than one call. The same ID twice counts once.
+
+**Answer: `200 OK`.** `{ "added": 2, "existing": 1 }`. `added` is the contacts that are new on the list. `existing` is the ones that were on it already. It is safe to repeat. The activity log gets one `list.contacts_added` for the call, and none when nobody was added. It holds the list ID and never an address.
+
+**All or nothing.** If one ID is not a contact of your account, the whole call is refused and nobody is added. The answer is `404 contact_not_found`, and the `field` says the place of the first bad ID, such as `contactIds.1`. A contact of another account gets the same answer as one that does not exist.
+
+**Errors.** `invalid_key`, `key_paused`, `missing_scope` (no `lists:write`), `invalid_request` (a bad body), `400 invalid_list_members` (no IDs, or more than 1,000; the `field` is `contactIds`), `404 list_not_found`, `404 contact_not_found`, `413 request_too_large`, `429 key_limit_reached`, `internal_error`.
+
+## `GET /v1/lists/{id}/contacts`
+
+Lists the contacts on one list, the newest link first, one page at a time (D-103). It shows addresses, so it needs **both** scopes: `lists:read` and `contacts:read`. A key with only one gets `403 missing_scope`.
+
+**Query.** `limit` (1 to 100, default 20) and `cursor`, as for `GET /v1/lists`. There are no time filters.
+
+**Answer: `200 OK`.** `{ "data": [ { "id": "ctc_...", "email": "ada@example.org", "subscriptionStatus": "subscribed" } ], "nextCursor": null }`.
+
+**Errors.** As for `GET /v1/lists`, and `404 list_not_found`.
+
+## `DELETE /v1/lists/{id}/contacts/{contactId}`
+
+Takes one contact off a list (D-103). Scope: `lists:write`. The contact stays, and so does its status. It needs no approval, because nothing is lost: the contact can be put back.
+
+**Answer: `200 OK`.** `{ "removed": true }`, or `{ "removed": false }` when the contact was not on the list. It is safe to repeat. The activity log gets `list.contact_removed` only when a link was removed.
+
+**Errors.** `invalid_key`, `key_paused`, `missing_scope` (no `lists:write`), `404 list_not_found`, `404 contact_not_found` (a contact ID that cannot be one of ours; the `field` is `contactId`), `429 key_limit_reached`, `internal_error`.
+
 ## `POST /v1/contacts/import`
 
 Adds many contacts in one call (D-102). Scope: `contacts:write`. Marking the people as opted in needs a second scope, `contacts:subscribe`. **An import of more than 1,000 different addresses needs a person to approve it first** (D-098). Up to 1,000 run at once.
@@ -1458,13 +1577,14 @@ Adds many contacts in one call (D-102). Scope: `contacts:write`. Marking the peo
 | `contacts` | array | Required. 1 to 10,000 objects, each with one field, `email`. A bigger list has to be split into more than one import. The size of the body can make the limit lower: the answer is `413 request_too_large`. |
 | `subscribe` | boolean | `true` records that all of these people agreed to marketing mail. It needs the `contacts:subscribe` scope and a `consentNote`. `false` or missing leaves the status as it is. This route never unsubscribes. |
 | `consentNote` | string | How the people agreed, in 1 to 500 characters. One note for the whole import. Required with `subscribe: true`. Refused without it. |
+| `listId` | string | Also puts every contact of the import on this list of your account (D-103). It needs the `lists:write` scope. A suppressed address that `subscribe` skips is not put on it. It changes no consent. |
 
 Every address is checked before anything is saved. One address that is not valid refuses the whole import, and nothing is imported. The same address twice (in any case, with spaces around it) counts once.
 
 **Answer: `200 OK`** when the import ran.
 
 ```json
-{ "status": "imported", "total": 3, "created": 2, "existing": 1, "subscribed": 2, "skippedSuppressed": 0 }
+{ "status": "imported", "total": 3, "created": 2, "existing": 1, "subscribed": 2, "skippedSuppressed": 0, "addedToList": 3 }
 ```
 
 | Field | Meaning |
@@ -1474,6 +1594,7 @@ Every address is checked before anything is saved. One address that is not valid
 | `existing` | Addresses that were already contacts. Their data is not changed, except that `subscribe` marks them as opted in. |
 | `subscribed` | Contacts that were marked as opted in now. Each one has its own consent record, with the source `import` and your note. A contact that was already subscribed is not counted and gets no second record. |
 | `skippedSuppressed` | With `subscribe: true`: suppressed addresses that were left out. Nothing re-adds a suppressed address. They are not added as contacts. |
+| `addedToList` | With `listId`: how many contacts are new on the list. A contact that was on it already is not counted. It is always 0 without a list. |
 
 **Answer: `202 Accepted`** when a person has to approve first. **Nothing is imported.**
 
@@ -1481,7 +1602,7 @@ Every address is checked before anything is saved. One address that is not valid
 { "status": "approval_pending", "total": 1500, "approval": { "id": "apr_...", "status": "pending" } }
 ```
 
-A person who is an owner or an admin decides, in the dashboard (not built yet). You can follow the request with `GET /v1/approvals/{id}`. After the approval, **send the same call again** (the same addresses and the same `subscribe` and `consentNote`) and it imports and answers `200`. The list itself is not saved. The approval is for a fingerprint of the list, so the order of the rows and the case of the addresses do not matter, and a list that differs by one address needs a new approval. An approval works once. If the first call ran again after an import, it asks again.
+A person who is an owner or an admin decides, in the dashboard (not built yet). You can follow the request with `GET /v1/approvals/{id}`. After the approval, **send the same call again** (the same addresses and the same `subscribe` and `consentNote`) and it imports and answers `200`. The list itself is not saved. The approval is for a fingerprint of the list, so the order of the rows and the case of the addresses do not matter, and a list that differs by one address needs a new approval. The `listId` is part of the fingerprint: an approval for an import into one list does not work for an import into another list, or into none. An approval works once. If the first call ran again after an import, it asks again.
 
 - It is safe to repeat. A second call creates nothing new.
 - A key in the approval mode `blocked` (D-100) cannot ask. It gets `409 approval_required` and no request is saved.
@@ -1494,7 +1615,8 @@ A person who is an owner or an admin decides, in the dashboard (not built yet). 
 |---|---|---|
 | 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
 | 403 | `key_paused` | The key is paused. |
-| 403 | `missing_scope` | The key has no `contacts:write` scope, or `subscribe` is `true` and it has no `contacts:subscribe` scope. This is checked before the body. |
+| 403 | `missing_scope` | The key has no `contacts:write` scope, or `subscribe` is `true` and it has no `contacts:subscribe` scope, or a `listId` is sent and it has no `lists:write` scope. The first two are checked before the body. |
+| 404 | `list_not_found` | The `listId` is not a list of your account. Nothing was imported. The `field` is `listId`. |
 | 400 | `invalid_request` | The body is not JSON, a field has the wrong type, `contacts` is missing, or a field that we do not know is in it. |
 | 400 | `invalid_import` | The list is empty or has more than 10,000 contacts. The `field` is `contacts`. |
 | 400 | `invalid_email` | An address is not valid. The `field` names its place, such as `contacts.2.email`. Nothing was imported. |
