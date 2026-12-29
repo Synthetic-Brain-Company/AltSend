@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 85: A time range on the pause history (branch `feat/pauses-time-range`)
+
+**Date:** 2026-12-29
+**Scope:** The second of five stacked pieces (sixth round). It starts from `feat/senders-time-range` (PR 86). Merge PR 86 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/list-pauses.ts`: `since` and `until` in `listPausesAs`, on the time the pause began.
+- `apps/api`: the two query fields on `GET /v1/streams/pauses`, with the same time rules as the other lists.
+- Docs: the query table in `docs/API.md`, D-084, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. No new error code.
+**Existing tests:** none removed, skipped, loosened or changed, and none touched. The new tests are in three new files.
+**Decisions:** D-084 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1843 passed, `pnpm test:db` 882 passed, `pnpm test:workers` all pass (api 358), `pnpm db:check` no drift.
+**Test strength:** 17 deliberate breaks, all caught.
+
+---
+
 ## Session 84: A time range on the sender list (branch `feat/senders-time-range`)
 
 **Date:** 2026-12-29

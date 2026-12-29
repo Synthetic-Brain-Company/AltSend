@@ -2,6 +2,27 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-084: A time range on the pause history, `since` and `until`
+
+**Date:** 2026-12-29
+**Status:** Proposed. Mridu said "Pick next five". This is the second of five stacked pieces (sixth round). Please review once.
+
+**What it does.** `GET /v1/streams/pauses` (D-069) lists the pauses of the streams, newest first. This adds two optional query fields, `since` and `until`, the same as the other lists. A reader can ask "which pauses began last week?", for example to see what a bad send caused. With this, every list in the API takes a time range. The contract is in `docs/API.md`. The change is in `listPausesAs` in `packages/core`.
+
+**The choices**
+- **The same rules as the other lists.** A time is UTC, to the second, with up to three digits after it. `since` is in the window and `until` is not. A day that does not exist is refused. A time that comes twice is refused.
+- **The window is on `pausedAt`, the time the pause began.** That is also the order of the list, so a cursor works inside a window. It is not the time the pause was lifted. A pause that began before the window and was lifted inside it is not in the window.
+- **`since` after `until` gives an empty page, not an error.** The same as the other lists.
+- **It works with `stream`, `status` and `cursor`.**
+- **No new index.** The list already has an index on account and `createdAt` (D-069).
+- The fields are optional. A call without them gives the same answer as before, so the route stays as it was (CLAUDE.md, rule 8). No new error code, no new scope, no migration.
+- Reading is not written to the activity log, as for D-054.
+
+Open questions for Mridu:
+1. **Should the window also work on the time a pause was lifted?** A reader may want "pauses that were lifted yesterday". It needs a second pair of fields, such as `liftedSince` and `liftedUntil`.
+2. **Should we refuse a window that is too wide?** The same as D-076 question 1.
+3. **Should the list that shows a pause also show who lifted it?** Today it shows when. The name would come from the activity log, so it needs your view on what a key may see.
+
 ## D-083: A time range on the sender list, `since` and `until`
 
 **Date:** 2026-12-29

@@ -491,6 +491,10 @@ Lists the pauses of your streams, newest first, one page at a time. Scope: `emai
 | `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
 | `stream` | Only pauses of this stream: `transactional` or `marketing`. |
 | `status` | `active` for pauses that are on, `lifted` for pauses that a person lifted. Leave it out for both. |
+| `since` | Only pauses that began at or after this time. |
+| `until` | Only pauses that began before this time. |
+
+A time is in UTC, to the second, with up to three digits after it: `2026-12-22T09:00:00Z` or `2026-12-22T09:00:00.123Z`. No other zone and no other shape. A day that does not exist, such as 30 February, is refused. The time is when the pause began (`pausedAt`), not when it was lifted. `since` is in the window and `until` is not. If `since` is after `until`, the page is empty. The time filters work with `stream`, `status` and `cursor` (D-084).
 
 **Answer: `200 OK`.**
 

@@ -158,6 +158,8 @@ const listPausesQuery = z.strictObject({
   cursor: z.string().max(200).optional(),
   stream: z.enum(["transactional", "marketing"]).optional(),
   status: z.enum(["active", "lifted"]).optional(),
+  since: queryTime.optional(),
+  until: queryTime.optional(),
 });
 
 // The query of GET /v1/contacts/{id}/consents (D-068). The same rules as the other lists.
@@ -1057,12 +1059,14 @@ export function createApp(deps: AppDeps) {
     }
     const query = readQuery(new URL(c.req.url).searchParams, listPausesQuery);
     if (!query.ok) return reply(c, query.error);
-    const { limit, cursor, stream, status } = query.data;
+    const { limit, cursor, stream, status, since, until } = query.data;
     const page = await deps.listPauses(auth.caller, {
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
       ...(stream === undefined ? {} : { stream }),
       ...(status === undefined ? {} : { status }),
+      ...(since === undefined ? {} : { since: new Date(since) }),
+      ...(until === undefined ? {} : { until: new Date(until) }),
     });
     if (!page.ok) return reply(c, page.error);
     return c.json({ data: page.pauses, nextCursor: page.nextCursor }, 200);

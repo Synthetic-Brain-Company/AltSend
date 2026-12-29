@@ -1,4 +1,4 @@
-import { and, type Db, desc, eq, isNotNull, isNull, sql, streamPauses } from "@altsend/db";
+import { and, type Db, desc, eq, gte, isNotNull, isNull, lt, sql, streamPauses } from "@altsend/db";
 import type { KeyCaller } from "./api-keys.js";
 import { encodeCursor, readPage, timeText } from "./cursor.js";
 import type { PauseReason, StreamName } from "./pause-stream.js";
@@ -24,6 +24,10 @@ export type ListPausesInput = {
   stream?: StreamName;
   // Only pauses that are on, or only pauses that were lifted.
   status?: "active" | "lifted";
+  // Only pauses that began at or after this time.
+  since?: Date;
+  // Only pauses that began before this time.
+  until?: Date;
 };
 
 export type ListPausesResult =
@@ -70,6 +74,8 @@ export async function listPausesAs(
           : input.status === "active"
             ? isNull(streamPauses.liftedAt)
             : isNotNull(streamPauses.liftedAt),
+        input.since === undefined ? undefined : gte(streamPauses.createdAt, input.since),
+        input.until === undefined ? undefined : lt(streamPauses.createdAt, input.until),
         after === null
           ? undefined
           : sql`(${streamPauses.createdAt}, ${streamPauses.id}) < (${after.time}::timestamptz, ${after.id})`,
