@@ -165,6 +165,15 @@ function makeFakes(options: { caller?: KeyCaller; listKeys?: AppDeps["listKeys"]
     cancelBroadcast: async () => {
       throw new Error("The route should not call cancelBroadcast.");
     },
+    duplicateBroadcast: async () => {
+      throw new Error("The route should not call duplicateBroadcast.");
+    },
+    previewBroadcast: async () => {
+      throw new Error("The route should not call previewBroadcast.");
+    },
+    listContactLists: async () => {
+      throw new Error("The route should not call listContactLists.");
+    },
     listBroadcasts: async () => {
       throw new Error("This test must not list broadcasts.");
     },

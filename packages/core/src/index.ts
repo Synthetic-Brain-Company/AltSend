@@ -81,6 +81,16 @@ export {
   sendBroadcastAs,
 } from "./broadcast-send.js";
 export {
+  type BroadcastPreview,
+  COPY_NAME_SUFFIX,
+  copyName,
+  type DuplicateBroadcastResult,
+  duplicateBroadcastAs,
+  type PreviewBroadcastResult,
+  type PreviewProblem,
+  previewBroadcastAs,
+} from "./broadcast-tools.js";
+export {
   type BroadcastRead,
   type BroadcastStatus,
   type BroadcastSummary,
@@ -232,12 +242,15 @@ export {
   deleteListAs,
   type GetListResult,
   getListAs,
+  type ListContactListsInput,
+  type ListContactListsResult,
   type ListContactView,
   type ListListContactsInput,
   type ListListContactsResult,
   type ListListsInput,
   type ListListsResult,
   type ListSummary,
+  listContactListsAs,
   listListContactsAs,
   listListsAs,
   MAX_LIST_ADD,

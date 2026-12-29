@@ -110,6 +110,9 @@ function makeFakes(
     deleteSender: never("remove a sender"),
     withdrawApproval: never("withdraw an approval"),
     cancelBroadcast: never("cancel a broadcast"),
+    duplicateBroadcast: never("duplicateBroadcast"),
+    previewBroadcast: never("previewBroadcast"),
+    listContactLists: never("listContactLists"),
     importContacts:
       options.importContacts ??
       (async (who, input): Promise<ImportContactsResult> => {

@@ -321,6 +321,16 @@ Reads one contact of your account by its ID. Scope: `contacts:read` (D-059).
 
 Another method on this path gets `404 not_found`, as before. Changing and deleting a contact will use this path later.
 
+## `GET /v1/contacts/{id}/lists`
+
+Lists the lists that one contact is on, the newest link first, one page at a time (D-116). It needs **both** scopes: `contacts:read` and `lists:read`. A key with only one gets `403 missing_scope`. It shows list names and counts and no address. A list holds no consent, so being on a list says nothing about opt-in.
+
+**Query.** `limit` (1 to 100, default 20) and `cursor`, as for `GET /v1/lists`.
+
+**Answer: `200 OK`.** `{ "data": [ { "id": "lst_...", "name": "Customers", "memberCount": 42, "createdAt": "...", "updatedAt": "..." } ], "nextCursor": null }`. A contact on no list gets an empty `data`.
+
+**Errors.** As for `GET /v1/lists`, and `404 contact_not_found`. A contact of another account, an ID that is not one of ours and an ID that does not exist all give this same answer. The `field` is `id`.
+
 ## `GET /v1/contacts/{id}/consents`
 
 Lists the consent records of one contact, newest first, one page at a time. Scope: `contacts:read` (D-068). A consent record says when a person agreed to marketing mail and how we learned of it. A record is never changed or removed, so this list is the proof that a person agreed. A key without the scope gets `403 missing_scope`.
@@ -1612,6 +1622,8 @@ Lists the broadcasts of your account, newest first, one page at a time. Scope: `
 | `limit` | How many in a page: a whole number from 1 to 100. The default is 20. |
 | `cursor` | The `nextCursor` of the page before. Send it as it is. |
 | `status` | `draft`, `discarded`, `sending`, `sent` or `cancelled` (D-115). Leave it out for all of them. |
+| `senderId` | Only broadcasts of this sender (D-116). A sender ID has the form `snd_` and 24 characters. Any other shape is refused. A sender of another account, or one that does not exist, gives an empty page. |
+| `listId` | Only broadcasts that go to this list (D-116). The same rules as `senderId`, with the form `lst_`. |
 | `since` | Only broadcasts made at or after this time (UTC, `2026-12-22T09:00:00Z`). |
 | `until` | Only broadcasts made before this time. |
 
@@ -1747,6 +1759,56 @@ If anything fails, nothing is kept and the approval is free again. After the tra
 | 409 | `stream_paused` | The marketing stream is paused. A person lifts the pause. |
 | 409 | `broadcast_no_recipients` | Nobody has a stored opt-in and no suppression now. The approval is not used. |
 | 429 | `key_limit_reached` | The key used its daily limit (D-100). |
+
+## `POST /v1/broadcasts/{id}/duplicate`
+
+Copies a broadcast into a new draft (D-116). Scope: `broadcasts:write`. There is no body. The copy has the same sender, subject, text, HTML and list. Its name is the old name and ` (copy)`, cut so that it fits the limit of 100 characters. It is a plain draft with `revision` 1.
+
+- **The source can have any status.** A broadcast that was sent, cancelled or discarded can be made again. The source does not change.
+- **The copy is not approved.** An approval of the source does not cover it. To send it, ask for approval for the copy as for any draft. Nothing is sent, and no email is made.
+- It counts as one change for the daily limit of the key (D-100). A key in the mode `blocked` may copy, because a draft sends nothing.
+- **Safe to repeat** with an `Idempotency-Key` header: the same key gives the first copy.
+- The activity log gets `broadcast.duplicated`, with the key as the actor and the ID of the new draft as the target. It never holds a word of the broadcast.
+
+**Answer: `201 Created`** for a new copy, or **`200 OK`** for a repeat with the same key. The body is the new draft with all its fields, as for `GET /v1/broadcasts/{id}`, plus `"created": true` or `false`.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `invalid_request` | The `Idempotency-Key` has a space or is longer than 255 characters. The `field` is `Idempotency-Key`. |
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `broadcasts:write` scope. This is checked before the ID. |
+| 404 | `broadcast_not_found` | No broadcast with this ID in your account. A broadcast of another account, and an ID that cannot be one of ours, get the same answer. The `field` is `id`. |
+| 429 | `key_limit_reached` | The key used its daily limit (D-100). |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `GET /v1/broadcasts/{id}/preview`
+
+Shows how a broadcast will read (D-116). Scope: `broadcasts:read`. It only reads: it sends nothing, saves nothing, makes no approval and is not written to the activity log. A broadcast of any status can be previewed.
+
+**Answer: `200 OK`.**
+
+```json
+{
+  "id": "bct_...",
+  "status": "draft",
+  "revision": 2,
+  "from": { "name": "Example News", "address": "news@example.com" },
+  "subject": "What is new in December",
+  "text": "Hello. Here is the news.",
+  "html": "<p>Hello.</p>",
+  "senderDomainVerified": true,
+  "problems": []
+}
+```
+
+- `from` is the sender of the broadcast. `html` is `null` when the draft has only text.
+- `senderDomainVerified` is `false` when the domain of the sender is not verified. A send needs it to be, so fix this before you ask for approval.
+- `problems` is empty when the email can be built. If not, each entry has a `code` (for example `invalid_subject`), a `field` and a fixed `message`. The message never holds a word of the email. Fix the field and read the preview again.
+- **The unsubscribe link is not in the preview.** Every marketing email gets its own one-click unsubscribe link and the two `List-Unsubscribe` headers when it is sent. They depend on the address of each reader, so no one link can stand for them.
+
+**Errors:** `401 invalid_key`, `403 missing_scope` (no `broadcasts:read`, checked before the ID), `404 broadcast_not_found` (the same rules as above), `500 internal_error`.
 
 ## `POST /v1/broadcasts/{id}/cancel`
 

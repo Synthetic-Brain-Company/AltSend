@@ -576,3 +576,65 @@ export async function listListContactsAs(
     nextCursor,
   };
 }
+
+export type ListContactListsInput = { contactId: string; limit?: number; cursor?: string };
+
+export type ListContactListsResult =
+  { ok: true; lists: ListSummary[]; nextCursor: string | null } | Failure;
+
+// Lists the lists that one contact is on, newest link first, one page at a time (D-116). It needs
+// `contacts:read` AND `lists:read`. It shows list names and counts, no address. A contact of
+// another account gets the same answer as one that does not exist. Reading is not written to the
+// activity log (D-054).
+export async function listContactListsAs(
+  db: Db,
+  caller: KeyCaller,
+  input: ListContactListsInput,
+): Promise<ListContactListsResult> {
+  if (!caller.scopes.includes("contacts:read")) {
+    return fail(
+      "missing_scope",
+      "This API key cannot read contacts. Use a key with the contacts:read scope.",
+    );
+  }
+  if (!caller.scopes.includes("lists:read")) return readScope();
+  const noSuchContact = () =>
+    fail("contact_not_found", "No contact with this ID. Check the ID and try again.", "id");
+  if (!CONTACT_ID.test(input.contactId)) return noSuchContact();
+  const request = readPage(input, LIST_ID);
+  if (!request.ok) return request;
+  const { limit, after } = request;
+  const { accountId } = caller;
+  const [contact] = await db
+    .select({ id: contacts.id })
+    .from(contacts)
+    .where(and(eq(contacts.accountId, accountId), eq(contacts.id, input.contactId)));
+  if (!contact) return noSuchContact();
+  const rows = await db
+    .select({ ...summaryColumns, linkedAtText: timeText(listMembers.createdAt) })
+    .from(listMembers)
+    .innerJoin(
+      lists,
+      and(eq(lists.accountId, listMembers.accountId), eq(lists.id, listMembers.listId)),
+    )
+    .where(
+      and(
+        eq(listMembers.accountId, accountId),
+        eq(listMembers.contactId, input.contactId),
+        after === null
+          ? undefined
+          : sql`(${listMembers.createdAt}, ${listMembers.listId}) < (${after.time}::timestamptz, ${after.id})`,
+      ),
+    )
+    .orderBy(desc(listMembers.createdAt), desc(listMembers.listId))
+    .limit(limit + 1);
+  const page = rows.slice(0, limit);
+  const last = page[page.length - 1];
+  const nextCursor =
+    rows.length > limit && last !== undefined ? encodeCursor(last.linkedAtText, last.id) : null;
+  return {
+    ok: true,
+    lists: page.map(({ linkedAtText: _time, ...list }) => list),
+    nextCursor,
+  };
+}

@@ -56,11 +56,15 @@ describe("the broadcastId filter stays a read inside the account", () => {
       "DELETE /v1/broadcasts/:id",
       "GET /v1/broadcasts",
       "GET /v1/broadcasts/:id",
+      // D-116: a read that shows how a broadcast will read. It sends nothing.
+      "GET /v1/broadcasts/:id/preview",
       "GET /v1/broadcasts/:id/results",
       "PATCH /v1/broadcasts/:id",
       "POST /v1/broadcasts",
       // D-115: a key stops a broadcast that is sending. It sends and approves nothing.
       "POST /v1/broadcasts/:id/cancel",
+      // D-116: a copy is a new draft. It needs its own approval, like any draft.
+      "POST /v1/broadcasts/:id/duplicate",
       "POST /v1/broadcasts/:id/request-send",
       "POST /v1/broadcasts/:id/send",
     ]);
