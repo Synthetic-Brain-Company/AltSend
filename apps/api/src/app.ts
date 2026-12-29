@@ -272,6 +272,10 @@ const searchEventsQuery = z.strictObject({
     .string()
     .regex(/^ctc_[0-9A-Za-z]{24}$/, "must be a contact ID")
     .optional(),
+  domainId: z
+    .string()
+    .regex(/^dom_[0-9A-Za-z]{24}$/, "must be a domain ID")
+    .optional(),
   since: queryTime.optional(),
   until: queryTime.optional(),
 });
@@ -714,13 +718,14 @@ export function createApp(deps: AppDeps) {
     }
     const query = readQuery(new URL(c.req.url).searchParams, searchEventsQuery);
     if (!query.ok) return reply(c, query.error);
-    const { limit, cursor, type, messageId, contactId, since, until } = query.data;
+    const { limit, cursor, type, messageId, contactId, domainId, since, until } = query.data;
     const page = await deps.searchEvents(auth.caller, {
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
       ...(type === undefined ? {} : { type }),
       ...(messageId === undefined ? {} : { messageId }),
       ...(contactId === undefined ? {} : { contactId }),
+      ...(domainId === undefined ? {} : { domainId }),
       ...(since === undefined ? {} : { since: new Date(since) }),
       ...(until === undefined ? {} : { until: new Date(until) }),
     });

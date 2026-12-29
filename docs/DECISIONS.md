@@ -2,6 +2,26 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-086: The events of one domain, `domainId` on the event search
+
+**Date:** 2026-12-29
+**Status:** Proposed. Mridu said "Pick next five". This is the fourth of five stacked pieces (sixth round). Please review once.
+
+**What it does.** `GET /v1/events` (D-060) searches the events of the whole account. A reader who sees bounces could not ask "which domain do they come from?". This adds one optional query field, `domainId`, the same as `contactId` (D-079). The search then gives only the events of the emails sent from that domain, newest first. The contract is in `docs/API.md`. The change is in `searchEventsAs` in `packages/core`.
+
+**The choices**
+- **The same rules as D-079 and D-085.** The field must have the shape of a domain ID. A domain name, an ID of another kind, an empty value or a field that comes twice is refused with `400 invalid_request` and the field `domainId`.
+- **An event has no domain of its own.** It belongs to an email, and the email was sent from a domain. So the search asks "is the email of this event one of the emails sent from this domain, in this account?". The emails are looked up in the caller's account only, so a domain of another account finds no email and gives an empty page, the same as a domain that does not exist.
+- **It works with every other filter,** `contactId` and `messageId` included. If the filters do not fit together, the page is empty.
+- **No new index and no migration.** The index from D-085 (`messages` by account and domain) finds the emails of the domain fast.
+- The field is optional. A call without it gives the same answer as before, so the route stays as it was (CLAUDE.md, rule 8). No new error code, no new scope.
+- Reading is not written to the activity log, as for D-054.
+
+Open questions for Mridu:
+1. **Should `GET /v1/stats` take `domainId` and `contactId`?** It is the same question as D-079 question 1 and D-085 question 2. A count per domain would show which domain has a bounce problem.
+2. **Is a slow search a problem for a very large domain?** A domain with millions of emails makes the search look at many email IDs. Today no domain is that large. We can see it in the beta.
+3. **Should an event show the domain ID?** The same as D-079 question 3.
+
 ## D-085: The emails of one domain, `domainId` on the email list
 
 **Date:** 2026-12-29
