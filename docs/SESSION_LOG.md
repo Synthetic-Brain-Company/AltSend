@@ -4,6 +4,24 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 112: Contact list filters (branch `feat/contact-filters`)
+
+**Date:** 2026-12-29
+**Scope:** The fifth of five pieces that Mridu asked for with "Pick next five". It starts from `feat/bulk-block` (PR 113). Merge them in order, each with a merge commit.
+**Done:**
+- `packages/core/src/read-contacts.ts`: `listId` and `blocked` filters in `listContactsAs`.
+- `apps/api`: the `listId` and `blocked` queries on `GET /v1/contacts`.
+- Tests: core database tests (12), route tests (21), a Workers test (5), a source scan (6).
+- Docs: `docs/API.md` and D-112.
+
+**Test strength:** 22 deliberate bugs were put into the new code, one at a time. All 22 were caught.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing test changed on purpose (one):** `tests/approval/lists.test.ts`. The list of files that may read list members now has `read-contacts.ts`. The test still refuses any other file.
+**Decisions:** D-112 (Proposed). Three open questions.
+**Not done:** a list filter on emails, a filter by block reason, the lists of a contact in its answer.
+**Mridu must do:** nothing for deploy.
+
 ## Session 111: Bulk address control (branch `feat/bulk-block`)
 
 **Date:** 2026-12-29

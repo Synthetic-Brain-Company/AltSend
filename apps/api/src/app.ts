@@ -320,6 +320,11 @@ const listContactsQuery = z.strictObject({
     .optional(),
   cursor: z.string().max(200).optional(),
   subscriptionStatus: z.enum(["never_subscribed", "subscribed", "unsubscribed"]).optional(),
+  listId: z
+    .string()
+    .regex(/^lst_[0-9A-Za-z]{24}$/, "must be a list ID")
+    .optional(),
+  blocked: z.enum(["true", "false"]).optional(),
   since: queryTime.optional(),
   until: queryTime.optional(),
 });
@@ -998,11 +1003,13 @@ export function createApp(deps: AppDeps) {
     }
     const query = readQuery(new URL(c.req.url).searchParams, listContactsQuery);
     if (!query.ok) return reply(c, query.error);
-    const { limit, cursor, subscriptionStatus, since, until } = query.data;
+    const { limit, cursor, subscriptionStatus, listId, blocked, since, until } = query.data;
     const page = await deps.listContacts(auth.caller, {
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
       ...(subscriptionStatus === undefined ? {} : { subscriptionStatus }),
+      ...(listId === undefined ? {} : { listId }),
+      ...(blocked === undefined ? {} : { blocked: blocked === "true" }),
       ...(since === undefined ? {} : { since: new Date(since) }),
       ...(until === undefined ? {} : { until: new Date(until) }),
     });

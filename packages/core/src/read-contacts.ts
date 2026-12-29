@@ -1,4 +1,4 @@
-import { and, contacts, type Db, desc, eq, gte, lt, sql } from "@altsend/db";
+import { and, contacts, type Db, desc, eq, gte, listMembers, lt, sql } from "@altsend/db";
 import type { KeyCaller } from "./api-keys.js";
 import { encodeCursor, readPage, timeText } from "./cursor.js";
 import type { ServiceError } from "./send-transactional.js";
@@ -20,6 +20,13 @@ export type ListContactsInput = {
   // The `nextCursor` of the page before.
   cursor?: string;
   subscriptionStatus?: ContactRead["subscriptionStatus"];
+  // Only contacts that are on this list (D-112). A list of another account, and one that does not
+  // exist, match nothing. A contact is on a list only through a row in the account's own lists.
+  listId?: string;
+  // True: only contacts whose address is blocked for all mail (a bounce, a complaint or a manual
+  // block). False: only contacts that are not. An unsubscribe blocks marketing only, so it does
+  // not count here: use `subscriptionStatus` for it (D-112).
+  blocked?: boolean;
   // Only contacts made at or after this time.
   since?: Date;
   // Only contacts made before this time.
@@ -69,6 +76,29 @@ export async function listContactsAs(
         input.subscriptionStatus === undefined
           ? undefined
           : eq(contacts.subscriptionStatus, input.subscriptionStatus),
+        input.listId === undefined
+          ? undefined
+          : sql`exists (
+              select 1 from ${listMembers} lm
+              where lm.account_id = ${contacts.accountId}
+                and lm.contact_id = ${contacts.id}
+                and lm.list_id = ${input.listId}
+            )`,
+        input.blocked === undefined
+          ? undefined
+          : input.blocked
+            ? sql`exists (
+              select 1 from suppressions s
+              where s.account_id = ${contacts.accountId}
+                and s.email = ${contacts.email}
+                and s.scope = 'all'
+            )`
+            : sql`not exists (
+              select 1 from suppressions s
+              where s.account_id = ${contacts.accountId}
+                and s.email = ${contacts.email}
+                and s.scope = 'all'
+            )`,
         input.since === undefined ? undefined : gte(contacts.createdAt, input.since),
         input.until === undefined ? undefined : lt(contacts.createdAt, input.until),
         after === null
