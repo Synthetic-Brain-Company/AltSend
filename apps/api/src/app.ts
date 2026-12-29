@@ -177,6 +177,8 @@ const listKeysQuery = z.strictObject({
     .optional(),
   cursor: z.string().max(200).optional(),
   status: z.enum(["active", "revoked"]).optional(),
+  since: queryTime.optional(),
+  until: queryTime.optional(),
 });
 
 // A name or an ID in the activity filters: letters, digits, dots, dashes and underscores. The log
@@ -950,11 +952,13 @@ export function createApp(deps: AppDeps) {
     }
     const query = readQuery(new URL(c.req.url).searchParams, listKeysQuery);
     if (!query.ok) return reply(c, query.error);
-    const { limit, cursor, status } = query.data;
+    const { limit, cursor, status, since, until } = query.data;
     const page = await deps.listKeys(auth.caller, {
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
       ...(status === undefined ? {} : { status }),
+      ...(since === undefined ? {} : { since: new Date(since) }),
+      ...(until === undefined ? {} : { until: new Date(until) }),
     });
     if (!page.ok) return reply(c, page.error);
     return c.json({ data: page.keys, nextCursor: page.nextCursor }, 200);

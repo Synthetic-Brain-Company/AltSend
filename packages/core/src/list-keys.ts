@@ -1,4 +1,4 @@
-import { and, apiKeys, type Db, desc, eq, isNotNull, isNull, sql } from "@altsend/db";
+import { and, apiKeys, type Db, desc, eq, gte, isNotNull, isNull, lt, sql } from "@altsend/db";
 import type { KeyCaller } from "./api-keys.js";
 import { encodeCursor, readPage, timeText } from "./cursor.js";
 import type { ServiceError } from "./send-transactional.js";
@@ -25,6 +25,10 @@ export type ListKeysInput = {
   cursor?: string;
   // Only keys that work, or only keys that were revoked.
   status?: "active" | "revoked";
+  // Only keys made at or after this time.
+  since?: Date;
+  // Only keys made before this time.
+  until?: Date;
 };
 
 export type ListKeysResult =
@@ -73,6 +77,8 @@ export async function listKeysAs(
           : input.status === "active"
             ? isNull(apiKeys.revokedAt)
             : isNotNull(apiKeys.revokedAt),
+        input.since === undefined ? undefined : gte(apiKeys.createdAt, input.since),
+        input.until === undefined ? undefined : lt(apiKeys.createdAt, input.until),
         after === null
           ? undefined
           : sql`(${apiKeys.createdAt}, ${apiKeys.id}) < (${after.time}::timestamptz, ${after.id})`,

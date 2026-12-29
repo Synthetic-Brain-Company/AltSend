@@ -643,6 +643,10 @@ Lists the API keys of your account, newest first, one page at a time. Scope: `ke
 | `limit` | How many keys in a page: a whole number from 1 to 100. The default is 20. |
 | `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
 | `status` | `active` for keys that work, `revoked` for keys that were revoked. Leave it out for both. |
+| `since` | Only keys made at or after this time. |
+| `until` | Only keys made before this time. |
+
+A time is in UTC, to the second, with up to three digits after it: `2026-12-22T09:00:00Z` or `2026-12-22T09:00:00.123Z`. No other zone and no other shape. A day that does not exist, such as 30 February, is refused. The time is when the key was made (`createdAt`), not when it was revoked. `since` is in the window and `until` is not. If `since` is after `until`, the page is empty. The time filters work with `status` and with `cursor` (D-082).
 
 **Answer: `200 OK`.**
 
