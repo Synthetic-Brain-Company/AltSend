@@ -199,7 +199,7 @@ Do these in order. Set `DEPLOY_ENABLED` last. Nothing here is in the repo.
 
 **1. Make the Cloudflare resources.** In the Cloudflare dashboard, make:
 - An R2 bucket named `altsend-bodies`. This is **not** the bucket for the OpenTofu state.
-- Five queues: `altsend-transactional`, `altsend-transactional-dlq`, `altsend-marketing`, `altsend-ses-events` and `altsend-ses-events-dlq`. The `altsend-ses-events-dlq` queue is read by the pipeline Worker (D-057). The transactional one is not, on purpose. The API Worker puts broadcast emails on `altsend-marketing` (D-105). Its reader and its dead-letter queue come with the marketing delivery piece (D-106), so make `altsend-marketing` now, and the rest when that piece lands.
+- Six queues: `altsend-transactional`, `altsend-transactional-dlq`, `altsend-marketing`, `altsend-marketing-dlq`, `altsend-ses-events` and `altsend-ses-events-dlq`. The `altsend-ses-events-dlq` queue is read by the pipeline Worker (D-057). The two dead-letter queues for sending (transactional and marketing) are not read, on purpose: the email stays `queued` in Postgres and the sweep puts a new job back. The API Worker puts broadcast emails on `altsend-marketing` (D-105). The pipeline Worker reads it and sends them (D-106).
 
 If a queue is missing, the deploy fails with a clear error. The names come from the `wrangler.jsonc` files.
 
@@ -223,6 +223,10 @@ If a queue is missing, the deploy fails with a clear error. The names come from 
 | | `PAUSED_RETRY_AFTER_MS`, `SES_RETRY_AFTER_MS` | Plain | How long a held job waits (D-032) |
 | | `SES_BLOCK_ERROR_TYPES` | Plain | SES error names that say the whole sending account cannot send, separated by commas. I recommend `AccountSuspendedException,SendingPausedException` (D-053). **Add it before the first deploy.** Without it, the queue Worker stops at the first batch |
 | | `SWEEP_MIN_AGE_MS`, `SWEEP_BATCH_SIZE`, `STUCK_CLAIM_MIN_AGE_MS` | Plain | The sweep (D-036) |
+| | `UNSUBSCRIBE_SECRET` | Secret | Signs the unsubscribe link in each marketing email. 32 characters or more. **The same value as on `altsend-api`**, which reads the links (D-051, D-106). Only the marketing queue needs it |
+| | `UNSUBSCRIBE_PREVIOUS_SECRETS` | Secret | Optional. Old secrets as a JSON list, the same as on `altsend-api` (D-026, D-106) |
+| | `UNSUBSCRIBE_BASE_URL` | Plain | The tracking host that the unsubscribe links point to, for example `https://links.example.com`. It must be https, with no query and no login. The `altsend-api` Worker must answer on it (D-106). **Add it before the first deploy.** Without it the marketing queue throws and its jobs wait |
+| | `MARKETING_QUEUE_NAME` | Plain | Set in `wrangler.jsonc` (`altsend-marketing`). It tells the Worker which batches are marketing mail (D-106). Do not change it by hand |
 | | `AUTO_PAUSE_LOOKBACK_MS` | Plain | How far back the auto-pause job looks for news, in milliseconds. I recommend `900000` (D-049). **Add it before the first deploy.** Without it, no stream is judged |
 | `altsend-edge` | `SES_EVENTS_SECRET` | Secret | The same value as the GitHub secret `SES_EVENTS_SECRET` of the infra job |
 | | `SES_EVENTS_MAX_BYTES` | Plain | The largest body it accepts (D-037) |

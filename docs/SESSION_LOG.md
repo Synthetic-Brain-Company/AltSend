@@ -4,6 +4,26 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 106: Marketing delivery (branch `feat/marketing-delivery`)
+
+**Date:** 2026-12-29
+**Scope:** The fourth of five pieces that Mridu asked for with "Pick next five". It starts from `feat/broadcast-send` (PR 107, merged). Merge the five in order, each with a merge commit.
+**Done:**
+- `packages/core/src/deliver-message.ts`: the last steps moved into `claimAndSend`, shared by both streams. A SES block now pauses the stream of the email that met it. `failBeforeSend` is exported.
+- `packages/core/src/deliver-marketing.ts`: `deliverMarketingMessage`. Words from the broadcast, a second check of suppression, opt-in, domain and sender, the unsubscribe link and headers, the marketing pause, the marketing slot.
+- `packages/core/src/sweep-queued.ts`: an optional `stream` (default transactional) for both sweep functions.
+- `apps/pipeline`: the marketing queue reader, `MARKETING_QUEUE` producer, `MARKETING_QUEUE_NAME`, a dead-letter queue, the new settings (`marketing-settings.ts`), and the sweep for both streams.
+- Tests: core database tests (29 and 3), settings tests (14), a Workers test for the queue (19) and one for the sweep (5), `tests/safeguards/marketing-delivery.test.ts` (13, source scan).
+- Docs: D-106, `docs/DEPLOYMENT.md`, the glossary, the roadmap, `.dev.vars.example`.
+
+**Test strength:** 57 deliberate bugs were put into the new code one at a time, and 3 more into the settings reader. 46 were caught at first. Seven of the other 11 were real gaps (the sender name, the date, the exact failure code of the builder, stamping a held job so the sweep does not add another, the exact unsubscribe link, the message when both streams fail, and the old secrets). A test was added for each, and all seven are caught now. The other 4 cannot change an answer: three joins that repeat an account check that the composite keys already make (D-105), and a check that the claim step does again with the same answer.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests changed on purpose:** none.
+**Decisions:** D-106 (Proposed). Three open questions.
+**Not done:** results and the `sent` status (D-107), review and card rules, a visible unsubscribe line and address, a Workflow for huge sends.
+**Mridu must do:** make the queue `altsend-marketing-dlq`. Add `UNSUBSCRIBE_SECRET` (the same value as on `altsend-api`), `UNSUBSCRIBE_BASE_URL` (the tracking host) and, if you rotated the secret, `UNSUBSCRIBE_PREVIOUS_SECRETS` to `altsend-pipeline`. Without them the marketing queue throws and its jobs wait.
+
 ## Session 105: Broadcast send (branch `feat/broadcast-send`)
 
 **Date:** 2026-12-29

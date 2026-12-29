@@ -68,10 +68,27 @@ describe("the queues in wrangler.jsonc", () => {
     expect(consumerFor("altsend-transactional-dlq")).toBeUndefined();
   });
 
-  it("does not give any other consumer a dead-letter queue that has no reader, except the transactional one", () => {
+  it("keeps the marketing dead-letter queue without a reader, because the sweep covers it (D-106)", () => {
+    const marketing = consumerFor("altsend-marketing");
+    expect(marketing?.dead_letter_queue).toBe("altsend-marketing-dlq");
+    expect(marketing?.max_retries).toBe(5);
+    expect(consumerFor("altsend-marketing-dlq")).toBeUndefined();
+    expect(config.vars.MARKETING_QUEUE_NAME).toBe("altsend-marketing");
+    expect(config.queues.producers.map((producer) => producer.queue)).toContain(
+      "altsend-marketing",
+    );
+  });
+
+  it("does not give any other consumer a dead-letter queue that has no reader, except the two sending queues", () => {
     for (const consumer of consumers) {
       const target = consumer.dead_letter_queue;
-      if (target === undefined || target === "altsend-transactional-dlq") continue;
+      if (
+        target === undefined ||
+        target === "altsend-transactional-dlq" ||
+        target === "altsend-marketing-dlq"
+      ) {
+        continue;
+      }
       expect(consumerFor(target)).toBeDefined();
     }
   });

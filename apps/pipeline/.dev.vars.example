@@ -24,6 +24,14 @@ SWEEP_BATCH_SIZE=500
 # in milliseconds (D-036).
 STUCK_CLAIM_MIN_AGE_MS=900000
 
+# The marketing queue (D-106). It signs one unsubscribe link for each email. The secret must be the
+# same value as on the API Worker, which reads the links. A made-up secret of at least 32 characters.
+# The base address is the tracking host. It must be https. Real values are set in Cloudflare.
+UNSUBSCRIBE_SECRET=example-unsubscribe-secret-0123456789abcdef
+UNSUBSCRIBE_BASE_URL=https://links.example.com
+# Optional. Old secrets that still read links already sent, as a JSON list (D-026).
+# UNSUBSCRIBE_PREVIOUS_SECRETS=["example-old-secret-0123456789abcdef0123"]
+
 # The auto-pause job (D-049). It looks at each stream that had new mail, a hard bounce or a
 # complaint within this time, in milliseconds. It must be longer than the time between runs (the
 # cron in `wrangler.jsonc`, 5 minutes). 15 minutes covers a missed run. The bounce and complaint
