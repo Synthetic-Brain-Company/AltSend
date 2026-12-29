@@ -2,6 +2,27 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-088: A time range on the domain list, `since` and `until`
+
+**Date:** 2026-12-29
+**Status:** Proposed. Mridu said "Pick next five". This is the first of five stacked pieces (seventh round). Please review once.
+
+**What it does.** `GET /v1/domains` (D-061) lists the sending domains, newest first. This adds two optional query fields, `since` and `until`, the same as the other lists. After this, every list route takes a time range, except the consent list. The contract is in `docs/API.md`. The change is in `listDomainsAs` in `packages/core`.
+
+**The choices**
+- **The same rules as the other lists.** A time is UTC, to the second, with up to three digits after it. `since` is in the window and `until` is not. A day that does not exist is refused. A time that comes twice is refused.
+- **The window is on `createdAt`, the time the domain was added.** That is also the order of the list, so a cursor works inside a window.
+- **`since` after `until` gives an empty page, not an error.** The same as the other lists.
+- **It works with `status` and `cursor`.**
+- **No new index.** A customer has only a few domains, so the window is cheap.
+- The fields are optional. A call without them gives the same answer as before, so the route stays as it was (CLAUDE.md, rule 8). No new error code, no new scope, no migration.
+- Reading is not written to the activity log, as for D-054.
+
+Open questions for Mridu:
+1. **Is a time range useful on a list that is almost always short?** A customer has a few domains. The range is there so all lists work the same way. If you prefer fewer fields, we can stop adding it to short lists.
+2. **Should the list also say when a domain was verified?** Today it shows only when it was added. A "verified at" time needs a new column, so it needs your view first.
+3. **Should we refuse a window that is too wide?** The same as D-076 question 1.
+
 ## D-087: The numbers of one domain, `domainId` on the stats
 
 **Date:** 2026-12-29
