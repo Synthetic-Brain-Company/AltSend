@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 93: The events of one stream (branch `feat/events-by-stream`)
+
+**Date:** 2026-12-29
+**Scope:** The fifth of five stacked pieces (seventh round). It starts from `feat/stats-by-contact` (PR 94). Merge PRs 91 to 94 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/search-events.ts`: `stream` in `searchEventsAs`. The events are those of the emails in that stream. The emails are looked up in the caller's account only.
+- `apps/api`: the `stream` query field on `GET /v1/events`, with the two names only.
+- Docs: the query table in `docs/API.md`, D-092, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. No new error code.
+**Existing tests:** none removed, skipped, loosened or changed, and none touched. The new tests are in new files.
+**Decisions:** D-092 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1971 passed, `pnpm test:db` 939 passed, `pnpm test:workers` all pass (api 428), `pnpm db:check` no drift.
+**Test strength:** 12 deliberate breaks. 11 caught. One survived: removing the account check inside the email sub-query. It cannot change an answer, because the event query is already limited to the account. It stays as a second lock, as in D-086.
+
+---
+
 ## Session 92: The numbers of one contact (branch `feat/stats-by-contact`)
 
 **Date:** 2026-12-29
