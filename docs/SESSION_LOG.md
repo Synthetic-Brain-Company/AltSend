@@ -4,6 +4,24 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 79: The emails of one contact (branch `feat/emails-by-contact`)
+
+**Date:** 2026-12-29
+**Scope:** The first of five stacked pieces (fifth round). It starts from `main`, with PRs 76 to 80 merged.
+**Done:**
+- `packages/db`: one new index on `messages` (`account_id`, `contact_id`, `created_at`, `id`), and migration `0019`.
+- `packages/core/src/list-messages.ts`: `contactId` in `listMessagesAs`.
+- `apps/api`: the `contactId` query field on `GET /v1/emails`. It must have the shape of a contact ID.
+- Docs: the query table in `docs/API.md`, D-078, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** one new (`0019`, one `CREATE INDEX`, additive). No new error code.
+**Existing tests:** none removed, skipped, loosened or changed, and none touched. The new tests are in three new files.
+**Decisions:** D-078 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, db tests and workers tests pass. `pnpm test` 1701 passed, `pnpm test:db` 843 passed, `pnpm test:workers` all pass (api 294), `pnpm db:check` no drift.
+**Test strength:** 17 deliberate breaks, all caught (3 of them on the index, caught by `pnpm db:check`).
+
+---
+
 ## Session 78: A time range on the email list (branch `feat/emails-time-range`)
 
 **Date:** 2026-12-28

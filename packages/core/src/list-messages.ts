@@ -18,6 +18,8 @@ export type ListMessagesInput = {
   cursor?: string;
   status?: MessageView["status"];
   stream?: MessageView["stream"];
+  // Only the emails to this contact (D-078). A contact of another account matches nothing.
+  contactId?: string;
   // Only emails made at or after this time (D-077).
   since?: Date;
   // Only emails made before this time (D-077).
@@ -76,6 +78,7 @@ export async function listMessagesAs(
         eq(messages.accountId, accountId),
         input.status === undefined ? undefined : eq(messages.status, input.status),
         input.stream === undefined ? undefined : eq(messages.stream, input.stream),
+        input.contactId === undefined ? undefined : eq(messages.contactId, input.contactId),
         input.since === undefined ? undefined : gte(messages.createdAt, input.since),
         input.until === undefined ? undefined : lt(messages.createdAt, input.until),
         after === null

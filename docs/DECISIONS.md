@@ -2,6 +2,27 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-078: The emails of one contact, `contactId` on the email list
+
+**Date:** 2026-12-29
+**Status:** Proposed. Mridu said "Pick next five". This is the first of five stacked pieces (fifth round). Please review once.
+
+**What it does.** `GET /v1/emails` (D-058) lists the emails of the whole account. A reader who wants to know "what did we send to this person?" had to page through everything. This adds one optional query field, `contactId`. The list then shows only the emails to that contact, newest first. The contract is in `docs/API.md`. The change is in `listMessagesAs` in `packages/core`.
+
+**The choices**
+- **A contact ID, not an address.** D-071 says there is no read by address, because an address in a URL reaches the logs of every proxy. A contact ID is opaque and safe to log. A reader gets the ID from the contact list or one contact.
+- **The ID must have the right shape.** Anything else is refused with `400 invalid_request` and the field `contactId`. This includes an address, an ID of another kind, and an empty value. A name that comes twice is refused, as for the other fields.
+- **A contact of another account gives an empty page, the same as one that does not exist.** The query always checks the account first. So a key cannot learn if a contact ID exists in another account. This follows the rule that another account's resource is never shown (CLAUDE.md, tenant isolation). A list answers with an empty page; one item answers `404`.
+- **It works with every other filter and with `cursor`.** The order is the same, so a cursor works.
+- **One new index,** `messages_account_id_contact_id_created_at_idx` on `(account_id, contact_id, created_at, id)`. Without it, a contact with few emails in a large account would make Postgres read the whole account. The migration (`0019`) is one `CREATE INDEX` and nothing else, so it is additive. A test checks that the index exists.
+- The field is optional. A call without it gives the same answer as before, so the route stays as it was (CLAUDE.md, rule 8). No new error code, no new scope.
+- Reading is not written to the activity log, as for D-054.
+
+Open questions for Mridu:
+1. **Should we build the index while the table is large?** Today the table is small, so a plain `CREATE INDEX` is fast. Later, on a big table, we would want `CREATE INDEX CONCURRENTLY`. It needs its own migration step, so I left it out. Tell me if you want it now.
+2. **Should the contact read show how many emails the contact has?** It would save a call, but it needs a count on every contact read.
+3. **Should the same filter go on the event search?** `GET /v1/events` could take `contactId` too. Today a reader must read the emails first, then the events of each email.
+
 ## D-077: A time range on the email list, `since` and `until`
 
 **Date:** 2026-12-28

@@ -68,10 +68,13 @@ Lists the emails of your account, newest first, one page at a time. Scope: `emai
 | `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
 | `status` | Only emails with this status: `queued`, `sent`, `delivered`, `bounced`, `complained` or `failed`. |
 | `stream` | Only emails of this stream: `transactional` or `marketing`. |
+| `contactId` | Only emails to this contact. It must be a contact ID, such as `ctc_` and 24 letters or digits. An address is not accepted (D-071). |
 | `since` | Only emails made at or after this time. |
 | `until` | Only emails made before this time. |
 
 A time is in UTC, to the second, with up to three digits after it: `2026-12-22T09:00:00Z` or `2026-12-22T09:00:00.123Z`. No other zone and no other shape. A day that does not exist, such as 30 February, is refused. The time is when the email was made (`createdAt`). `since` is in the window and `until` is not. If `since` is after `until`, the page is empty. The time filters work with every other filter and with `cursor` (D-077).
+
+A contact of another account, or one that does not exist, gives an empty page and no error. The two cases look the same, so a key cannot find out if a contact ID exists in another account (D-078). To get the ID of a contact, read the contact list or one contact. The `to` address of each email is the address of that contact.
 
 **Answer: `200 OK`.** Each email has the same fields as one email read alone (`GET /v1/emails/{id}`), without `events`. To see the events of an email, read that email. No body text is given back, and no SES ID.
 
