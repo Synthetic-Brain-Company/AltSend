@@ -1,6 +1,9 @@
 import type {
   AddDomainResult,
   AuthenticateResult,
+  ChangeKeyResult,
+  CreateApiKeyResult,
+  CreateKeyAsInput,
   GetActivityEntryResult,
   GetApprovalResult,
   GetContactResult,
@@ -65,6 +68,9 @@ export type AppDeps = {
   searchEvents: (caller: KeyCaller, input: SearchEventsInput) => Promise<SearchEventsResult>;
   listDomains: (caller: KeyCaller, input: ListDomainsInput) => Promise<ListDomainsResult>;
   getDomain: (caller: KeyCaller, input: { domainId: string }) => Promise<GetDomainResult>;
+  createKey: (caller: KeyCaller, input: CreateKeyAsInput) => Promise<CreateApiKeyResult>;
+  revokeKey: (caller: KeyCaller, input: { keyId: string }) => Promise<ChangeKeyResult>;
+  pauseKey: (caller: KeyCaller, input: { keyId: string }) => Promise<ChangeKeyResult>;
   addDomain: (caller: KeyCaller, input: { name: string }) => Promise<AddDomainResult>;
   verifyDomain: (caller: KeyCaller, input: { domainId: string }) => Promise<VerifyDomainResult>;
   removeDomain: (caller: KeyCaller, input: { domainId: string }) => Promise<RemoveDomainResult>;
@@ -115,6 +121,14 @@ const sendEmailSchema = z.strictObject({
 // The body of POST /v1/contacts (D-056). Unknown fields are refused. Core checks the address, the
 // note and the scopes.
 const addDomainSchema = z.strictObject({ name: z.string() });
+
+// The body of POST /v1/keys (D-100). Core checks the values: the scopes, the mode and the limit.
+const createKeySchema = z.strictObject({
+  name: z.string(),
+  scopes: z.array(z.string()),
+  approvalMode: z.string().optional(),
+  dailyWriteLimit: z.number().nullable().optional(),
+});
 
 const upsertContactSchema = z.strictObject({
   email: z.string(),
@@ -356,6 +370,15 @@ const APPROVAL_ID = /^apr_[0-9A-Za-z]{24}$/;
 const ACTIVITY_ID = /^act_[0-9A-Za-z]{24}$/;
 const EVENT_ID = /^evt_[0-9A-Za-z]{24}$/;
 const PAUSE_ID = /^pau_[0-9A-Za-z]{24}$/;
+const WRITE_KEYS_SCOPE: ApiError = {
+  code: "missing_scope",
+  message: "This API key cannot change API keys. Use a key with the keys:write scope.",
+};
+const KEY_NOT_FOUND: ApiError = {
+  code: "key_not_found",
+  message: "No API key with this ID. Check the ID and try again.",
+  field: "id",
+};
 const WRITE_DOMAINS_SCOPE: ApiError = {
   code: "missing_scope",
   message: "This API key cannot change domains. Use a key with the domains:write scope.",
@@ -1166,6 +1189,58 @@ export function createApp(deps: AppDeps) {
     return c.json(found.key, 200);
   });
 
+  // Makes an API key (D-100). The secret is in this answer and nowhere else, so it is shown once.
+  // The create route cannot be repeated safely, because a secret cannot be saved to be given
+  // again, so it does not read an Idempotency-Key. Core checks the scope, and that the new key is
+  // not stronger than the caller.
+  app.post("/v1/keys", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("keys:write")) return reply(c, WRITE_KEYS_SCOPE);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      createKeySchema,
+      "The request body is too big. Send a smaller request.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const made = await deps.createKey(auth.caller, {
+      name: body.data.name,
+      scopes: body.data.scopes,
+      ...(body.data.approvalMode === undefined ? {} : { approvalMode: body.data.approvalMode }),
+      ...(body.data.dailyWriteLimit === undefined
+        ? {}
+        : { dailyWriteLimit: body.data.dailyWriteLimit }),
+    });
+    if (!made.ok) return reply(c, made.error);
+    return c.json(made.key, 201);
+  });
+
+  // Revokes a key for good (D-100). Safe to repeat.
+  app.delete("/v1/keys/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("keys:write")) return reply(c, WRITE_KEYS_SCOPE);
+    const id = c.req.param("id");
+    if (!KEY_ID.test(id)) return reply(c, KEY_NOT_FOUND);
+    const revoked = await deps.revokeKey(auth.caller, { keyId: id });
+    if (!revoked.ok) return reply(c, revoked.error);
+    return c.json({ ...revoked.key, changed: revoked.changed }, 200);
+  });
+
+  // The kill switch (D-100). Pauses a key at once. No route resumes it: only a person can. Safe to
+  // repeat.
+  app.post("/v1/keys/:id/pause", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("keys:write")) return reply(c, WRITE_KEYS_SCOPE);
+    const id = c.req.param("id");
+    if (!KEY_ID.test(id)) return reply(c, KEY_NOT_FOUND);
+    const paused = await deps.pauseKey(auth.caller, { keyId: id });
+    if (!paused.ok) return reply(c, paused.error);
+    return c.json({ ...paused.key, changed: paused.changed }, 200);
+  });
+
   // Lists the approval requests of the account, newest first, one page at a time (D-098). A key can
   // read requests. No route makes, approves or rejects one: only a person decides, and sign-in is
   // not built yet.
@@ -1230,10 +1305,10 @@ export function createApp(deps: AppDeps) {
   });
 
   app.all("/v1/keys", (c) => {
-    c.header("Allow", "GET");
+    c.header("Allow", "GET, POST");
     return reply(c, {
       code: "method_not_allowed",
-      message: "Use GET for this route.",
+      message: "Use GET or POST for this route.",
     });
   });
 

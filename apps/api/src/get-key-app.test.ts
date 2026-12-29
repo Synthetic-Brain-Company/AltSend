@@ -29,6 +29,9 @@ const key: KeyRead = {
   scopes: ["emails:read"],
   createdAt: new Date("2026-12-22T09:00:09.000Z"),
   revokedAt: null,
+  pausedAt: null,
+  approvalMode: "pending_approval",
+  dailyWriteLimit: null,
 };
 const keyJson = {
   id: KEY_ID,
@@ -37,6 +40,9 @@ const keyJson = {
   scopes: ["emails:read"],
   createdAt: "2026-12-22T09:00:09.000Z",
   revokedAt: null,
+  pausedAt: null,
+  approvalMode: "pending_approval",
+  dailyWriteLimit: null,
 };
 const NOT_FOUND = {
   error: {
@@ -98,6 +104,15 @@ function makeFakes(options: { caller?: KeyCaller; getKey?: AppDeps["getKey"] } =
     },
     getDomainRecords: async () => {
       throw new Error("This test must not read domain records.");
+    },
+    createKey: async () => {
+      throw new Error("This test must not make a key.");
+    },
+    revokeKey: async () => {
+      throw new Error("This test must not revoke a key.");
+    },
+    pauseKey: async () => {
+      throw new Error("This test must not pause a key.");
     },
     listKeys: never("list keys"),
     getStreams: never("read streams"),
@@ -209,8 +224,8 @@ describe("GET /v1/keys/{id}", () => {
     });
   });
 
-  it.each(["POST", "PUT", "DELETE", "PATCH"])(
-    "gives the no-such-route answer for %s, as nothing else is on this path yet",
+  it.each(["POST", "PUT", "PATCH"])(
+    "gives the no-such-route answer for %s, as nothing else is on this path",
     async (method) => {
       const fakes = makeFakes();
       const response = await call(fakes, KEY_ID, { method });

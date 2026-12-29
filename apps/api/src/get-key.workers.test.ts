@@ -111,10 +111,13 @@ describe("GET /v1/keys/{id} in the Worker", () => {
       revokedAt: null,
     });
     expect(Object.keys(body).sort()).toEqual([
+      "approvalMode",
       "createdAt",
+      "dailyWriteLimit",
       "id",
       "last4",
       "name",
+      "pausedAt",
       "revokedAt",
       "scopes",
     ]);
@@ -178,7 +181,7 @@ describe("GET /v1/keys/{id} in the Worker", () => {
   });
 
   it("gives the no-such-route answer for another method", async () => {
-    const answer = await request(`/v1/keys/${readerA.id}`, readerA.secret, "DELETE");
+    const answer = await request(`/v1/keys/${readerA.id}`, readerA.secret, "PUT");
     expect(answer.status).toBe(404);
     expect(answer.text).toContain("not_found");
   });

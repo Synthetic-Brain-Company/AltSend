@@ -17,6 +17,12 @@ export type KeyRead = {
   createdAt: Date;
   // The time a person revoked the key, or null while it works.
   revokedAt: Date | null;
+  // The controls of the key (D-100). `pausedAt` is the time the kill switch was used, or null.
+  // `approvalMode` says what the key does when an action needs a person to approve it.
+  // `dailyWriteLimit` is the most changes the key may make in one UTC day, or null for no limit.
+  pausedAt: Date | null;
+  approvalMode: "pending_approval" | "blocked";
+  dailyWriteLimit: number | null;
 };
 
 export type ListKeysInput = {
@@ -66,6 +72,9 @@ export async function listKeysAs(
       scopes: apiKeys.scopes,
       createdAt: apiKeys.createdAt,
       revokedAt: apiKeys.revokedAt,
+      pausedAt: apiKeys.pausedAt,
+      approvalMode: apiKeys.approvalMode,
+      dailyWriteLimit: apiKeys.dailyWriteLimit,
       createdAtText: timeText(apiKeys.createdAt),
     })
     .from(apiKeys)
@@ -129,6 +138,9 @@ export async function getKeyAs(
       scopes: apiKeys.scopes,
       createdAt: apiKeys.createdAt,
       revokedAt: apiKeys.revokedAt,
+      pausedAt: apiKeys.pausedAt,
+      approvalMode: apiKeys.approvalMode,
+      dailyWriteLimit: apiKeys.dailyWriteLimit,
     })
     .from(apiKeys)
     .where(and(eq(apiKeys.accountId, caller.accountId), eq(apiKeys.id, input.keyId)));

@@ -28,6 +28,7 @@ export {
   domains,
   emailEvents,
   freeMailboxDomains,
+  keyApprovalMode,
   messages,
   senderIdentities,
   streamPauses,

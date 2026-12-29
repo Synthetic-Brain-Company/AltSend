@@ -34,6 +34,9 @@ const entry: KeyRead = {
   scopes: ["emails:read"],
   createdAt: new Date("2026-12-22T09:00:09.000Z"),
   revokedAt: null,
+  pausedAt: null,
+  approvalMode: "pending_approval",
+  dailyWriteLimit: null,
 };
 const entryJson = {
   id: "key_abcdefghijklmnopqrstuvwx",
@@ -42,6 +45,9 @@ const entryJson = {
   scopes: ["emails:read"],
   createdAt: "2026-12-22T09:00:09.000Z",
   revokedAt: null,
+  pausedAt: null,
+  approvalMode: "pending_approval",
+  dailyWriteLimit: null,
 };
 
 type Fakes = {
@@ -104,6 +110,15 @@ function makeFakes(options: { caller?: KeyCaller; listKeys?: AppDeps["listKeys"]
     },
     getDomainRecords: async () => {
       throw new Error("This test must not read domain records.");
+    },
+    createKey: async () => {
+      throw new Error("This test must not make a key.");
+    },
+    revokeKey: async () => {
+      throw new Error("This test must not revoke a key.");
+    },
+    pauseKey: async () => {
+      throw new Error("This test must not pause a key.");
     },
     listKeys:
       options.listKeys ??
@@ -247,13 +262,13 @@ describe("GET /v1/keys", () => {
     });
   });
 
-  it.each(["POST", "PUT", "DELETE", "PATCH"])(
-    "answers 405 for %s, saying GET is allowed",
+  it.each(["PUT", "DELETE", "PATCH"])(
+    "answers 405 for %s, saying GET and POST are allowed",
     async (method) => {
       const fakes = makeFakes();
       const response = await call(fakes, "", { method });
       expect(response.status).toBe(405);
-      expect(response.headers.get("allow")).toBe("GET");
+      expect(response.headers.get("allow")).toBe("GET, POST");
       expect(fakes.lists).toEqual([]);
     },
   );

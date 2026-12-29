@@ -1,5 +1,7 @@
 export {
+  API_KEY_APPROVAL_MODES,
   API_KEY_SCOPES,
+  type ApiKeyApprovalMode,
   type ApiKeyScope,
   type AuthenticateResult,
   authenticateApiKey,
@@ -9,6 +11,8 @@ export {
   generateKeySecret,
   hashKeySecret,
   type KeyCaller,
+  MAX_DAILY_WRITE_LIMIT,
+  mayAskApproval,
   type RevokeApiKeyResult,
   revokeApiKey,
 } from "./api-keys.js";
@@ -84,6 +88,17 @@ export {
 export { domainOf, normalizeEmail } from "./email.js";
 export { type ActiveStream, findActiveStreams } from "./find-active-streams.js";
 export { type GetMessageResult, getMessageAs, type MessageView } from "./get-message.js";
+export {
+  type ChangeKeyResult,
+  type CreateKeyAsInput,
+  checkWriteLimit,
+  createKeyAs,
+  pauseKeyAs,
+  resumeKeyAs,
+  revokeKeyAs,
+  type UpdateKeyControlsInput,
+  updateKeyControlsAs,
+} from "./key-control.js";
 export {
   type LiftStreamPauseInput,
   type LiftStreamPauseResult,

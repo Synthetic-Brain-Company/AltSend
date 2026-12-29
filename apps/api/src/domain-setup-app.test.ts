@@ -120,6 +120,9 @@ function makeFakes(
     getApproval: never("read an approval"),
     listConsents: never("list consents"),
     listPauses: never("list pauses"),
+    createKey: never("make a key"),
+    revokeKey: never("revoke a key"),
+    pauseKey: never("pause a key"),
     addDomain:
       options.addDomain ??
       (async (who, input): Promise<AddDomainResult> => {

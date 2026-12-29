@@ -123,10 +123,13 @@ describe("GET /v1/keys in the Worker", () => {
       revokedAt: null,
     });
     expect(Object.keys(send ?? {}).sort()).toEqual([
+      "approvalMode",
       "createdAt",
+      "dailyWriteLimit",
       "id",
       "last4",
       "name",
+      "pausedAt",
       "revokedAt",
       "scopes",
     ]);
@@ -203,9 +206,9 @@ describe("GET /v1/keys in the Worker", () => {
     expect(answer.text).toContain(code);
   });
 
-  it("answers 405 for another method, saying GET is allowed", async () => {
-    const answer = await request("/v1/keys", readerA.secret, "POST");
+  it("answers 405 for another method, saying GET and POST are allowed", async () => {
+    const answer = await request("/v1/keys", readerA.secret, "PUT");
     expect(answer.status).toBe(405);
-    expect(answer.headers.get("allow")).toBe("GET");
+    expect(answer.headers.get("allow")).toBe("GET, POST");
   });
 });

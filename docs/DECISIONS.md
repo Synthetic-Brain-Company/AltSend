@@ -2,6 +2,37 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-100: Key control: make, revoke and pause keys, and limit what a key may do
+
+**Date:** 2026-12-29
+**Status:** Proposed. Third of the five separate pull requests that Mridu ordered. It starts from domain setup (D-099). Please review once.
+
+**Why.** CLAUDE.md says agent keys have limits, an approval mode and a kill switch. Until now a key could only be made in the database by a person's code, and nothing could stop one that went wrong. A key needs a way to be made through the API, to be switched off at once, and to be held to a small box.
+
+**What a key has now** (three new fields on every key, shown in `GET /v1/keys` and `GET /v1/keys/{id}`)
+- `approvalMode`: `pending_approval` (the default) or `blocked`. A key that asks for something that needs a person (today: removing a sending domain) saves a request for a person. A `blocked` key never asks a person: the action is refused with `409 approval_required` and no request is saved.
+- `pausedAt`: the kill switch. A paused key is refused on every route, reads too, with `403 key_paused`.
+- `dailyWriteLimit`: the most changes the key may make in one UTC day, 1 to 1,000,000, or none. It counts the key's own changes in the activity log. Past the limit, a change gets `429 key_limit_reached`.
+
+**The routes** (in `docs/API.md`, all additive, one new scope `keys:write`)
+- `POST /v1/keys`: makes a key. The secret is in the answer once. A key can make only a **weaker** key than itself: only scopes it has, never `keys:write`, `blocked` if it is blocked, and a limit that is not higher than its own. So a key can never grow its own power by making a new key.
+- `DELETE /v1/keys/{id}`: revokes a key. A key may revoke itself.
+- `POST /v1/keys/{id}/pause`: the kill switch. A key may pause itself or any other key in the account.
+- **No route resumes a key or changes its mode or limit.** Only a person who is an owner or an admin can (two functions in `packages/core` with no route, because sign-in is not built). If a key could resume or loosen, a key that went wrong could free itself. `tests/approval/key-control.test.ts` reads the source and fails if a door calls them.
+
+**The choices**
+- **Sending email is never counted and never stopped by the limit** (CLAUDE.md, rule 3). The limit applies to changes: contacts, domains, keys. Reads are not counted either.
+- **Revoking and pausing are not counted and not stopped.** A key at its limit can still be switched off.
+- **The limit is soft.** Two calls at the same moment can both pass at the edge. It counts from the activity log, so it cannot drift from what really happened. A hard, atomic limit would need a counter that a retry could double. It can be added later if needed.
+- **The create route has no `Idempotency-Key`.** The secret is not saved, so a repeat could not give it again. A repeat would make a second key. This is written in the API doc.
+- **The migration `0023`** adds an enum, three columns (`paused_at`, `approval_mode` with a default, `daily_write_limit`) and a range check. It is additive.
+- **Old tests changed on purpose** (the key read shape gained three fields; `/v1/keys` now allows `POST`, and `DELETE` on a key is a real route). Listed in the PR.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should a person be able to resume a key from an email link the owner gets when a key is paused? Default: no, the dashboard only (not built).
+2. Should a key that hits its limit be paused by itself after many refused calls? Default: no.
+3. Should the limit also count sends of marketing mail when broadcast drafts exist? Default: it counts only drafts that the key makes, never a send.
+
 ## D-099: Domain setup: add a domain, check its DNS records, remove it with approval
 
 **Date:** 2026-12-29

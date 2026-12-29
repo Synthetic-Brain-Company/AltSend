@@ -100,6 +100,15 @@ function makeFakes(options: { caller?: KeyCaller; getSender?: AppDeps["getSender
     getDomainRecords: async () => {
       throw new Error("This test must not read domain records.");
     },
+    createKey: async () => {
+      throw new Error("This test must not make a key.");
+    },
+    revokeKey: async () => {
+      throw new Error("This test must not revoke a key.");
+    },
+    pauseKey: async () => {
+      throw new Error("This test must not pause a key.");
+    },
     listKeys: never("list keys"),
     getStreams: never("read streams"),
     listSuppressions: never("list suppressions"),

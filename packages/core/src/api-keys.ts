@@ -18,6 +18,7 @@ export const API_KEY_SCOPES = [
   "contacts:subscribe",
   "approvals:read",
   "domains:write",
+  "keys:write",
 ] as const;
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
 
@@ -28,7 +29,51 @@ export type KeyCaller = {
   accountId: string;
   keyId: string;
   scopes: readonly ApiKeyScope[];
+  // The controls of the key (D-100). Both are left out in code that has no key controls to
+  // give, and then the key has no limit and may ask for approval.
+  approvalMode?: ApiKeyApprovalMode;
+  dailyWriteLimit?: number | null;
 };
+
+// What a key does when its action needs a person to approve it (D-100).
+export const API_KEY_APPROVAL_MODES = ["pending_approval", "blocked"] as const;
+export type ApiKeyApprovalMode = (typeof API_KEY_APPROVAL_MODES)[number];
+
+// The largest daily limit that a key can have. It only stops a typo, so it is high.
+export const MAX_DAILY_WRITE_LIMIT = 1_000_000;
+
+// True when the key may save a request for a person to approve. A key in the mode `blocked`
+// never asks: the action is refused (D-100).
+export function mayAskApproval(caller: KeyCaller): boolean {
+  return caller.approvalMode !== "blocked";
+}
+
+// Checks the two controls that a person or a key sets when a key is made. Gives the first
+// problem found, or the values to save.
+export function checkKeyControls(input: {
+  approvalMode?: string | undefined;
+  dailyWriteLimit?: number | null | undefined;
+}):
+  | { ok: true; approvalMode: ApiKeyApprovalMode; dailyWriteLimit: number | null }
+  | { ok: false; error: ServiceError } {
+  const mode = input.approvalMode ?? "pending_approval";
+  if (!(API_KEY_APPROVAL_MODES as readonly string[]).includes(mode)) {
+    return fail(
+      "invalid_approval_mode",
+      `The approval mode must be one of: ${API_KEY_APPROVAL_MODES.join(", ")}.`,
+      "approvalMode",
+    );
+  }
+  const limit = input.dailyWriteLimit ?? null;
+  if (limit !== null && (!Number.isInteger(limit) || limit < 1 || limit > MAX_DAILY_WRITE_LIMIT)) {
+    return fail(
+      "invalid_key_limit",
+      `The daily limit must be a whole number from 1 to ${MAX_DAILY_WRITE_LIMIT}, or null for no limit.`,
+      "dailyWriteLimit",
+    );
+  }
+  return { ok: true, approvalMode: mode as ApiKeyApprovalMode, dailyWriteLimit: limit };
+}
 
 const SECRET_PREFIX = "sk_";
 const SECRET_BYTES = 32;
@@ -69,6 +114,8 @@ export type CreateApiKeyInput = {
   actor: Actor;
   name: string;
   scopes: readonly string[];
+  approvalMode?: string | undefined;
+  dailyWriteLimit?: number | null | undefined;
 };
 
 export type CreateApiKeyResult =
@@ -79,6 +126,8 @@ export type CreateApiKeyResult =
         name: string;
         scopes: ApiKeyScope[];
         last4: string;
+        approvalMode: ApiKeyApprovalMode;
+        dailyWriteLimit: number | null;
         // Shown once. It is not saved, and it is never logged.
         secret: string;
       };
@@ -107,6 +156,10 @@ export async function createApiKey(db: Db, input: CreateApiKeyInput): Promise<Cr
     );
   }
 
+  const controls = checkKeyControls(input);
+  if (!controls.ok) return controls;
+  const { approvalMode, dailyWriteLimit } = controls;
+
   const secret = generateKeySecret();
   const keyHash = await hashKeySecret(secret);
   const last4 = secret.slice(-4);
@@ -115,7 +168,7 @@ export async function createApiKey(db: Db, input: CreateApiKeyInput): Promise<Cr
   const id = await db.transaction(async (tx) => {
     const [row] = await tx
       .insert(apiKeys)
-      .values({ accountId, name, keyHash, last4, scopes })
+      .values({ accountId, name, keyHash, last4, scopes, approvalMode, dailyWriteLimit })
       .returning({ id: apiKeys.id });
     if (!row) throw new Error("The key was not saved.");
     await tx.insert(activityLogEntries).values({
@@ -128,7 +181,10 @@ export async function createApiKey(db: Db, input: CreateApiKeyInput): Promise<Cr
     });
     return row.id;
   });
-  return { ok: true, key: { id, name, scopes, last4, secret } };
+  return {
+    ok: true,
+    key: { id, name, scopes, last4, approvalMode, dailyWriteLimit, secret },
+  };
 }
 
 export type AuthenticateResult =
@@ -145,10 +201,21 @@ export async function authenticateApiKey(db: Db, secret: string): Promise<Authen
       accountId: apiKeys.accountId,
       scopes: apiKeys.scopes,
       revokedAt: apiKeys.revokedAt,
+      pausedAt: apiKeys.pausedAt,
+      approvalMode: apiKeys.approvalMode,
+      dailyWriteLimit: apiKeys.dailyWriteLimit,
     })
     .from(apiKeys)
     .where(eq(apiKeys.keyHash, await hashKeySecret(secret)));
   if (!row || row.revokedAt !== null) return refused;
+  // The kill switch (D-100). A paused key is refused on every route, reads too. Only a person can
+  // resume it. The answer is different from "not valid", so the owner of the key can tell why.
+  if (row.pausedAt !== null) {
+    return fail(
+      "key_paused",
+      "This API key is paused. A person has to resume it before it can be used again.",
+    );
+  }
   return {
     ok: true,
     caller: {
@@ -157,6 +224,8 @@ export async function authenticateApiKey(db: Db, secret: string): Promise<Authen
       keyId: row.id,
       // A scope that this code no longer knows grants nothing.
       scopes: row.scopes.filter(isScope),
+      approvalMode: row.approvalMode,
+      dailyWriteLimit: row.dailyWriteLimit,
     },
   };
 }

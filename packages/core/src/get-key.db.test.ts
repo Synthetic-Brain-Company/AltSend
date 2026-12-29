@@ -74,6 +74,9 @@ describe("getKeyAs", () => {
         scopes: ["emails:send", "emails:read"],
         createdAt: expect.any(Date),
         revokedAt: null,
+        pausedAt: null,
+        approvalMode: "pending_approval",
+        dailyWriteLimit: null,
       },
     });
   });
