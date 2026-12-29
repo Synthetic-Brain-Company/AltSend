@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 91: The numbers of one stream (branch `feat/stats-by-stream`)
+
+**Date:** 2026-12-29
+**Scope:** The third of five stacked pieces (seventh round). It starts from `feat/consents-time-range` (PR 92). Merge PRs 91 and 92 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/read-stats.ts`: `stream` in `getStatsAs`. The emails are those in that stream. The events are those of these emails. It works with `domainId`.
+- `apps/api`: the `stream` query field on `GET /v1/stats`, with the two names only.
+- Docs: the query table in `docs/API.md`, D-090, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. No new error code.
+**Existing tests:** none removed, skipped, loosened or changed, and none touched. The new tests are in new files.
+**Decisions:** D-090 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1946 passed, `pnpm test:db` 923 passed, `pnpm test:workers` all pass (api 412), `pnpm db:check` no drift.
+**Test strength:** 13 deliberate breaks. 12 caught. One survived: removing the account check inside the event sub-query. It cannot change an answer, because the event query is already limited to the account. It stays as a second lock, as in D-087.
+
+---
+
 ## Session 90: A time range on the consent list (branch `feat/consents-time-range`)
 
 **Date:** 2026-12-29
