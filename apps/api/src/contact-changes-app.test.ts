@@ -98,6 +98,8 @@ function makeFakes(
     removeListContact: never("removeListContact"),
     listListContacts: never("listListContacts"),
     getUsage: never("read usage"),
+    sendBroadcast: never("send a broadcast"),
+    enqueueMarketing: never("queue marketing mail"),
     importContacts:
       options.importContacts ??
       (async (who, input): Promise<ImportContactsResult> => {

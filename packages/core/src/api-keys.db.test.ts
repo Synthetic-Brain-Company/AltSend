@@ -168,7 +168,7 @@ describe("API keys", () => {
     it.each([
       ["no scopes", []],
       ["an unknown scope", ["emails:delete"]],
-      ["a good scope with an unknown one", ["emails:send", "broadcasts:send"]],
+      ["a good scope with an unknown one", ["emails:send", "broadcasts:approve"]],
     ])("refuses %s and saves nothing", async (_label, scopes) => {
       const before = await keyCountFor(a);
       const result = await createApiKey(db, {

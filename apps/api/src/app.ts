@@ -65,6 +65,8 @@ import type {
   SearchEventsInput,
   SearchEventsResult,
   SendAsInput,
+  SendBroadcastInput,
+  SendBroadcastResult,
   SendTransactionalResult,
   UpdateBroadcastDraftInput,
   UpsertContactInput,
@@ -109,6 +111,11 @@ export type AppDeps = {
     caller: KeyCaller,
     input: { broadcastId: string },
   ) => Promise<RequestBroadcastSendResult>;
+  // Saves the emails of an approved broadcast. It never queues them (D-105).
+  sendBroadcast: (caller: KeyCaller, input: SendBroadcastInput) => Promise<SendBroadcastResult>;
+  // Queues emails of the marketing stream, one call for the whole send. The door cuts it into
+  // batches that the queue takes.
+  enqueueMarketing: (jobs: Job[]) => Promise<void>;
   createList: (caller: KeyCaller, input: { name: string }) => Promise<CreateListResult>;
   listLists: (caller: KeyCaller, input: ListListsInput) => Promise<ListListsResult>;
   getList: (caller: KeyCaller, input: { listId: string }) => Promise<GetListResult>;
@@ -337,7 +344,7 @@ const listBroadcastsQuery = z.strictObject({
     .regex(/^\d{1,4}$/, "must be a whole number")
     .optional(),
   cursor: z.string().max(200).optional(),
-  status: z.enum(["draft", "discarded"]).optional(),
+  status: z.enum(["draft", "discarded", "sending"]).optional(),
   since: queryTime.optional(),
   until: queryTime.optional(),
 });
@@ -513,6 +520,10 @@ const PAUSE_ID = /^pau_[0-9A-Za-z]{24}$/;
 const WRITE_BROADCASTS_SCOPE: ApiError = {
   code: "missing_scope",
   message: "This API key cannot change broadcasts. Use a key with the broadcasts:write scope.",
+};
+const SEND_BROADCASTS_SCOPE: ApiError = {
+  code: "missing_scope",
+  message: "This API key cannot send broadcasts. Use a key with the broadcasts:send scope.",
 };
 const READ_BROADCASTS_SCOPE: ApiError = {
   code: "missing_scope",
@@ -1641,6 +1652,40 @@ export function createApp(deps: AppDeps) {
         status: asked.broadcast.status,
         recipients: asked.recipients,
         approval: { id: asked.approvalId, status: asked.approvalStatus },
+      },
+      202,
+    );
+  });
+
+  // Sends a draft that a person approved (D-105). The request names no body: the draft, its
+  // revision and the approval decide. A key can only send what a person approved for exactly this
+  // revision. The approval is used once, so a second call answers 409. The emails are saved first
+  // and queued after. If the queue fails, the emails stay saved and `queued` is false (D-106).
+  app.post("/v1/broadcasts/:id/send", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("broadcasts:send")) return reply(c, SEND_BROADCASTS_SCOPE);
+    const id = c.req.param("id");
+    if (!BROADCAST_ID.test(id)) return reply(c, BROADCAST_NOT_FOUND);
+    const sent = await deps.sendBroadcast(auth.caller, { broadcastId: id });
+    if (!sent.ok) return reply(c, sent.error);
+    let queued = true;
+    try {
+      const accountId = auth.caller.accountId;
+      await deps.enqueueMarketing(sent.messageIds.map((messageId) => ({ accountId, messageId })));
+    } catch {
+      queued = false;
+      console.error(
+        JSON.stringify({ event: "marketing_queue_failed", broadcastId: sent.broadcastId }),
+      );
+    }
+    return c.json(
+      {
+        id: sent.broadcastId,
+        revision: sent.revision,
+        status: "sending",
+        recipients: sent.recipients,
+        queued,
       },
       202,
     );

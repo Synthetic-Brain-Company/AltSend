@@ -4,6 +4,26 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 105: Broadcast send (branch `feat/broadcast-send`)
+
+**Date:** 2026-12-29
+**Scope:** The third of five pieces that Mridu asked for with "Pick next five". It starts from `feat/usage-counts` (PR 106). Merge the five in order, each with a merge commit.
+**Done:**
+- `packages/core/src/broadcast-send.ts`: `sendBroadcastAs`. One transaction: lock the draft, check the draft, the domain and the marketing pause, use the approval, save one queued marketing email per person, set the status `sending`, write the activity log. Nobody left means a rollback, so the approval is free again.
+- `packages/core/src/broadcasts.ts`: `audienceCondition`, one rule for the count and the send. A broadcast that is `sending` cannot be dropped.
+- `packages/db`: status `sending`, `messages.broadcast_id`, a unique index on `(broadcast_id, contact_id)`, a unique key `(account_id, id)` on broadcasts. Migration `0027` (additive; the SQL was read, and the statements were put in the right order by hand).
+- `apps/api`: `POST /v1/broadcasts/:id/send`, scope `broadcasts:send`, the queue binding `MARKETING_QUEUE`, batches of 100.
+- Tests: core database tests (25), route tests (18), a Workers test (5), `tests/approval/broadcast-send.test.ts` (12).
+- Docs: `docs/API.md`, `docs/DEPLOYMENT.md` (a fifth queue), D-105, the glossary and the roadmap.
+
+**Test strength:** 71 deliberate bugs were put into the new code one at a time. 60 were caught at first. Four of the 11 that were not caught were real gaps (another account's pause stopping a send, every draft of the account turning to `sending`, a wrong revision in the answer, and a person who already had an email). A test was added for each, and the four are caught now. The other 7 cannot change an answer: the ID pattern is only a shortcut before the database lookup (2), the domain and sender links are also locked by foreign keys (2), a chunk of 1 only makes the insert slower (1), and two of my edits were empty.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** `0027`, additive.
+**Existing tests changed on purpose:** `apps/api/src/broadcasts-app.test.ts` (the `/send` route is no longer expected to be missing), `packages/core/src/api-keys.db.test.ts` (its example of an unknown scope is now `broadcasts:approve`), `packages/core/src/broadcasts.db.test.ts` (one log query is now scoped to its own account, because it failed at random next to other tests), and `tests/approval/broadcast-draft.test.ts`. Its old text said that no route sends, that no `broadcasts:send` scope exists, and that nothing uses the broadcast approval. Those facts changed by design. Four assertions now say exactly where the approval is opened and used, which routes exist, and which scopes exist. Nothing was skipped or deleted. Each app test file that builds the dependencies got two throwing fakes (`sendBroadcast`, `enqueueMarketing`).
+**Decisions:** D-105 (Proposed). Three open questions.
+**Not done:** the delivery of the emails (D-106), a sweep for emails that no job picked up, results, review and card rules, a Workflow for huge sends.
+**Mridu must do:** make the queue `altsend-marketing` in Cloudflare before the first deploy of the API Worker. Without it the deploy fails.
+
 ## Session 104: Usage counts (branch `feat/usage-counts`)
 
 **Date:** 2026-12-29

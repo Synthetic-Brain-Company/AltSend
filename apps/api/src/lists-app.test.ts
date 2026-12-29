@@ -152,6 +152,8 @@ function makeFakes(
     revokeKey: never("revoke a key"),
     pauseKey: never("pause a key"),
     getUsage: never("read usage"),
+    sendBroadcast: never("send a broadcast"),
+    enqueueMarketing: never("queue marketing mail"),
     createBroadcast: never("make a broadcast"),
     listBroadcasts: never("list broadcasts"),
     getBroadcast: never("read a broadcast"),

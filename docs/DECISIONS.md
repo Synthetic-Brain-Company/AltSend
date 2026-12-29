@@ -2,6 +2,38 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-105: Broadcast send: the approved draft becomes queued emails
+
+**Date:** 2026-12-29
+**Status:** Proposed. Third of five pieces that Mridu asked for with "Pick next five". It starts from usage counts (D-104). Please review once.
+
+**Why.** A broadcast draft (D-101) and its approval request exist, and a person can approve. Nothing used the approval. This piece is the first code that turns an approved draft into emails.
+
+**What it does**
+- **`POST /v1/broadcasts/{id}/send`** (new scope `broadcasts:send`, no body). Core function `sendBroadcastAs` in `packages/core/src/broadcast-send.ts`.
+- **One transaction.** It locks the draft row, checks it is a draft, checks the sender domain is `verified`, checks the marketing stream is not paused, **then uses the approval** (`useApproval`, D-098) for exactly `broadcast.r<revision>`, saves one queued `marketing` email per person, sets the broadcast to `sending` and writes the activity log. If no one is left to send to, it rolls back, so the approval is free again.
+- **The door queues after the commit.** The API Worker puts the saved IDs on a new queue, `altsend-marketing` (binding `MARKETING_QUEUE`), in batches of 100. Marketing and transactional mail never share a queue (CLAUDE.md). A queue failure is not an error for the caller: the emails stay saved, and the answer says `queued: false`.
+- **Who is in the audience** is one rule, `audienceCondition` in `broadcasts.ts`: stored opt-in, no suppression, on the list if there is one. The count that the approval screen shows and the send use the same code.
+- **Database (migration `0027`, additive).** The broadcast status gets the value `sending`. The email gets `broadcast_id`, with a link to the broadcast of the same account. A unique index on `(broadcast_id, contact_id)` means one person gets one email of a broadcast, even if a send ran twice. `broadcasts` gets a unique key on `(account_id, id)` so the link can be made. The generated SQL put the link before the key it needs, so I moved the statements into the right order. Nothing else was changed in it.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** `broadcasts:send` only gives the right to *call* the route. Without an approved request for this draft and this revision the call answers `approval_required` and saves nothing. A key in the mode `blocked` cannot send. A person decides in the approval gate, and no key can decide (a test checks it). `tests/approval/broadcast-send.test.ts` reads the source and fails if the approval is used after the first save, if a second place makes the emails, if a second route sends, or if the queue is called before the emails are saved.
+- **Transactional mail is never held.** The send reads only the marketing pause. It never touches the transactional queue, and a transactional pause does not stop a broadcast. Nothing in transactional sending reads a broadcast.
+
+**Old tests changed on purpose.** `tests/approval/broadcast-draft.test.ts` said that no route sends, that no `broadcasts:send` scope exists, and that nothing uses the approval. Those facts are now different by design. The new text checks where each thing lives: the approval is opened in the draft code and used in the send code only, one send route exists, the scope exists and no scope approves or releases. The test is stricter about *where*, and it is not skipped or weakened for anything else. Three other old tests changed for the same reason or a nearby one: `apps/api/src/broadcasts-app.test.ts` no longer expects `POST /v1/broadcasts/{id}/send` to be missing (that route now has its own tests), `packages/core/src/api-keys.db.test.ts` used `broadcasts:send` as its example of an unknown scope and now uses `broadcasts:approve`, and `packages/core/src/broadcasts.db.test.ts` read the first `broadcast.created` entry of the whole table, which failed at random when other tests made drafts at the same time, so it now reads the entry of its own account.
+
+**Not done.** The delivery of these emails to SES (D-106), the sweep for emails that no job picked up, the broadcast turning `sent`, per-broadcast results, the first-broadcast review and the free-plan card rule (CLAUDE.md, rule 4), a Workflow for very large sends, a person's send button.
+
+**Known limits**
+- The whole send is one transaction. A very large audience (hundreds of thousands) needs a Workflow that works in batches (ARCHITECTURE intent in CLAUDE.md). Not built.
+- A contact who unsubscribes after the send saved the emails is checked again at delivery time (D-106).
+- A discarded broadcast cannot be sent. A broadcast that is sending cannot be edited, discarded or asked again (`broadcast_not_draft`).
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should the key that asks for approval also be the key that sends? Default: any key with `broadcasts:send` in the account can send an approved draft. A person may prefer that only a person's own click sends. This needs sign-in, so it waits.
+2. Should a send that finds *fewer* people than the approval said still go? Default: yes, as long as there is at least one. The answer shows the real number.
+3. Should a failed queue call make the send fail and roll back? Default: no. The emails are saved and a sweep (D-106) queues them. Rolling back would need a queue call inside the transaction.
+
 ## D-104: Usage counts: how many active contacts in a month
 
 **Date:** 2026-12-29

@@ -129,6 +129,8 @@ function makeFakes(
     removeListContact: never("remove a contact from a list"),
     listListContacts: never("list the contacts of a list"),
     getUsage: never("read usage"),
+    sendBroadcast: never("send a broadcast"),
+    enqueueMarketing: never("queue marketing mail"),
     get: never("read an email"),
     list: never("list emails"),
     listContacts: never("list contacts"),
@@ -633,10 +635,9 @@ describe("POST /v1/broadcasts/{id}/request-send", () => {
     expect([...reader.requested, ...fakes.requested]).toEqual([]);
   });
 
-  it("has no route that sends, approves or releases a broadcast", async () => {
+  it("has no route that approves or releases a broadcast, and none that reads or drops a request", async () => {
     const fakes = makeFakes();
     for (const [path, method] of [
-      [`/v1/broadcasts/${ID}/send`, "POST"],
       [`/v1/broadcasts/${ID}/approve`, "POST"],
       [`/v1/broadcasts/${ID}/request-send`, "GET"],
       [`/v1/broadcasts/${ID}/request-send`, "DELETE"],

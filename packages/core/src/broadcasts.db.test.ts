@@ -1,6 +1,7 @@
 import {
   accounts,
   activityLogEntries,
+  and,
   apiKeys,
   approvalRequests,
   broadcasts,
@@ -204,7 +205,12 @@ describe("broadcast drafts", () => {
       const [entry] = await db
         .select()
         .from(activityLogEntries)
-        .where(eq(activityLogEntries.action, "broadcast.created"));
+        .where(
+          and(
+            eq(activityLogEntries.accountId, s.accountId),
+            eq(activityLogEntries.action, "broadcast.created"),
+          ),
+        );
       expect(entry).toMatchObject({ actorType: "key", actorId: s.key.id, targetType: "broadcast" });
       // The log names the draft by ID and holds none of its words.
       expect(JSON.stringify(entry)).not.toContain("December");

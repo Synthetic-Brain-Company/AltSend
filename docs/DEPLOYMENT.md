@@ -199,7 +199,7 @@ Do these in order. Set `DEPLOY_ENABLED` last. Nothing here is in the repo.
 
 **1. Make the Cloudflare resources.** In the Cloudflare dashboard, make:
 - An R2 bucket named `altsend-bodies`. This is **not** the bucket for the OpenTofu state.
-- Four queues: `altsend-transactional`, `altsend-transactional-dlq`, `altsend-ses-events` and `altsend-ses-events-dlq`. The `altsend-ses-events-dlq` queue is read by the pipeline Worker (D-057). The transactional one is not, on purpose.
+- Five queues: `altsend-transactional`, `altsend-transactional-dlq`, `altsend-marketing`, `altsend-ses-events` and `altsend-ses-events-dlq`. The `altsend-ses-events-dlq` queue is read by the pipeline Worker (D-057). The transactional one is not, on purpose. The API Worker puts broadcast emails on `altsend-marketing` (D-105). Its reader and its dead-letter queue come with the marketing delivery piece (D-106), so make `altsend-marketing` now, and the rest when that piece lands.
 
 If a queue is missing, the deploy fails with a clear error. The names come from the `wrangler.jsonc` files.
 

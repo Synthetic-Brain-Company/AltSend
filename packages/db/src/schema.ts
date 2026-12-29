@@ -68,7 +68,8 @@ export const keyApprovalMode = pgEnum("key_approval_mode", ["pending_approval", 
 // Where a broadcast stands (D-101). `draft` can be edited and can be sent for approval. `discarded`
 // was dropped by its maker and never sends. Later pieces add the states of a send. Never remove or
 // rename one: rows already hold them.
-export const broadcastStatus = pgEnum("broadcast_status", ["draft", "discarded"]);
+// `sending` is set when a person has approved the send and the emails are saved (D-105).
+export const broadcastStatus = pgEnum("broadcast_status", ["draft", "discarded", "sending"]);
 export const approvalStatus = pgEnum("approval_status", ["pending", "approved", "rejected"]);
 export const consentSource = pgEnum("consent_source", ["api", "form", "import", "dashboard"]);
 
@@ -306,9 +307,22 @@ export const messages = pgTable(
     // queue Worker held it, or when the sweep found it with no job. Empty until then. The sweep
     // treats a message as stale only when this and `created_at` are both old (D-036).
     lastQueuedAt: timestamp("last_queued_at", { withTimezone: true }),
+    // The broadcast that this email belongs to (D-105). Empty for a transactional email.
+    broadcastId: text("broadcast_id"),
     createdAt: createdAt(),
   },
   (t) => [
+    // The broadcast must belong to the same account as the email.
+    foreignKey({
+      name: "messages_broadcast_fk",
+      columns: [t.accountId, t.broadcastId],
+      foreignColumns: [broadcasts.accountId, broadcasts.id],
+    }),
+    // One contact gets one email of a broadcast, even if the send runs twice (D-105). It also
+    // finds the emails of one broadcast.
+    uniqueIndex("messages_broadcast_id_contact_id_idx")
+      .on(t.broadcastId, t.contactId)
+      .where(sql`${t.broadcastId} is not null`),
     // For the sweep: the messages that are still queued and that nobody has claimed.
     index("messages_sweep_idx")
       .on(t.createdAt)
@@ -508,6 +522,8 @@ export const broadcasts = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    // So an email can point at a broadcast of the same account (D-105).
+    unique("broadcasts_account_id_id_key").on(t.accountId, t.id),
     // The sender must belong to the same account as the broadcast.
     foreignKey({
       name: "broadcasts_sender_fk",
