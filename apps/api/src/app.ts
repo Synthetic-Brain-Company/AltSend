@@ -173,6 +173,8 @@ const listConsentsQuery = z.strictObject({
     .regex(/^\d{1,4}$/, "must be a whole number")
     .optional(),
   cursor: z.string().max(200).optional(),
+  since: queryTime.optional(),
+  until: queryTime.optional(),
 });
 
 // The query of GET /v1/keys (D-067). The same rules as the other lists.
@@ -685,11 +687,13 @@ export function createApp(deps: AppDeps) {
     }
     const query = readQuery(new URL(c.req.url).searchParams, listConsentsQuery);
     if (!query.ok) return reply(c, query.error);
-    const { limit, cursor } = query.data;
+    const { limit, cursor, since, until } = query.data;
     const page = await deps.listConsents(auth.caller, {
       contactId: id,
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
+      ...(since === undefined ? {} : { since: new Date(since) }),
+      ...(until === undefined ? {} : { until: new Date(until) }),
     });
     if (!page.ok) return reply(c, page.error);
     return c.json({ data: page.consents, nextCursor: page.nextCursor }, 200);

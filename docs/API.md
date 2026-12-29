@@ -322,6 +322,10 @@ Lists the consent records of one contact, newest first, one page at a time. Scop
 |---|---|
 | `limit` | How many records in a page: a whole number from 1 to 100. The default is 20. |
 | `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
+| `since` | Only records made at or after this time. |
+| `until` | Only records made before this time. |
+
+A time is in UTC, to the second, with up to three digits after it: `2026-12-22T09:00:00Z` or `2026-12-22T09:00:00.123Z`. No other zone and no other shape. A day that does not exist, such as 30 February, is refused. The time is when the record was made (`createdAt`). `since` is in the window and `until` is not. If `since` is after `until`, the page is empty. A contact of another account still gets `404 contact_not_found`. The time filters work with `cursor` (D-089).
 
 **Answer: `200 OK`.**
 

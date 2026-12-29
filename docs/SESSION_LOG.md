@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 90: A time range on the consent list (branch `feat/consents-time-range`)
+
+**Date:** 2026-12-29
+**Scope:** The second of five stacked pieces (seventh round). It starts from `feat/domains-time-range` (PR 91). Merge PR 91 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/list-consents.ts`: `since` and `until` in `listConsentsAs`, on the time the record was made.
+- `apps/api`: the two query fields on `GET /v1/contacts/{id}/consents`, with the same time rules as the other lists.
+- Docs: the query table in `docs/API.md`, D-089, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. No new error code.
+**Existing tests:** none removed, skipped, loosened or changed, and none touched. The new tests are in new files.
+**Decisions:** D-089 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1933 passed, `pnpm test:db` 916 passed, `pnpm test:workers` all pass (api 405), `pnpm db:check` no drift.
+**Test strength:** 18 deliberate breaks. 17 caught. One survived: removing the account check from the record query. It cannot change an answer, because the contact is looked up in the caller's account first and the database ties each record to a contact of the same account. The check stays as a second lock.
+
+---
+
 ## Session 89: A time range on the domain list (branch `feat/domains-time-range`)
 
 **Date:** 2026-12-29

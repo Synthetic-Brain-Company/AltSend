@@ -2,6 +2,28 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-089: A time range on the consent list, `since` and `until`
+
+**Date:** 2026-12-29
+**Status:** Proposed. Mridu said "Pick next five". This is the second of five stacked pieces (seventh round). Please review once.
+
+**What it does.** `GET /v1/contacts/{id}/consents` (D-068) lists the consent records of one contact, newest first. This adds two optional query fields, `since` and `until`, the same as the other lists. After this, every list route takes a time range. The contract is in `docs/API.md`. The change is in `listConsentsAs` in `packages/core`.
+
+**The choices**
+- **The same rules as the other lists.** A time is UTC, to the second, with up to three digits after it. `since` is in the window and `until` is not. A day that does not exist is refused. A time that comes twice is refused.
+- **The window is on `createdAt`, the time the record was made.** That is also the order of the list, so a cursor works inside a window. A record is never changed, so this is also the time the person agreed.
+- **`since` after `until` gives an empty page, not an error.** The same as the other lists.
+- **The contact check comes first.** A contact of another account still gets `404 contact_not_found`, with or without a time. A time never shows whether a contact exists in another account.
+- **No new index.** The list already has an index on account and contact (D-068), and one contact has few records.
+- The fields are optional. A call without them gives the same answer as before, so the route stays as it was (CLAUDE.md, rule 8). No new error code, no new scope, no migration.
+- Reading is not written to the activity log, as for D-054.
+- **One break test cannot be caught, and that is fine.** Removing the account check from the record query changes no answer. The contact is looked up in the caller's account first, and the database links each record to a contact of the same account. So the check stays as a second lock.
+
+Open questions for Mridu:
+1. **Is a time range useful on a list that is almost always short?** One contact has a few records. The range is there so all lists work the same way.
+2. **Should a list of all consent records of the account exist?** Today a reader needs a contact ID. A list of all records, with a time range, would help an audit. It would show every contact, so it needs your view on who may read it.
+3. **Should the list tell if a record is the one that counts now?** A person may agree, leave and agree again. Today the reader works that out from the order.
+
 ## D-088: A time range on the domain list, `since` and `until`
 
 **Date:** 2026-12-29
