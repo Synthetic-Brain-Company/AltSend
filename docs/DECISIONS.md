@@ -2,6 +2,26 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-079: The events of one contact, `contactId` on the event search
+
+**Date:** 2026-12-29
+**Status:** Proposed. Mridu said "Pick next five". This is the second of five stacked pieces (fifth round). Please review once.
+
+**What it does.** `GET /v1/events` (D-060) searches the events of the whole account. A reader who wants "what happened to the emails we sent to this person?" had to read the emails of that contact first (D-078), then the events of each email. This adds one optional query field, `contactId`. The search then gives only the events of the emails to that contact, newest first. The contract is in `docs/API.md`. The change is in `searchEventsAs` in `packages/core`.
+
+**The choices**
+- **The same rules as the email list (D-078).** The field must have the shape of a contact ID. An address, an ID of another kind, an empty value or a field that comes twice is refused with `400 invalid_request` and the field `contactId`. There is no read by address (D-071).
+- **An event has no contact of its own.** It belongs to an email, and the email belongs to a contact. So the search asks "is the email of this event one of the emails to this contact, in this account?". The emails are looked up in the caller's account only, so a contact of another account finds no email and gives an empty page, the same as a contact that does not exist.
+- **It works with the other filters.** With `messageId`, the event must be of that email, and that email must be to that contact. If they do not fit together, the page is empty. It also works with `type`, `since`, `until` and `cursor`.
+- **No new index and no migration.** The index from D-078 (`messages` by account and contact) finds the emails of the contact fast. The events of those emails are found with the index on the email (`email_events_account_id_message_id_idx`).
+- The field is optional. A call without it gives the same answer as before, so the route stays as it was (CLAUDE.md, rule 8). No new error code, no new scope.
+- Reading is not written to the activity log, as for D-054.
+
+Open questions for Mridu:
+1. **Should the stats route take `contactId` too?** `GET /v1/stats` counts emails and events for the whole account. A count for one contact would help a support person.
+2. **Is it a problem that a contact with a very large number of emails makes a slow search?** Today a contact has few emails. If one day a contact has thousands, the search may need a different query. We can see it in the beta.
+3. **Should the event show the contact ID?** Today an event shows the email ID only. The contact ID would save a step, but it adds a field to a route that is already in use.
+
 ## D-078: The emails of one contact, `contactId` on the email list
 
 **Date:** 2026-12-29

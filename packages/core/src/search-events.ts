@@ -1,4 +1,4 @@
-import { and, type Db, desc, emailEvents, eq, gte, lt, sql } from "@altsend/db";
+import { and, type Db, desc, emailEvents, eq, gte, inArray, lt, messages, sql } from "@altsend/db";
 import type { KeyCaller } from "./api-keys.js";
 import { encodeCursor, readPage, timeText } from "./cursor.js";
 import type { ServiceError } from "./send-transactional.js";
@@ -22,6 +22,9 @@ export type SearchEventsInput = {
   cursor?: string;
   type?: EventView["type"];
   messageId?: string;
+  // Only the events of the emails to this contact (D-079). A contact of another account matches
+  // nothing.
+  contactId?: string;
   // Only events at or after this time.
   since?: Date;
   // Only events before this time.
@@ -68,6 +71,24 @@ export async function searchEventsAs(
         eq(emailEvents.accountId, caller.accountId),
         input.type === undefined ? undefined : eq(emailEvents.type, input.type),
         input.messageId === undefined ? undefined : eq(emailEvents.messageId, input.messageId),
+        // The emails are looked up in the caller's account only, so a contact of another account
+        // finds no email and so no event. The event query is already scoped to the account, and an
+        // event and its email are always in the same account, so this check alone changes no answer.
+        // It stays as a second lock for tenant isolation.
+        input.contactId === undefined
+          ? undefined
+          : inArray(
+              emailEvents.messageId,
+              db
+                .select({ id: messages.id })
+                .from(messages)
+                .where(
+                  and(
+                    eq(messages.accountId, caller.accountId),
+                    eq(messages.contactId, input.contactId),
+                  ),
+                ),
+            ),
         input.since === undefined ? undefined : gte(emailEvents.occurredAt, input.since),
         input.until === undefined ? undefined : lt(emailEvents.occurredAt, input.until),
         after === null
