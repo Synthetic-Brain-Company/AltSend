@@ -141,6 +141,13 @@
       "when": 1798516224401,
       "tag": "0019_slippery_luke_cage",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798518096597,
+      "tag": "0020_mighty_sunfire",
+      "breakpoints": true
     }
   ]
 }

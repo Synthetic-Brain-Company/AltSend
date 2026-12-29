@@ -4,6 +4,24 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 86: The emails of one domain (branch `feat/emails-by-domain`)
+
+**Date:** 2026-12-29
+**Scope:** The third of five stacked pieces (sixth round). It starts from `feat/pauses-time-range` (PR 87). Merge PRs 86 and 87 first, then this one, each with a merge commit.
+**Done:**
+- `packages/db`: one new index on `messages` (`account_id`, `domain_id`, `created_at`, `id`), and migration `0020`.
+- `packages/core/src/list-messages.ts`: `domainId` in `listMessagesAs`.
+- `apps/api`: the `domainId` query field on `GET /v1/emails`. It must have the shape of a domain ID.
+- Docs: the query table in `docs/API.md`, D-085, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** one new (`0020`, one `CREATE INDEX`, additive). No new error code.
+**Existing tests:** none removed, skipped, loosened or changed, and none touched. The new tests are in three new files.
+**Decisions:** D-085 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1856 passed, `pnpm test:db` 890 passed, `pnpm test:workers` all pass (api 367), `pnpm db:check` no drift.
+**Test strength:** 17 deliberate breaks, all caught (3 of them on the index, caught by `pnpm db:check`).
+
+---
+
 ## Session 85: A time range on the pause history (branch `feat/pauses-time-range`)
 
 **Date:** 2026-12-29

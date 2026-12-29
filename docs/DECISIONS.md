@@ -2,6 +2,26 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-085: The emails of one domain, `domainId` on the email list
+
+**Date:** 2026-12-29
+**Status:** Proposed. Mridu said "Pick next five". This is the third of five stacked pieces (sixth round). Please review once.
+
+**What it does.** `GET /v1/emails` (D-058) lists the emails of the whole account. A customer with more than one sending domain could not ask "what did we send from this domain?". This adds one optional query field, `domainId`. The list then shows only the emails sent from that domain, newest first. The contract is in `docs/API.md`. The change is in `listMessagesAs` in `packages/core`.
+
+**The choices**
+- **A domain ID, not a name.** The same rule as `contactId` (D-078). The ID is opaque, has one fixed shape, and a reader gets it from `GET /v1/domains`. Anything else is refused with `400 invalid_request` and the field `domainId`.
+- **A domain of another account gives an empty page, the same as one that does not exist.** The query always checks the account first, so a key cannot learn if a domain ID exists in another account. A list answers with an empty page; one item answers `404`.
+- **It works with every other filter and with `cursor`,** `contactId` included.
+- **One new index,** `messages_account_id_domain_id_created_at_idx` on `(account_id, domain_id, created_at, id)`, for the same reason as D-078: without it, a domain with few emails in a large account would make Postgres read the whole account. The migration (`0020`) is one `CREATE INDEX` and nothing else, so it is additive. A test checks that the index exists.
+- The field is optional. A call without it gives the same answer as before, so the route stays as it was (CLAUDE.md, rule 8). No new error code, no new scope.
+- Reading is not written to the activity log, as for D-054.
+
+Open questions for Mridu:
+1. **Should the same filter go on the event search?** `GET /v1/events` took `contactId` in D-079. A `domainId` would help a reader who sees bounces and wants to know which domain they come from.
+2. **Should `GET /v1/stats` take `domainId`?** A count per domain would show which domain has a bounce problem. It is the same question as D-079 question 1, for domains.
+3. **Should we build the index with `CONCURRENTLY` later?** The same as D-078 question 1.
+
 ## D-084: A time range on the pause history, `since` and `until`
 
 **Date:** 2026-12-29
