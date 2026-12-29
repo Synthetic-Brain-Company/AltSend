@@ -134,6 +134,8 @@ function makeFakes(
     getBroadcastResults: never("read broadcast results"),
     blockAddress: never("block an address"),
     unsubscribeContact: never("unsubscribe a contact"),
+    blockAddresses: never("block addresses"),
+    unsubscribeContacts: never("unsubscribe contacts"),
     get: never("read an email"),
     list: never("list emails"),
     listContacts: never("list contacts"),

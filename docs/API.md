@@ -542,6 +542,43 @@ Blocks all mail to one address, by hand (D-108). Scope: `contacts:write`. It onl
 | 405 | `method_not_allowed` | Another method on this path. The `Allow` header says `GET, POST`. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
+## `POST /v1/suppressions/import`
+
+Blocks many addresses in one call, by hand (D-111). Scope: `contacts:write`. It is the same as `POST /v1/suppressions`, for 1 to 500 addresses. It only adds blocks. **No route removes a block.** Use it for a list of people who asked, in a reply or a support ticket, to get no mail.
+
+**Request**
+
+```json
+{ "emails": ["one@example.org", "two@example.org"] }
+```
+
+**Answer:** `200 OK`
+
+```json
+{ "total": 2, "created": 1, "alreadyBlocked": 1 }
+```
+
+- `total` is how many different addresses the call had. Different spellings of one address count once. `created` is how many are blocked for the first time. `alreadyBlocked` is how many were blocked before.
+- Each address is blocked as with `POST /v1/suppressions`: the reason is `manual`, and all mail stops. An earlier unsubscribe widens to all mail. A bounce or a complaint stays as it is.
+- **All addresses are checked first.** One that is not valid refuses the whole call, says its position, and blocks nothing.
+- It is not one big database step. If it stops half way, send the same call again. The addresses that were done count as `alreadyBlocked`. It is safe to repeat, so it does not read an `Idempotency-Key`.
+- The activity log gets `address.suppressed` for each new block, with the key as the actor and the suppression ID as the target. It never holds an address.
+- It does not change any contact.
+- The daily limit of a key (D-100) is checked once, when the call starts. A call can go over the limit by the size of the call.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `contacts:write` scope. |
+| 400 | `invalid_request` | The body is not JSON, is not an object, has no `emails`, has an `emails` that is not a list of text, or has a field that we do not know. |
+| 400 | `invalid_import` | The list is empty or has more than 500 addresses. The `field` is `emails`. |
+| 400 | `invalid_email` | An address is not valid. The `field` is `emails.N`, with the position N (the first is 0). |
+| 413 | `request_too_large` | The body is too big. |
+| 429 | `key_limit_reached` | The key reached its limit of changes for today (D-100). |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
 ## `GET /v1/streams`
 
 Says whether each of your two streams, transactional and marketing, is running or paused, and why. Scope: `emails:read` (D-064). A key without it gets `403 missing_scope`. It takes no query.
@@ -1836,6 +1873,42 @@ Unsubscribes one contact on request (D-108). Scope: `contacts:write`. Use it whe
 | 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
 | 403 | `missing_scope` | The key has no `contacts:write` scope. This is checked before the ID. |
 | 404 | `contact_not_found` | No contact with this ID in your account. A contact of another account, and an ID that cannot be one of ours, get the same answer. The `field` is `id`. |
+| 429 | `key_limit_reached` | The key reached its limit of changes for today (D-100). |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `POST /v1/contacts/unsubscribe`
+
+Unsubscribes many contacts in one call (D-111). Scope: `contacts:write`. It is the same as `POST /v1/contacts/{id}/unsubscribe`, for 1 to 500 contacts.
+
+**Request**
+
+```json
+{ "contactIds": ["ctc_...", "ctc_..."] }
+```
+
+**Answer:** `200 OK`
+
+```json
+{ "total": 2, "created": 2, "alreadyBlocked": 0 }
+```
+
+- `total` is how many different contacts the call had. The same ID twice counts once. `created` is how many are unsubscribed now. `alreadyBlocked` is how many were blocked before.
+- **It stops marketing only.** Transactional mail still goes. It never widens a block: a contact that is blocked for all mail stays blocked for all mail.
+- **All IDs are checked first.** An ID that is not a contact of your account refuses the whole call with `404 contact_not_found`, says its position, and changes nothing. A contact of another account, and an ID that cannot be one of ours, get the same answer.
+- It is safe to repeat, in the same way as `POST /v1/suppressions/import`, so it does not read an `Idempotency-Key`.
+- The activity log gets `address.suppressed` and `contact.unsubscribed` for each new unsubscribe. It never holds an address.
+- The daily limit of a key (D-100) is checked once, when the call starts.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `contacts:write` scope. This is checked before the list. |
+| 400 | `invalid_request` | The body is not JSON, is not an object, has no `contactIds`, has a `contactIds` that is not a list of text, or has a field that we do not know. |
+| 400 | `invalid_import` | The list is empty or has more than 500 IDs. The `field` is `contactIds`. |
+| 404 | `contact_not_found` | An ID is not one of your contacts. The `field` is `contactIds.N`, with the position N (the first is 0). |
+| 413 | `request_too_large` | The body is too big. |
 | 429 | `key_limit_reached` | The key reached its limit of changes for today (D-100). |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 

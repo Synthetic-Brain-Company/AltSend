@@ -3,6 +3,7 @@ import type {
   AddListContactsResult,
   AuthenticateResult,
   BlockAddressResult,
+  BulkAddressResult,
   ChangeBroadcastResult,
   ChangeKeyResult,
   CreateApiKeyResult,
@@ -185,6 +186,11 @@ export type AppDeps = {
   enqueue: (job: Job) => Promise<void>;
   upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
   blockAddress: (caller: KeyCaller, input: { email: string }) => Promise<BlockAddressResult>;
+  blockAddresses: (caller: KeyCaller, input: { emails: string[] }) => Promise<BulkAddressResult>;
+  unsubscribeContacts: (
+    caller: KeyCaller,
+    input: { contactIds: string[] },
+  ) => Promise<BulkAddressResult>;
   unsubscribeContact: (
     caller: KeyCaller,
     input: { contactId: string },
@@ -252,6 +258,8 @@ const importContactsSchema = z.strictObject({
 });
 
 const blockAddressSchema = z.strictObject({ email: z.string() });
+const blockAddressesSchema = z.strictObject({ emails: z.array(z.string()) });
+const unsubscribeContactsSchema = z.strictObject({ contactIds: z.array(z.string()) });
 
 const upsertContactSchema = z.strictObject({
   email: z.string(),
@@ -2146,6 +2154,46 @@ export function createApp(deps: AppDeps) {
     const blocked = await deps.blockAddress(auth.caller, { email: body.data.email });
     if (!blocked.ok) return reply(c, blocked.error);
     return c.json(blocked.suppression, blocked.created ? 201 : 200);
+  });
+
+  // Blocks many addresses by hand in one call (D-111). All addresses are checked first. Safe to
+  // repeat, so it does not read an Idempotency-Key. Core checks the scope, the count and the
+  // addresses.
+  app.post("/v1/suppressions/import", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      blockAddressesSchema,
+      "The request body is too big. Send a smaller request, or split the list into more than one call.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const done = await deps.blockAddresses(auth.caller, { emails: body.data.emails });
+    if (!done.ok) return reply(c, done.error);
+    return c.json(
+      { total: done.total, created: done.created, alreadyBlocked: done.alreadyBlocked },
+      200,
+    );
+  });
+
+  // Unsubscribes many contacts in one call (D-111). All IDs are checked first. Safe to repeat.
+  app.post("/v1/contacts/unsubscribe", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      unsubscribeContactsSchema,
+      "The request body is too big. Send a smaller request, or split the list into more than one call.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const done = await deps.unsubscribeContacts(auth.caller, { contactIds: body.data.contactIds });
+    if (!done.ok) return reply(c, done.error);
+    return c.json(
+      { total: done.total, created: done.created, alreadyBlocked: done.alreadyBlocked },
+      200,
+    );
   });
 
   app.all("/v1/suppressions", (c) => {

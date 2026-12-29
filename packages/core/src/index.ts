@@ -1,4 +1,10 @@
 export {
+  type BulkAddressResult,
+  blockAddressesAs,
+  MAX_BULK_ADDRESSES,
+  unsubscribeContactsAs,
+} from "./address-bulk.js";
+export {
   type BlockAddressResult,
   blockAddressAs,
   type UnsubscribeContactResult,

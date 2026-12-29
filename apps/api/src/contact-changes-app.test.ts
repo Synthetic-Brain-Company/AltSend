@@ -103,6 +103,8 @@ function makeFakes(
     getBroadcastResults: never("read broadcast results"),
     blockAddress: never("block an address"),
     unsubscribeContact: never("unsubscribe a contact"),
+    blockAddresses: never("block addresses"),
+    unsubscribeContacts: never("unsubscribe contacts"),
     importContacts:
       options.importContacts ??
       (async (who, input): Promise<ImportContactsResult> => {
