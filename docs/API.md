@@ -825,8 +825,11 @@ Counts your emails and what SES told us about them, in a time that you choose. S
 |---|---|
 | `since` | The start of the time. It is included. |
 | `until` | The end of the time. It is not included. |
+| `domainId` | Optional. Count only the emails sent from this domain, and their events. It must be a domain ID, such as `dom_` and 24 letters or digits. A domain name is not accepted. |
 
 A time is in UTC, to the second, with up to three digits after it: `2026-12-10T00:00:00Z` or `2026-12-10T00:00:00.123Z`. The same shape as for `GET /v1/events`. There is no default time, so an answer never depends on the day that you asked. The time must not be empty and must not be longer than 92 days.
+
+With `domainId`, the emails are the ones sent from that domain, and the events are those of these emails, counted by when they happened (D-087). A domain of another account, or one that does not exist, gives zeros and no error. The two cases look the same, so a key cannot find out if a domain ID exists in another account. A wrong shape gives `400 invalid_request` with the field `domainId`.
 
 **Answer: `200 OK`.**
 

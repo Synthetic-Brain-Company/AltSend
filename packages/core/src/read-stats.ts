@@ -1,4 +1,4 @@
-import { and, count, type Db, emailEvents, eq, gte, lt, messages } from "@altsend/db";
+import { and, count, type Db, emailEvents, eq, gte, inArray, lt, messages } from "@altsend/db";
 import type { KeyCaller } from "./api-keys.js";
 import type { ServiceError } from "./send-transactional.js";
 
@@ -49,6 +49,9 @@ export type GetStatsInput = {
   since: Date;
   // Not included.
   until: Date;
+  // Only the emails sent from this domain, and their events (D-087). A domain of another account
+  // matches nothing, so every number is 0.
+  domainId?: string;
 };
 
 export type GetStatsResult = { ok: true; stats: StatsView } | { ok: false; error: ServiceError };
@@ -106,6 +109,7 @@ export async function getStatsAs(
           eq(messages.accountId, caller.accountId),
           gte(messages.createdAt, input.since),
           lt(messages.createdAt, input.until),
+          input.domainId === undefined ? undefined : eq(messages.domainId, input.domainId),
         ),
       )
       .groupBy(messages.status),
@@ -117,6 +121,23 @@ export async function getStatsAs(
           eq(emailEvents.accountId, caller.accountId),
           gte(emailEvents.occurredAt, input.since),
           lt(emailEvents.occurredAt, input.until),
+          // An event has no domain of its own: it counts if its email was sent from the domain.
+          // The emails are looked up in the caller's account only. The event query is already in
+          // the account, so this check cannot change an answer. It is a second lock.
+          input.domainId === undefined
+            ? undefined
+            : inArray(
+                emailEvents.messageId,
+                db
+                  .select({ id: messages.id })
+                  .from(messages)
+                  .where(
+                    and(
+                      eq(messages.accountId, caller.accountId),
+                      eq(messages.domainId, input.domainId),
+                    ),
+                  ),
+              ),
         ),
       )
       .groupBy(emailEvents.type),
