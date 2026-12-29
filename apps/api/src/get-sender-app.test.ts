@@ -157,6 +157,15 @@ function makeFakes(options: { caller?: KeyCaller; getSender?: AppDeps["getSender
     unsubscribeContacts: async () => {
       throw new Error("This test must not unsubscribe contacts.");
     },
+    createSender: async () => {
+      throw new Error("This test must not make a sender.");
+    },
+    renameSender: async () => {
+      throw new Error("This test must not rename a sender.");
+    },
+    deleteSender: async () => {
+      throw new Error("This test must not remove a sender.");
+    },
     listBroadcasts: async () => {
       throw new Error("This test must not list broadcasts.");
     },
@@ -288,7 +297,8 @@ describe("GET /v1/senders/{id}", () => {
     });
   });
 
-  it.each(["POST", "PUT", "DELETE", "PATCH"])(
+  // DELETE and PATCH are routes on this path since D-113. They are tested in sender-control-app.
+  it.each(["POST", "PUT"])(
     "gives the no-such-route answer for %s, as nothing else is on this path yet",
     async (method) => {
       const fakes = makeFakes();

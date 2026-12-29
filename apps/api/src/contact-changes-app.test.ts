@@ -105,6 +105,9 @@ function makeFakes(
     unsubscribeContact: never("unsubscribe a contact"),
     blockAddresses: never("block addresses"),
     unsubscribeContacts: never("unsubscribe contacts"),
+    createSender: never("make a sender"),
+    renameSender: never("rename a sender"),
+    deleteSender: never("remove a sender"),
     importContacts:
       options.importContacts ??
       (async (who, input): Promise<ImportContactsResult> => {

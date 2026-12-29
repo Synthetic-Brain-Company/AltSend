@@ -318,6 +318,14 @@ export {
   sendTransactional,
 } from "./send-transactional.js";
 export { type SendAsInput, sendTransactionalAs } from "./send-transactional-as.js";
+export {
+  type CreateSenderResult,
+  createSenderAs,
+  type DeleteSenderResult,
+  deleteSenderAs,
+  type RenameSenderResult,
+  renameSenderAs,
+} from "./sender-control.js";
 export { parseSesEventJob, type SesEventJob } from "./ses-event-job.js";
 export {
   type SuppressAddressInput,

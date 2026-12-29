@@ -2,6 +2,41 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-113: Sender control: make, rename and remove a sender
+
+**Date:** 2026-12-29
+**Status:** Proposed. First of five pieces that Mridu asked for with "Pick next five". It starts from `main` after PR 114. Please review once.
+
+**Why.** A sender identity (D-018) is needed for a broadcast draft (D-101), but a customer had only read routes for senders. The core function that makes a sender (`createSenderIdentity`) had no door: its own comment said "who may call this, changing or removing an identity" were not done.
+
+**What it does**
+- **`POST /v1/senders`** makes a sender: a domain ID, a from address and a from name. All the checks of `createSenderIdentity` stay (own domain, no free mailbox, the address is on the domain, a safe name). It is safe to repeat: the same address and name gives the same sender (`200`), the same address with another name is `409 sender_exists`.
+- **`PATCH /v1/senders/{id}`** changes the name only. The address is fixed: another address is another sender.
+- **`DELETE /v1/senders/{id}`** removes a sender, and **goes through the approval gate** with the existing kind `delete_data` (no new kind, no migration). A sender that any broadcast points at is kept (`409 sender_in_use`), as for lists (D-103).
+- The scope is `domains:write`, because a sender is part of the sending setup of a domain (D-065). No new scope.
+- The activity log gets `sender.created`, `sender.renamed` and `sender.deleted`, by ID only.
+
+**A rule that I added: no rename under an open send request.** A rename changes the name that people see on the email. A person who approves a broadcast approves the words, and the name would be a part of the email that they did not see change. So a rename is refused (`409 sender_in_use`) while a draft of this sender has a send request that is waiting, or approved and not used. It is checked again inside the transaction, with the sender row locked, so a request that comes in at that moment still stops it. Emails already queued keep the name they were queued with, so a broadcast that is `sending` is not affected.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** A key cannot send, release or approve with these routes. Removing data goes through the gate. A rename cannot change an email under a person's approval.
+- **Transactional mail is never held.** No billing, ceiling or safeguard code is touched. A sender that is removed does not stop a send by a plain `from` address.
+
+**Existing tests changed on purpose (five files).** All five are about the sender routes now having more methods, or about where a request of the kind `delete_data` is opened:
+- `apps/api/src/list-senders-app.test.ts` and `apps/api/src/list-senders.workers.test.ts`: `POST` is a route now, so the 405 tests use `PUT`, `DELETE` and `PATCH` (and `PUT` in the Workers test), and the `Allow` header says `GET, POST`.
+- `apps/api/src/get-sender-app.test.ts` and `apps/api/src/get-sender.workers.test.ts`: `DELETE` and `PATCH` are routes now, so the no-such-route tests keep `POST` and `PUT` (the Workers test uses `PUT`).
+- `tests/approval/contact-changes.test.ts`: the list of files that open a `delete_data` request now has `sender-control.ts`. It still refuses any other file.
+
+**Not done**
+- Who may call these through the dashboard (roles come with sign-in).
+- A change of the address of a sender.
+- A "default sender" for an account.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should a rename also need a person to approve it? Default: no, only the rule above.
+2. Should a key with only `domains:write` be able to make a sender, or should there be a scope `senders:write`? Default: `domains:write`.
+3. Should removing a sender that only discarded broadcasts point at be allowed? Default: no, the broadcast is the record.
+
 ## D-112: Two filters on the contact list: by list and by block
 
 **Date:** 2026-12-29

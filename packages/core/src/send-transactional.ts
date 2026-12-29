@@ -57,6 +57,7 @@ export type ServiceError = {
     | "sender_not_found"
     | "sender_not_on_domain"
     | "sender_exists"
+    | "sender_in_use"
     | "message_not_found"
     | "suppression_not_found"
     | "activity_not_found"

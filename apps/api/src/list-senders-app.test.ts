@@ -148,6 +148,15 @@ function makeFakes(
     unsubscribeContacts: async () => {
       throw new Error("This test must not unsubscribe contacts.");
     },
+    createSender: async () => {
+      throw new Error("This test must not make a sender.");
+    },
+    renameSender: async () => {
+      throw new Error("This test must not rename a sender.");
+    },
+    deleteSender: async () => {
+      throw new Error("This test must not remove a sender.");
+    },
     listBroadcasts: async () => {
       throw new Error("This test must not list broadcasts.");
     },
@@ -327,13 +336,14 @@ describe("GET /v1/senders", () => {
     });
   });
 
-  it.each(["POST", "PUT", "DELETE", "PATCH"])(
-    "answers 405 for %s, saying GET is allowed",
+  // POST makes a sender since D-113, so the path now says GET and POST are allowed.
+  it.each(["PUT", "DELETE", "PATCH"])(
+    "answers 405 for %s, saying GET and POST are allowed",
     async (method) => {
       const fakes = makeFakes();
       const response = await call(fakes, "", { method });
       expect(response.status).toBe(405);
-      expect(response.headers.get("allow")).toBe("GET");
+      expect(response.headers.get("allow")).toBe("GET, POST");
       expect(fakes.lists).toEqual([]);
     },
   );

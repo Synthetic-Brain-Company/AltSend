@@ -4,14 +4,14 @@ import { domainOf, normalizeEmail } from "./email.js";
 import { loadSenderDomainConfig } from "./load-sender-domain-config.js";
 import type { Actor, ServiceError } from "./send-transactional.js";
 
-const MAX_FROM_NAME_LENGTH = 100;
+export const MAX_FROM_NAME_LENGTH = 100;
 // A control character (line break, tab, and so on), a character that changes the text direction
 // (U+202A to U+202E and U+2066 to U+2069: they can make a name read backwards and hide its end),
 // or a character that lets a name pose as an address in an inbox:
 // "Support <help@bank.example>" or "help@bank.example".
 // Arabic and Hebrew letters are fine. So are the plain left and right marks (U+200E, U+200F).
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this refuses.
-const REFUSED_IN_NAME = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069<>@]/;
+export const REFUSED_IN_NAME = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069<>@]/;
 
 export type CreateSenderIdentityInput = {
   accountId: string;

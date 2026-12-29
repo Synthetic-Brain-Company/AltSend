@@ -73,6 +73,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   sender_domain_not_verified: 403,
   sender_not_on_domain: 422,
   sender_exists: 409,
+  sender_in_use: 409,
   recipient_suppressed: 422,
   stream_paused: 409,
   queue_unavailable: 503,
