@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 88: The numbers of one domain (branch `feat/stats-by-domain`)
+
+**Date:** 2026-12-29
+**Scope:** The fifth of five stacked pieces (sixth round). It starts from `feat/events-by-domain` (PR 89). Merge PRs 86 to 89 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/read-stats.ts`: `domainId` in `getStatsAs`. The emails are those sent from that domain. The events are those of these emails. The emails are looked up in the caller's account only.
+- `apps/api`: the `domainId` query field on `GET /v1/stats`, with the shape of a domain ID.
+- Docs: the query table in `docs/API.md`, D-087, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. No new error code.
+**Existing tests:** none removed, skipped, loosened or changed, and none touched. The new tests are in three new files.
+**Decisions:** D-087 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1881 passed, `pnpm test:db` 904 passed, `pnpm test:workers` all pass (api 383), `pnpm db:check` no drift.
+**Test strength:** 18 deliberate breaks. 17 caught. One survived: removing the account check inside the email sub-query. It cannot change an answer, because the event query is already scoped to the account and an event and its email are always in one account (the same as D-079 and D-086). It stays as a second lock. One more survived at first (a regex with no `^` at the start). I added a test for an ID with text in front of it, and the break is now caught.
+
+---
+
 ## Session 87: The events of one domain (branch `feat/events-by-domain`)
 
 **Date:** 2026-12-29

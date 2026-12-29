@@ -2,6 +2,26 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-087: The numbers of one domain, `domainId` on the stats
+
+**Date:** 2026-12-29
+**Status:** Proposed. Mridu said "Pick next five". This is the fifth of five stacked pieces (sixth round). Please review once.
+
+**What it does.** `GET /v1/stats` (D-062) counts the emails and the events of the whole account. A customer with more than one sending domain could not ask "which domain has the bounces?". This adds one optional query field, `domainId`. The emails and the events are then those of that domain only. The contract is in `docs/API.md`. The change is in `getStatsAs` in `packages/core`. It answers the open questions in D-079 (question 1), D-085 (question 2) and D-086 (question 1), for domains.
+
+**The choices**
+- **A domain, not a contact.** One piece, one idea. A count per domain shows a bounce problem. A count per contact is not needed by anyone yet. It stays a question below.
+- **The same rules as D-085 and D-086.** The field must have the shape of a domain ID. A domain name, an ID of another kind, an empty value or a field that comes twice is refused with `400 invalid_request` and the field `domainId`. The time rules do not change: both times are needed and the time is at most 92 days.
+- **The emails** are counted by the time they were made, as before, and must be sent from that domain. **The events** are counted by when they happened, as before, and their email must be sent from that domain. The emails are looked up in the caller's account only.
+- **A domain of another account gives zeros, the same as one that does not exist.** A key cannot learn if a domain ID exists in another account.
+- **No new index and no migration.** The index from D-085 finds the emails of the domain.
+- The field is optional. A call without it gives the same answer as before, so the route stays as it was (CLAUDE.md, rule 8). No new error code, no new scope. Reading is not written to the activity log, as for D-054.
+
+Open questions for Mridu:
+1. **Should `contactId` work on the stats too?** It would answer "what did we send to this person, and how did it go?". Nobody has asked for it yet.
+2. **Should the answer give one count for each domain in one call?** Today a reader makes one call for each domain. One call would be easier for a dashboard, but it changes the shape of the answer, so it should be a new route or a new field.
+3. **Should we allow a longer time than 92 days for one domain?** The limit is there so one call does not count a year of mail. With a domain filter the cost is smaller, but a large domain can still be large.
+
 ## D-086: The events of one domain, `domainId` on the event search
 
 **Date:** 2026-12-29

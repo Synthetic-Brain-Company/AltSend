@@ -242,6 +242,10 @@ const listSuppressionsQuery = z.strictObject({
 const getStatsQuery = z.strictObject({
   since: queryTime,
   until: queryTime,
+  domainId: z
+    .string()
+    .regex(/^dom_[0-9A-Za-z]{24}$/, "must be a domain ID")
+    .optional(),
 });
 
 // The query of GET /v1/domains (D-061). The same rules as the other lists.
@@ -824,6 +828,7 @@ export function createApp(deps: AppDeps) {
     const result = await deps.getStats(auth.caller, {
       since: new Date(query.data.since),
       until: new Date(query.data.until),
+      ...(query.data.domainId === undefined ? {} : { domainId: query.data.domainId }),
     });
     if (!result.ok) return reply(c, result.error);
     return c.json(result.stats, 200);
