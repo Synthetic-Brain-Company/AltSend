@@ -161,6 +161,8 @@ export {
 } from "./record-opt-in.js";
 export {
   type EventView,
+  type GetEventResult,
+  getEventAs,
   type SearchEventsInput,
   type SearchEventsResult,
   searchEventsAs,

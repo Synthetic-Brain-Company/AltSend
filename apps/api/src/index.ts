@@ -5,6 +5,7 @@ import {
   getActivityEntryAs,
   getContactAs,
   getDomainAs,
+  getEventAs,
   getKeyAs,
   getMessageAs,
   getSenderAs,
@@ -136,6 +137,7 @@ export default {
       getSuppression: (caller, input) => getSuppressionAs(db, caller, input),
       getKey: (caller, input) => getKeyAs(db, caller, input),
       getActivityEntry: (caller, input) => getActivityEntryAs(db, caller, input),
+      getEvent: (caller, input) => getEventAs(db, caller, input),
       enqueue: async (job) => {
         await env.TRANSACTIONAL_QUEUE.send(job);
       },

@@ -113,6 +113,9 @@ function makeFakes(
     getKey: async () => {
       throw new Error("The contact reads must not read a key.");
     },
+    getEvent: async () => {
+      throw new Error("The contact reads must not read an event.");
+    },
     getActivityEntry: async () => {
       throw new Error("The contact reads must not read an activity entry.");
     },

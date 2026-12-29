@@ -1,0 +1,199 @@
+import type { AuthenticateResult, EventView, GetEventResult, KeyCaller } from "@altsend/core";
+import { describe, expect, it } from "vitest";
+import { type AppDeps, createApp } from "./app.js";
+
+// The GET /v1/events/{id} route, with every dependency faked (D-074).
+const SECRET = `sk_${"A".repeat(43)}`;
+const READER: KeyCaller = {
+  kind: "key",
+  accountId: "acc_example",
+  keyId: "key_example",
+  scopes: ["emails:read"],
+};
+const OTHER_SCOPES: KeyCaller = {
+  ...READER,
+  scopes: ["activity:read", "domains:read", "keys:read"],
+};
+const MISSING_SCOPE = {
+  error: {
+    code: "missing_scope",
+    message: "This API key cannot read emails. Use a key with the emails:read scope.",
+  },
+};
+
+const EVENT_ID = "evt_abcdefghijklmnopqrstuvwx";
+const event: EventView = {
+  id: EVENT_ID,
+  messageId: "msg_abcdefghijklmnopqrstuvwx",
+  type: "hard_bounce",
+  occurredAt: new Date("2026-12-22T09:00:09.000Z"),
+};
+const eventJson = {
+  id: EVENT_ID,
+  messageId: "msg_abcdefghijklmnopqrstuvwx",
+  type: "hard_bounce",
+  occurredAt: "2026-12-22T09:00:09.000Z",
+};
+const NOT_FOUND = {
+  error: {
+    code: "event_not_found",
+    message: "No event with this ID. Check the ID and try again.",
+    field: "id",
+  },
+};
+
+type Fakes = {
+  deps: AppDeps;
+  authenticated: string[];
+  gets: { caller: KeyCaller; input: { eventId: string } }[];
+};
+
+function makeFakes(options: { caller?: KeyCaller; getEvent?: AppDeps["getEvent"] } = {}): Fakes {
+  const fakes: Fakes = { deps: undefined as unknown as AppDeps, authenticated: [], gets: [] };
+  const caller = options.caller ?? READER;
+  const never = (what: string) => async () => {
+    throw new Error(`The event read must not ${what}.`);
+  };
+  fakes.deps = {
+    maxRequestBytes: 2000,
+    authenticate: async (secret): Promise<AuthenticateResult> => {
+      fakes.authenticated.push(secret);
+      return secret === SECRET
+        ? { ok: true, caller }
+        : { ok: false, error: { code: "invalid_key", message: "The API key is not valid." } };
+    },
+    send: never("send"),
+    enqueue: never("queue"),
+    upsertContact: never("write contacts"),
+    get: never("read an email"),
+    list: never("list emails"),
+    listContacts: never("list contacts"),
+    getContact: never("read a contact"),
+    searchEvents: never("search events"),
+    listDomains: never("list domains"),
+    getDomain: never("read a domain"),
+    getStats: never("read stats"),
+    listConsents: never("list consent records"),
+    listPauses: never("list pauses"),
+    getSender: never("read a sender"),
+    getSuppression: never("read a suppression"),
+    listKeys: never("list keys"),
+    getStreams: never("read streams"),
+    listSuppressions: never("list suppressions"),
+    listSenders: never("list senders"),
+    readActivity: never("read the activity log"),
+    getKey: never("read a key"),
+    getActivityEntry: never("read an activity entry"),
+    getEvent:
+      options.getEvent ??
+      (async (who, input): Promise<GetEventResult> => {
+        fakes.gets.push({ caller: who, input });
+        return { ok: true, event: event };
+      }),
+  };
+  return fakes;
+}
+
+const call = (fakes: Fakes, id: string, init: { method?: string; auth?: string | null } = {}) =>
+  createApp(fakes.deps).request(`/v1/events/${id}`, {
+    method: init.method ?? "GET",
+    headers: init.auth === null ? {} : { authorization: init.auth ?? `Bearer ${SECRET}` },
+  });
+
+describe("GET /v1/events/{id}", () => {
+  it("answers 200 with the event, with the date as ISO text and no store header", async () => {
+    const fakes = makeFakes();
+    const response = await call(fakes, EVENT_ID);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toEqual(eventJson);
+  });
+
+  it("gives core the caller from the key and the ID from the path", async () => {
+    const fakes = makeFakes();
+    await call(fakes, EVENT_ID);
+    expect(fakes.gets).toEqual([{ caller: READER, input: { eventId: EVENT_ID } }]);
+    expect(fakes.authenticated).toEqual([SECRET]);
+  });
+
+  it("answers 404 event_not_found when core says so", async () => {
+    const fakes = makeFakes({
+      getEvent: async () => ({
+        ok: false,
+        error: { ...NOT_FOUND.error, code: "event_not_found" as const },
+      }),
+    });
+    const response = await call(fakes, EVENT_ID);
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual(NOT_FOUND);
+  });
+
+  it.each([
+    ["an ID of another kind", "msg_abcdefghijklmnopqrstuvwx"],
+    ["an ID that is too short", "evt_abc"],
+    ["an ID that is too long", "evt_abcdefghijklmnopqrstuvwxy"],
+    ["an ID with a bad character", "evt_abcdefghijklmnopqrstuv-x"],
+    ["text in front of the ID", "xevt_abcdefghijklmnopqrstuvwx"],
+    ["a name and not an ID", "hard_bounce"],
+  ])("answers 404 event_not_found for %s, without asking core", async (_name, id) => {
+    const fakes = makeFakes();
+    const response = await call(fakes, id);
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual(NOT_FOUND);
+    expect(fakes.gets).toEqual([]);
+  });
+
+  describe("who is calling", () => {
+    it("answers 401 invalid_key with no Authorization header, and asks for no key check", async () => {
+      const fakes = makeFakes();
+      const response = await call(fakes, EVENT_ID, { auth: null });
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({
+        error: {
+          code: "invalid_key",
+          message: "Send your API key in the Authorization header, as: Bearer <key>.",
+          field: "Authorization",
+        },
+      });
+      expect(fakes.authenticated).toEqual([]);
+      expect(fakes.gets).toEqual([]);
+    });
+
+    it.each(["Basic abc", "Bearer", "Bearer a b", SECRET])(
+      "answers 401 for the header %j",
+      async (header) => {
+        const fakes = makeFakes();
+        expect((await call(fakes, EVENT_ID, { auth: header })).status).toBe(401);
+        expect(fakes.gets).toEqual([]);
+      },
+    );
+
+    it("answers 401 for a key we do not know", async () => {
+      const fakes = makeFakes();
+      const response = await call(fakes, EVENT_ID, { auth: `Bearer sk_${"B".repeat(43)}` });
+      expect(response.status).toBe(401);
+      expect(fakes.gets).toEqual([]);
+    });
+
+    it("answers 403 missing_scope for a key that may not read emails, even for a bad ID", async () => {
+      const fakes = makeFakes({ caller: OTHER_SCOPES });
+      for (const id of [EVENT_ID, "nonsense"]) {
+        const response = await call(fakes, id);
+        expect(response.status).toBe(403);
+        expect(await response.json()).toEqual(MISSING_SCOPE);
+      }
+      expect(fakes.gets).toEqual([]);
+    });
+  });
+
+  it.each(["POST", "PUT", "DELETE", "PATCH"])(
+    "gives the no-such-route answer for %s, as nothing else is on this path",
+    async (method) => {
+      const fakes = makeFakes();
+      const response = await call(fakes, EVENT_ID, { method });
+      expect(response.status).toBe(404);
+      expect(await response.json()).toMatchObject({ error: { code: "not_found" } });
+      expect(fakes.gets).toEqual([]);
+    },
+  );
+});

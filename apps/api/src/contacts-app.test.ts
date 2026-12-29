@@ -100,6 +100,9 @@ function makeFakes(
     getKey: async () => {
       throw new Error("The add route must not read a key.");
     },
+    getEvent: async () => {
+      throw new Error("The add route must not read an event.");
+    },
     getActivityEntry: async () => {
       throw new Error("The add route must not read an activity entry.");
     },

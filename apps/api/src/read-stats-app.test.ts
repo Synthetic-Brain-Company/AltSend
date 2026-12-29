@@ -116,6 +116,9 @@ function makeFakes(options: { caller?: KeyCaller; getStats?: AppDeps["getStats"]
     getKey: async () => {
       throw new Error("The stats route must not read a key.");
     },
+    getEvent: async () => {
+      throw new Error("The stats route must not read an event.");
+    },
     getActivityEntry: async () => {
       throw new Error("The stats route must not read an activity entry.");
     },

@@ -105,6 +105,9 @@ function makeFakes(
     getKey: async () => {
       throw new Error("The event search must not read a key.");
     },
+    getEvent: async () => {
+      throw new Error("The event search must not read an event.");
+    },
     getActivityEntry: async () => {
       throw new Error("The event search must not read an activity entry.");
     },
