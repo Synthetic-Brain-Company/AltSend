@@ -104,6 +104,9 @@ function makeFakes(options: { caller?: KeyCaller; get?: AppDeps["get"] } = {}): 
     getKey: async () => {
       throw new Error("The read route must not read a key.");
     },
+    getPause: async () => {
+      throw new Error("The read route must not read a pause.");
+    },
     getEvent: async () => {
       throw new Error("The read route must not read an event.");
     },

@@ -4,6 +4,24 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 76: Reading one stream pause (branch `feat/read-pause`)
+
+**Date:** 2026-12-28
+**Scope:** The third of five stacked pieces (fourth round). It starts from `feat/read-event` (PR 77). Merge PRs 76 and 77 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/list-pauses.ts`: `getPauseAs`, next to the list. Scope `emails:read`.
+- New error code `pause_not_found` (404).
+- `apps/api`: `GET /v1/streams/pauses/{id}`.
+- Docs: the route in `docs/API.md`, D-075, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests:** none removed, skipped, loosened or changed. Sixteen test files got one more fake dependency (`getPause`), and `apps/api/src/errors.test.ts` got one more line that checks the status of the new code. Those only add.
+**Decisions:** D-075 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1636 passed, `pnpm test:db` 822 passed, `pnpm test:workers` all pass (api 264), `pnpm db:check` no drift.
+**Test strength:** 21 deliberate breaks, all caught.
+
+---
+
 ## Session 75: Reading one email event (branch `feat/read-event`)
 
 **Date:** 2026-12-28

@@ -2,6 +2,26 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-075: Reading one stream pause, `GET /v1/streams/pauses/{id}`
+
+**Date:** 2026-12-28
+**Status:** Proposed. Mridu said "Pick next five". This is the third of five stacked pieces (fourth round). Please review once.
+
+**What it does.** `GET /v1/streams/pauses` (D-069) lists the pauses. This reads one by its ID. It follows the pattern of `GET /v1/events/{id}` (D-074). The contract is in `docs/API.md`. The core function is `getPauseAs` in `packages/core`.
+
+**The choices**
+- **Scope `emails:read`, no new scope.** The same as the list.
+- **The answer is the same as one entry of the list.** It is not wrapped in `data`. It shows the stream, the reason, when it started and when it was lifted. A pause that was lifted can be read, because it stays as history.
+- **A pause of another account, one that does not exist and an ID of the wrong shape all give `404 pause_not_found`.** The wrong shape is answered without a database call. The scope is checked first.
+- **One new error code, `pause_not_found`.** It is added, and nothing is renamed. No migration.
+- **Only GET is on this path.** Another method gets the "no such route" answer. A route to lift a pause needs sign-in first (D-052) and is not part of this piece.
+- Reading is not written to the activity log, as for D-054.
+
+Open questions for Mridu:
+1. **Should the answer say who lifted the pause?** The activity log has the entry for each lift, so a program with `activity:read` can find it. The pause table does not keep the person.
+2. **Should the answer say the numbers that caused the pause?** For example the bounce rate at that time. We do not keep them yet. Keeping them needs a new column.
+3. **Should the answer say when the pause will be checked again?** Today a pause ends only when a person lifts it, so there is no such time.
+
 ## D-074: Reading one email event, `GET /v1/events/{id}`
 
 **Date:** 2026-12-28

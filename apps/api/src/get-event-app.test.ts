@@ -83,6 +83,7 @@ function makeFakes(options: { caller?: KeyCaller; getEvent?: AppDeps["getEvent"]
     listSenders: never("list senders"),
     readActivity: never("read the activity log"),
     getKey: never("read a key"),
+    getPause: never("read a pause"),
     getActivityEntry: never("read an activity entry"),
     getEvent:
       options.getEvent ??

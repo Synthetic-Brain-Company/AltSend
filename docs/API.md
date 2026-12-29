@@ -1,6 +1,6 @@
 # API
 
-**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Twenty-two `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054), `GET /v1/events` (D-060), `GET /v1/stats` (D-062), `GET /v1/suppressions` (D-063), `GET /v1/streams` (D-064), `GET /v1/senders` (D-065), `GET /v1/activity` (D-066), `GET /v1/keys` (D-067), `GET /v1/contacts/{id}/consents` (D-068), `GET /v1/streams/pauses` (D-069), `GET /v1/senders/{id}` (D-070), `GET /v1/suppressions/{id}` (D-071), `GET /v1/keys/{id}` (D-072), `GET /v1/activity/{id}` (D-073), `GET /v1/events/{id}` (D-074), `GET /v1/domains` (D-061), `GET /v1/domains/{id}` (D-061), `GET /v1/contacts` (D-059), `GET /v1/contacts/{id}` (D-059) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
+**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Twenty-three `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054), `GET /v1/events` (D-060), `GET /v1/stats` (D-062), `GET /v1/suppressions` (D-063), `GET /v1/streams` (D-064), `GET /v1/senders` (D-065), `GET /v1/activity` (D-066), `GET /v1/keys` (D-067), `GET /v1/contacts/{id}/consents` (D-068), `GET /v1/streams/pauses` (D-069), `GET /v1/senders/{id}` (D-070), `GET /v1/suppressions/{id}` (D-071), `GET /v1/keys/{id}` (D-072), `GET /v1/activity/{id}` (D-073), `GET /v1/events/{id}` (D-074), `GET /v1/streams/pauses/{id}` (D-075), `GET /v1/domains` (D-061), `GET /v1/domains/{id}` (D-061), `GET /v1/contacts` (D-059), `GET /v1/contacts/{id}` (D-059) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
 
 ## Rules for every route
 
@@ -506,6 +506,35 @@ Lists the pauses of your streams, newest first, one page at a time. Scope: `emai
 | 400 | `invalid_limit` | The `limit` is below 1 or above 100. The `field` is `limit`. |
 | 400 | `invalid_cursor` | The `cursor` is not one that we gave you. The `field` is `cursor`. |
 | 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `GET /v1/streams/pauses/{id}`
+
+Reads one stream pause of your account by its ID. Scope: `emails:read` (D-075), the same as the list.
+
+**Answer: `200 OK`.** The same fields as one entry of `GET /v1/streams/pauses`, not wrapped in `data`.
+
+```json
+{
+  "id": "pau_...",
+  "stream": "marketing",
+  "reason": "bounce_rate",
+  "pausedAt": "2026-12-22T09:00:00.000Z",
+  "liftedAt": null
+}
+```
+
+- `liftedAt` is `null` while the pause is on. A pause that a person lifted can still be read: it stays as history.
+- Reading is not written to the activity log.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `emails:read` scope. This is checked before the ID. |
+| 404 | `pause_not_found` | No pause with this ID in your account. A pause of another account, and an ID that cannot be one of ours, get the same answer. The `field` is `id`. |
+| 404 | `not_found` | Another method. Nothing else is on this path. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `GET /v1/senders`
