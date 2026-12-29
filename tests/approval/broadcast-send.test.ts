@@ -116,8 +116,11 @@ describe("a broadcast is sent only with a person's approval", () => {
 
   it("queues marketing mail only after the emails are saved, in one place", () => {
     expect(where(/deps\.enqueueMarketing\(/)).toEqual(["apps/api/src/app.ts"]);
+    // The API Worker fills the queue. The pipeline Worker reads it, and puts a held job back on it
+    // with a delay (D-106). No other code touches it.
     expect(where(/MARKETING_QUEUE/).filter((file) => !file.endsWith(".d.ts"))).toEqual([
       "apps/api/src/index.ts",
+      "apps/pipeline/src/index.ts",
     ]);
     const app = read(join(root, "apps/api/src/app.ts"));
     expect(app.match(/deps\.enqueueMarketing\(/g)).toHaveLength(1);
