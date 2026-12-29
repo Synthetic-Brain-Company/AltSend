@@ -18,6 +18,8 @@ export type ListMessagesInput = {
   cursor?: string;
   status?: MessageView["status"];
   stream?: MessageView["stream"];
+  // Only the emails that failed with this code, exactly (D-096).
+  failureCode?: string;
   // Only the emails to this contact (D-078). A contact of another account matches nothing.
   contactId?: string;
   // Only the emails sent from this domain (D-085). A domain of another account matches nothing.
@@ -80,6 +82,7 @@ export async function listMessagesAs(
         eq(messages.accountId, accountId),
         input.status === undefined ? undefined : eq(messages.status, input.status),
         input.stream === undefined ? undefined : eq(messages.stream, input.stream),
+        input.failureCode === undefined ? undefined : eq(messages.failureCode, input.failureCode),
         input.contactId === undefined ? undefined : eq(messages.contactId, input.contactId),
         input.domainId === undefined ? undefined : eq(messages.domainId, input.domainId),
         input.since === undefined ? undefined : gte(messages.createdAt, input.since),

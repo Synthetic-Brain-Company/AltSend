@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 97: The emails that failed with one code (branch `feat/emails-by-failure`)
+
+**Date:** 2026-12-29
+**Scope:** The fourth of five stacked pieces (seventh round). It starts from `feat/activity-by-actor` (PR 98). Merge PRs 96, 97 and 98 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/list-messages.ts`: `failureCode` in `listMessagesAs`, an exact match.
+- `apps/api`: the `failureCode` query field on `GET /v1/emails`, checked by shape, not by a list.
+- Docs: the query table in `docs/API.md`, D-096, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. No new error code.
+**Existing tests:** none removed, skipped, loosened or changed, and none touched. The new tests are in new files.
+**Decisions:** D-096 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 2032 passed, `pnpm test:db` 969 passed, `pnpm test:workers` all pass (api 466), `pnpm db:check` no drift.
+**Test strength:** 19 deliberate breaks, all caught (including nine changes to the shape of the code).
+
+---
+
 ## Session 96: The entries of one actor (branch `feat/activity-by-actor`)
 
 **Date:** 2026-12-29
