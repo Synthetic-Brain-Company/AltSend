@@ -1,6 +1,8 @@
 import {
   checkAutoPause,
+  createR2BodyEraser,
   createR2BodyStore,
+  deleteOldBodies,
   deliverMarketingMessage,
   deliverMessage,
   failStuckClaims,
@@ -16,6 +18,7 @@ import { type MarketingSettings, readMarketingConfig } from "./marketing-setting
 import {
   type PipelineSettings,
   readAutoPauseJobConfig,
+  readBodyCleanupConfig,
   readDeliverConfig,
   readSesBlockErrorTypes,
   readSesConfig,
@@ -192,6 +195,32 @@ async function runSweepJob(env: PipelineEnv): Promise<void> {
   }
 }
 
+// Deletes the saved body of each email that ended and is old enough (D-109). It does nothing, and
+// does not open the database, until `BODY_RETENTION_DAYS` is set. A body that could not be deleted
+// is counted, logged as a count, and the run fails after all of them were tried, so the next run
+// tries again and the failure is in plain sight.
+async function runBodyCleanupJob(env: PipelineEnv): Promise<void> {
+  const config = readBodyCleanupConfig(env);
+  if (config === null) return;
+  const connectionString = env.HYPERDRIVE?.connectionString;
+  if (typeof connectionString !== "string" || connectionString === "") {
+    throw new Error("The HYPERDRIVE binding is not set. Add it in the Worker settings and retry.");
+  }
+  const { db, close } = createDb(connectionString);
+  try {
+    const summary = await deleteOldBodies(
+      db,
+      { now: () => new Date(), bodies: createR2BodyEraser(env.BODIES) },
+      config,
+    );
+    // Counts only. Nothing here names a message, an account or an address.
+    console.log(JSON.stringify({ event: "body_cleanup", ...summary }));
+    if (summary.failed > 0) throw new Error("Some bodies could not be deleted. See the logs.");
+  } finally {
+    await close();
+  }
+}
+
 export default {
   // Runs the queues. The SES news queue and its dead-letter queue are saved by `saveSesEvents`
   // (D-037, D-057). The marketing queue is delivered by `deliverMarketingBatch` (D-106). Every
@@ -246,13 +275,15 @@ export default {
     }
   },
 
-  // Runs on a schedule. It does two jobs, one after the other: the auto-pause check (D-049) and the
-  // sweep (D-036). Each runs even if the other fails, because a bad setting for one must not stop
-  // the other. Auto-pause goes first, because it protects the mail of every account. A failure
-  // is thrown at the end, so the run fails in plain sight and the next one tries again.
+  // Runs on a schedule. It does three jobs, one after the other: the auto-pause check (D-049), the
+  // sweep (D-036) and the body cleanup (D-109). Each runs even if another fails, because a bad
+  // setting for one must not stop the others. Auto-pause goes first, because it protects the mail
+  // of every account. The cleanup goes last: it is never urgent, and it logs after the sweep, so
+  // the sweep line stays where it was. A failure is thrown at the end, so the run fails in plain
+  // sight and the next one tries again.
   async scheduled(_controller: ScheduledController, env: PipelineEnv): Promise<void> {
     const failures: unknown[] = [];
-    for (const job of [runAutoPauseJob, runSweepJob]) {
+    for (const job of [runAutoPauseJob, runSweepJob, runBodyCleanupJob]) {
       try {
         await job(env);
       } catch (error) {
@@ -263,7 +294,7 @@ export default {
     if (failures.length === 1) throw failures[0];
     if (failures.length > 1) {
       throw new Error(
-        `Both scheduled jobs failed. ${failures
+        `${failures.length === 2 ? "Both" : "All"} scheduled jobs failed. ${failures
           .map((error) => (error instanceof Error ? error.message : "Unknown error."))
           .join(" ")}`,
       );

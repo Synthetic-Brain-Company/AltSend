@@ -4,6 +4,25 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 109: Body cleanup (branch `feat/body-retention`)
+
+**Date:** 2026-12-29
+**Scope:** The second of five pieces that Mridu asked for with "Pick next five". It starts from `feat/manual-suppression` (PR 110). Merge them in order, each with a merge commit.
+**Done:**
+- `packages/db`: `messages.body_deleted_at` and an index for the cleanup. Migration `0029` (one new column, one new index; the SQL was read).
+- `packages/core`: `deleteOldBodies`, and `BodyEraser` with `createR2BodyEraser` (kept apart from the body store).
+- `apps/pipeline`: the settings `BODY_RETENTION_DAYS` and `BODY_CLEANUP_BATCH_SIZE`, and the cleanup job as the third job of the timer. It is off until the days are set.
+- Tests: core database tests (17), eraser tests (6), settings tests (22), a Workers test (6), a source scan (12).
+- Docs: `docs/DEPLOYMENT.md`, `.dev.vars.example`, D-109.
+
+**Test strength:** 35 deliberate bugs were put into the new code, one at a time. All 35 were caught.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** `0029`, additive.
+**Existing tests changed on purpose:** none.
+**Decisions:** D-109 (Proposed). Three open questions.
+**Not done:** marketing bodies, a field that tells a customer that a body is gone.
+**Mridu must do:** nothing for deploy. To turn the cleanup on, set `BODY_RETENTION_DAYS` and `BODY_CLEANUP_BATCH_SIZE` on `altsend-pipeline`. Decide the days first.
+
 ## Session 108: Address control (branch `feat/manual-suppression`)
 
 **Date:** 2026-12-29

@@ -2,6 +2,40 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-109: Body cleanup: delete the saved body of an old email
+
+**Date:** 2026-12-29
+**Status:** Proposed. Second of five pieces that Mridu asked for with "Pick next five". It starts from address control (D-108). Please review once.
+
+**Why.** The text and HTML of every transactional email stay in R2 for ever. A body is private text (CLAUDE.md, rule 6). Nothing needs it once the email was handed to SES or failed: the API never gives a body back, and only the queue job reads it to build the email.
+
+**What it does**
+- **A cleanup job** runs on the timer of the pipeline Worker, after the auto-pause check and the sweep. It deletes the body of each email that is **not `queued`** and is older than the retention time, the oldest first, up to a batch size.
+- **Two settings, both optional until you turn it on.** `BODY_RETENTION_DAYS` is a whole number of days. **When it is not set, the job does nothing and bodies are kept**, so a deploy never deletes anything by surprise. When it is set, `BODY_CLEANUP_BATCH_SIZE` is required. A bad value fails the run and names the setting, never the value.
+- **Delete first, mark second.** `messages.body_deleted_at` (migration `0029`, one new column and one index, both additive) is set after the delete worked. A body that could not be deleted is found again by the next run. Deleting twice is safe.
+- **One failure does not stop the others.** The run counts failures, logs counts only, and then fails, so a problem shows in the cron history.
+- **The log.** Each deleted body writes `message.body_deleted`, by the system, with the email ID. Never an address or a word of the body.
+- **The scheduled run** now has three jobs. If all three fail, the error says "All scheduled jobs failed." For two it still says "Both".
+- **A new type, `BodyEraser`** (`createR2BodyEraser`), is separate from the body store on purpose. The code that sends can read and write bodies. Only the cleanup job gets the eraser. The API Worker has no way to delete a body.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** Nothing here sends, releases or approves anything. No route, key or tool starts it. It runs from the timer only.
+- **Transactional mail is never held.** The job only touches an email that already ended. A queued email keeps its body, so a held email is never hurt, however long it waits.
+
+**Existing tests changed:** none.
+
+**Not done**
+- Marketing bodies. A broadcast keeps its words on the broadcast row, not in R2, so this job does not touch them. They need their own rule.
+- A body that belongs to an account that was deleted. There is no account deletion yet.
+- Telling a customer that a body is gone. The API never returned bodies, so nothing changed for them. A `bodyDeleted` field could be added later.
+
+**Known limit.** The retention time counts from when the email was created, not from when it was sent. A held email that waits for weeks is not touched while it is queued, and its time runs from creation, so its body may go soon after it ends.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. How many days should we keep bodies? Default: not set, so none are deleted. I suggest 30, and a talk with a lawyer.
+2. Should the retention time count from when the email was sent, not created? Default: created.
+3. Should the cleanup also remove the words of old broadcasts and drafts? Default: no, a separate decision.
+
 ## D-108: Address control: block an address, unsubscribe a contact
 
 **Date:** 2026-12-29

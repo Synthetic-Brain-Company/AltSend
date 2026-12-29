@@ -37,3 +37,8 @@ UNSUBSCRIBE_BASE_URL=https://links.example.com
 # cron in `wrangler.jsonc`, 5 minutes). 15 minutes covers a missed run. The bounce and complaint
 # limits are not settings. They are in `packages/safeguards`.
 AUTO_PAUSE_LOOKBACK_MS=900000
+
+# The body cleanup (D-109). Optional. When BODY_RETENTION_DAYS is not set, no body is deleted.
+# When it is set, BODY_CLEANUP_BATCH_SIZE is required. Deleting is for good.
+# BODY_RETENTION_DAYS=30
+# BODY_CLEANUP_BATCH_SIZE=500

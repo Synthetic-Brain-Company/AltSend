@@ -1,0 +1,2 @@
+ALTER TABLE "messages" ADD COLUMN "body_deleted_at" timestamp with time zone;--> statement-breakpoint
+CREATE INDEX "messages_body_cleanup_idx" ON "messages" USING btree ("created_at") WHERE "messages"."status" <> 'queued' and "messages"."body_deleted_at" is null;

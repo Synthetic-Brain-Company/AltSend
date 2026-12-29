@@ -89,3 +89,24 @@ export function createR2BodyStore(bucket: BodyBucket): BodyStore {
     },
   };
 }
+
+// Deleting a body (D-109). It is a separate type from the body store on purpose: the code that
+// sends an email can read and write bodies, and only the cleanup job can delete one.
+export type BodyEraser = {
+  // Deletes the body. It does not fail when there is none, so it is safe to repeat. Throws when
+  // it cannot, so the caller does not mark the body as deleted.
+  delete: (ref: BodyRef) => Promise<void>;
+};
+
+// The small part of an R2 bucket that deleting needs. A real `R2Bucket` fits it.
+export type BodyDeleteBucket = {
+  delete: (key: string) => Promise<unknown>;
+};
+
+export function createR2BodyEraser(bucket: BodyDeleteBucket): BodyEraser {
+  return {
+    async delete(ref) {
+      await bucket.delete(bodyKey(ref));
+    },
+  };
+}
