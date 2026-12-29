@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 81: A time range on the contact list (branch `feat/contacts-time-range`)
+
+**Date:** 2026-12-29
+**Scope:** The third of five stacked pieces (fifth round). It starts from `feat/events-by-contact` (PR 82). Merge PRs 81 and 82 first, then this one, each with a merge commit.
+**Done:**
+- `packages/core/src/read-contacts.ts`: `since` and `until` in `listContactsAs`, on the time the contact was made.
+- `apps/api`: the two query fields on `GET /v1/contacts`, with the same time rules as the other lists.
+- Docs: the query table in `docs/API.md`, D-080, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. No new error code.
+**Existing tests:** none removed, skipped, loosened or changed, and none touched. The new tests are in three new files.
+**Decisions:** D-080 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1739 passed, `pnpm test:db` 857 passed, `pnpm test:workers` all pass (api 314), `pnpm db:check` no drift.
+**Test strength:** 17 deliberate breaks, all caught. (An 18th break used a column that does not exist. It proved nothing, so it is not counted.)
+
+---
+
 ## Session 80: The events of one contact (branch `feat/events-by-contact`)
 
 **Date:** 2026-12-29
