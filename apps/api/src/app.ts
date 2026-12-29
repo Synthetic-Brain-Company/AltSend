@@ -161,6 +161,7 @@ const listPausesQuery = z.strictObject({
     .optional(),
   cursor: z.string().max(200).optional(),
   stream: z.enum(["transactional", "marketing"]).optional(),
+  reason: z.enum(["bounce_rate", "complaint_rate", "ses_block"]).optional(),
   status: z.enum(["active", "lifted"]).optional(),
   since: queryTime.optional(),
   until: queryTime.optional(),
@@ -1092,11 +1093,12 @@ export function createApp(deps: AppDeps) {
     }
     const query = readQuery(new URL(c.req.url).searchParams, listPausesQuery);
     if (!query.ok) return reply(c, query.error);
-    const { limit, cursor, stream, status, since, until } = query.data;
+    const { limit, cursor, stream, reason, status, since, until } = query.data;
     const page = await deps.listPauses(auth.caller, {
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
       ...(stream === undefined ? {} : { stream }),
+      ...(reason === undefined ? {} : { reason }),
       ...(status === undefined ? {} : { status }),
       ...(since === undefined ? {} : { since: new Date(since) }),
       ...(until === undefined ? {} : { until: new Date(until) }),

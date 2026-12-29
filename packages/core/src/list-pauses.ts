@@ -22,6 +22,8 @@ export type ListPausesInput = {
   // The `nextCursor` of the page before.
   cursor?: string;
   stream?: StreamName;
+  // Only pauses with this reason (D-093).
+  reason?: PauseReason;
   // Only pauses that are on, or only pauses that were lifted.
   status?: "active" | "lifted";
   // Only pauses that began at or after this time.
@@ -69,6 +71,7 @@ export async function listPausesAs(
       and(
         eq(streamPauses.accountId, caller.accountId),
         input.stream === undefined ? undefined : eq(streamPauses.stream, input.stream),
+        input.reason === undefined ? undefined : eq(streamPauses.reason, input.reason),
         input.status === undefined
           ? undefined
           : input.status === "active"

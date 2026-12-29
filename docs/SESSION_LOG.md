@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 94: The pauses with one reason (branch `feat/pauses-by-reason`)
+
+**Date:** 2026-12-29
+**Scope:** The first of five stacked pieces (seventh round). It starts from `main`, with PRs 91 to 95 merged.
+**Done:**
+- `packages/core/src/list-pauses.ts`: `reason` in `listPausesAs`.
+- `apps/api`: the `reason` query field on `GET /v1/streams/pauses`, with the three names only.
+- Docs: the query table in `docs/API.md`, D-093, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. No new error code.
+**Existing tests:** none removed, skipped, loosened or changed, and none touched. The new tests are in new files.
+**Decisions:** D-093 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1985 passed, `pnpm test:db` 946 passed, `pnpm test:workers` all pass (api 437), `pnpm db:check` no drift.
+**Test strength:** 12 deliberate breaks, all caught.
+
+---
+
 ## Session 93: The events of one stream (branch `feat/events-by-stream`)
 
 **Date:** 2026-12-29
