@@ -1,4 +1,4 @@
-import { and, type Db, desc, eq, senderIdentities, sql } from "@altsend/db";
+import { and, type Db, desc, eq, gte, lt, senderIdentities, sql } from "@altsend/db";
 import type { KeyCaller } from "./api-keys.js";
 import { encodeCursor, readPage, timeText } from "./cursor.js";
 import type { ServiceError } from "./send-transactional.js";
@@ -24,6 +24,10 @@ export type ListSendersInput = {
   cursor?: string;
   // Only senders on this domain.
   domainId?: string;
+  // Only senders made at or after this time.
+  since?: Date;
+  // Only senders made before this time.
+  until?: Date;
 };
 
 export type ListSendersResult =
@@ -67,6 +71,8 @@ export async function listSendersAs(
       and(
         eq(senderIdentities.accountId, caller.accountId),
         input.domainId === undefined ? undefined : eq(senderIdentities.domainId, input.domainId),
+        input.since === undefined ? undefined : gte(senderIdentities.createdAt, input.since),
+        input.until === undefined ? undefined : lt(senderIdentities.createdAt, input.until),
         after === null
           ? undefined
           : sql`(${senderIdentities.createdAt}, ${senderIdentities.id}) < (${after.time}::timestamptz, ${after.id})`,

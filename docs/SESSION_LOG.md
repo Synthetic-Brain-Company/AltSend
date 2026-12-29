@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 84: A time range on the sender list (branch `feat/senders-time-range`)
+
+**Date:** 2026-12-29
+**Scope:** The first of five stacked pieces (sixth round). It starts from `main`, with PRs 81 to 85 merged.
+**Done:**
+- `packages/core/src/list-senders.ts`: `since` and `until` in `listSendersAs`, on the time the sender was made.
+- `apps/api`: the two query fields on `GET /v1/senders`, with the same time rules as the other lists.
+- Docs: the query table in `docs/API.md`, D-083, the roadmap.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none. No new error code.
+**Existing tests:** none removed, skipped, loosened or changed, and none touched. The new tests are in three new files.
+**Decisions:** D-083 (Proposed). Three open questions.
+**Checked:** lint clean, typecheck 15 of 15, `pnpm test` 1817 passed, `pnpm test:db` 876 passed, `pnpm test:workers` all pass (api 347), `pnpm db:check` no drift.
+**Test strength:** 17 deliberate breaks, all caught.
+
+---
+
 ## Session 83: A time range on the API key list (branch `feat/keys-time-range`)
 
 **Date:** 2026-12-29

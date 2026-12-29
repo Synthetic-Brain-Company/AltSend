@@ -2,6 +2,27 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-083: A time range on the sender list, `since` and `until`
+
+**Date:** 2026-12-29
+**Status:** Proposed. Mridu said "Pick next five". This is the first of five stacked pieces (sixth round). Please review once.
+
+**What it does.** `GET /v1/senders` (D-065) lists the sender identities, newest first. This adds two optional query fields, `since` and `until`, the same as the other lists. The contract is in `docs/API.md`. The change is in `listSendersAs` in `packages/core`.
+
+**The choices**
+- **The same rules as the other lists.** A time is UTC, to the second, with up to three digits after it. `since` is in the window and `until` is not. A day that does not exist is refused. A time that comes twice is refused.
+- **The window is on `createdAt`, the time the sender was made.** That is also the order of the list, so a cursor works inside a window.
+- **`since` after `until` gives an empty page, not an error.** The same as the other lists.
+- **It works with `domainId` and `cursor`.**
+- **No new index.** The list already has an index on account and `createdAt` (D-065). The list is short in practice, so the window is cheap.
+- The fields are optional. A call without them gives the same answer as before, so the route stays as it was (CLAUDE.md, rule 8). No new error code, no new scope, no migration.
+- Reading is not written to the activity log, as for D-054.
+
+Open questions for Mridu:
+1. **Is a time range useful on a list that is usually short?** A customer has a few senders. The range is there so all lists work the same way. If you prefer fewer fields, we can stop here and leave the pause history without it.
+2. **Should we refuse a window that is too wide?** The same as D-076 question 1.
+3. **Should the list also show how many emails each sender sent?** It would need a count over the emails of each sender, so it needs your view on the cost.
+
 ## D-082: A time range on the API key list, `since` and `until`
 
 **Date:** 2026-12-29
