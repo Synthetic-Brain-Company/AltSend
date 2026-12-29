@@ -1,0 +1,146 @@
+import type {
+  AuthenticateResult,
+  ConsentRead,
+  KeyCaller,
+  ListConsentsInput,
+  ListConsentsResult,
+} from "@altsend/core";
+import { describe, expect, it } from "vitest";
+import { type AppDeps, createApp } from "./app.js";
+
+// The GET /v1/contacts/{id}/consents route, with every dependency faked (D-068).
+const SECRET = `sk_${"A".repeat(43)}`;
+const READER: KeyCaller = {
+  kind: "key",
+  accountId: "acc_example",
+  keyId: "key_example",
+  scopes: ["contacts:read"],
+};
+const OTHER_SCOPES: KeyCaller = { ...READER, scopes: ["emails:read", "domains:read"] };
+const CONTACT_ID = "ctc_abcdefghijklmnopqrstuvwx";
+const entry: ConsentRead = {
+  id: "cns_abcdefghijklmnopqrstuvwx",
+  source: "form",
+  note: null,
+  createdAt: new Date("2026-12-22T09:00:09.000Z"),
+};
+type Fakes = {
+  deps: AppDeps;
+  authenticated: string[];
+  lists: { caller: KeyCaller; input: ListConsentsInput }[];
+};
+
+function makeFakes(
+  options: { caller?: KeyCaller; listConsents?: AppDeps["listConsents"] } = {},
+): Fakes {
+  const fakes: Fakes = { deps: undefined as unknown as AppDeps, authenticated: [], lists: [] };
+  const caller = options.caller ?? READER;
+  const never = (what: string) => async () => {
+    throw new Error(`The consent list must not ${what}.`);
+  };
+  fakes.deps = {
+    maxRequestBytes: 2000,
+    authenticate: async (secret): Promise<AuthenticateResult> => {
+      fakes.authenticated.push(secret);
+      return secret === SECRET
+        ? { ok: true, caller }
+        : { ok: false, error: { code: "invalid_key", message: "The API key is not valid." } };
+    },
+    send: never("send"),
+    enqueue: never("queue"),
+    upsertContact: never("write contacts"),
+    get: never("read an email"),
+    list: never("list emails"),
+    listContacts: never("list contacts"),
+    getContact: never("read a contact"),
+    searchEvents: never("search events"),
+    listDomains: never("list domains"),
+    listSenders: never("list senders"),
+    getDomain: never("read a domain"),
+    getStats: never("read stats"),
+    listKeys: never("list keys"),
+    listPauses: never("list pauses"),
+    getSender: never("read a sender"),
+    getSuppression: never("read a suppression"),
+    getPause: never("read a pause"),
+    getEvent: never("read an event"),
+    getActivityEntry: never("read an activity entry"),
+    getKey: never("read a key"),
+    readActivity: never("read the activity log"),
+    getStreams: never("read streams"),
+    listSuppressions: never("list suppressions"),
+    listConsents:
+      options.listConsents ??
+      (async (who, input): Promise<ListConsentsResult> => {
+        fakes.lists.push({ caller: who, input });
+        return { ok: true, consents: [entry], nextCursor: "next-cursor_1" };
+      }),
+  };
+  return fakes;
+}
+
+const call = (fakes: Fakes, query = "", init: { method?: string; auth?: string | null } = {}) =>
+  createApp(fakes.deps).request(`/v1/contacts/${CONTACT_ID}/consents${query}`, {
+    method: init.method ?? "GET",
+    headers: init.auth === null ? {} : { authorization: init.auth ?? `Bearer ${SECRET}` },
+  });
+
+describe("GET /v1/contacts/{id}/consents by source", () => {
+  it.each(["api", "form", "import", "dashboard"])("gives core the source %s", async (source) => {
+    const fakes = makeFakes();
+    const response = await call(fakes, `?source=${source}`);
+    expect(response.status).toBe(200);
+    expect(fakes.lists).toEqual([{ caller: READER, input: { contactId: CONTACT_ID, source } }]);
+  });
+
+  it("gives core no source when none was sent", async () => {
+    const fakes = makeFakes();
+    await call(fakes, "?limit=5");
+    expect(fakes.lists[0]?.input).toEqual({ contactId: CONTACT_ID, limit: 5 });
+  });
+
+  it("works with the time range and with a cursor", async () => {
+    const fakes = makeFakes();
+    await call(
+      fakes,
+      "?limit=5&cursor=abc_-123&source=form&since=2026-12-20T00:00:00Z&until=2026-12-23T00:00:00Z",
+    );
+    expect(fakes.lists[0]?.input).toEqual({
+      contactId: CONTACT_ID,
+      limit: 5,
+      cursor: "abc_-123",
+      source: "form",
+      since: new Date("2026-12-20T00:00:00.000Z"),
+      until: new Date("2026-12-23T00:00:00.000Z"),
+    });
+  });
+
+  it.each([
+    ["a name that we do not know", "?source=nonsense"],
+    ["a name in capitals", "?source=Form"],
+    ["a name with text after it", "?source=form_extra"],
+    ["a name with text in front", "?source=x_form"],
+    ["a name with a space after it", "?source=form%20"],
+    ["an empty value", "?source="],
+    ["two names in one value", "?source=form,api"],
+    ["a name that comes twice", "?source=form&source=api"],
+  ])(
+    "answers 400 invalid_request for %s, naming the field, without asking core",
+    async (_name, query) => {
+      const fakes = makeFakes();
+      const response = await call(fakes, query);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        error: { code: "invalid_request", field: "source" },
+      });
+      expect(fakes.lists).toEqual([]);
+    },
+  );
+
+  it("still checks the scope before the source", async () => {
+    const fakes = makeFakes({ caller: OTHER_SCOPES });
+    const response = await call(fakes, "?source=nonsense");
+    expect(response.status).toBe(403);
+    expect(fakes.lists).toEqual([]);
+  });
+});

@@ -2,6 +2,26 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-094: The consent records from one source, `source` on the consent list
+
+**Date:** 2026-12-29
+**Status:** Proposed. Mridu said "Pick next five". This is the second of five stacked pieces (seventh round). Please review once.
+
+**What it does.** `GET /v1/contacts/{id}/consents` (D-068, D-089) lists the consent records of one contact, and each record shows how we learned of the consent: `api`, `form`, `import` or `dashboard`. A customer could not ask "which of these people were added by an import?", which matters when someone asks for proof of consent. This adds one optional query field, `source`, with one of the four names the answer already shows. The contract is in `docs/API.md`. The change is in `listConsentsAs` in `packages/core`.
+
+**The choices**
+- **The four names that the answer already shows, and nothing else.** Any other value, a name in capitals, an empty value, a list in one value or a field that comes twice is refused with `400 invalid_request` and the field `source`.
+- **It works with the time range and `cursor`.** All of them must match.
+- **The contact check comes first.** A contact of another account still gets `404 contact_not_found`, with or without a source.
+- **No new index.** One contact has few records, and the list already has an index on account and contact (D-068).
+- The field is optional. A call without it gives the same answer as before, so the route stays as it was (CLAUDE.md, rule 8). No new error code, no new scope, no migration. Reading is not written to the activity log, as for D-054.
+- **One break test cannot be caught, and that is fine.** Removing the account check from the record query changes no answer, for the same reason as in D-089: the contact is looked up in the caller's account first, and the database ties each record to a contact of the same account. It stays as a second lock.
+
+Open questions for Mridu:
+1. **Should the list say which source counts as the proof now?** A person may agree through a form, leave, and agree again by import. Today the reader works that out from the order and the source.
+2. **Should a record show who made it?** An import or a dashboard click has an actor in the activity log. Linking a record to that entry would help an audit, but it adds a field to every answer.
+3. **Should the four names come from one shared list?** The same names are in the database, the door and the tests. One list would stop them from drifting apart.
+
 ## D-093: The pauses with one reason, `reason` on the pause history
 
 **Date:** 2026-12-29

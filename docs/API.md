@@ -325,6 +325,7 @@ Lists the consent records of one contact, newest first, one page at a time. Scop
 |---|---|
 | `limit` | How many records in a page: a whole number from 1 to 100. The default is 20. |
 | `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
+| `source` | Only records with this source: `api`, `form`, `import` or `dashboard` (D-094). Any other value is refused. |
 | `since` | Only records made at or after this time. |
 | `until` | Only records made before this time. |
 
