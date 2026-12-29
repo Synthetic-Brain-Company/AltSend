@@ -2,6 +2,27 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-091: The numbers of one contact, `contactId` on the stats
+
+**Date:** 2026-12-29
+**Status:** Proposed. Mridu said "Pick next five". This is the fourth of five stacked pieces (seventh round). Please review once.
+
+**What it does.** `GET /v1/stats` (D-062, D-087, D-090) counts the emails and the events of the account, of one domain, or of one stream. A customer could not ask "what did we send to this person, and how did it go?". This adds one optional query field, `contactId`. The emails and the events are then those of that contact only. It works with `domainId` and `stream`. The contract is in `docs/API.md`. The change is in `getStatsAs` in `packages/core`.
+
+**The choices**
+- **A contact ID, not an address.** The field must have the shape of a contact ID (`ctc_` and 24 letters or digits). An email address is refused with `400 invalid_request` and the field `contactId`. An address in a URL reaches the logs of every proxy on the way, so there is no read by address (D-071). The same rule as for the email list (D-078) and the event search (D-079).
+- **The emails** are counted by the time they were made, as before, and must be sent to that contact. **The events** are counted by when they happened, as before, and their email must be sent to that contact. The emails are looked up in the caller's account only.
+- **With `domainId` and `stream` all of them must match.**
+- **A contact of another account gives zeros, the same as one that does not exist.** A key cannot learn if a contact ID exists in another account.
+- **No new index and no migration.** The index from D-078 finds the emails of the contact.
+- The field is optional. A call without it gives the same answer as before, so the route stays as it was (CLAUDE.md, rule 8). No new error code, no new scope. Reading is not written to the activity log, as for D-054.
+- **One break test cannot be caught, and that is fine.** Removing the account check from the event sub-query changes no answer, because the event query is already limited to the account. It stays as a second lock, as in D-087 and D-090.
+
+Open questions for Mridu:
+1. **Should a count of the contacts also be given?** The stats count emails and events. A reader may also want "how many different people got mail". That is close to the idea of active contacts in `docs/BILLING.md`, so it needs your view first.
+2. **Should the answer give the contact's last email too?** It would help support staff, but it mixes a count and a record, so it should be a new route.
+3. **Should we allow a longer time than 92 days for one contact?** The limit is there so one call does not count a year of mail. For one contact the cost is small, but a rule that depends on the filter is harder to explain.
+
 ## D-090: The numbers of one stream, `stream` on the stats
 
 **Date:** 2026-12-29

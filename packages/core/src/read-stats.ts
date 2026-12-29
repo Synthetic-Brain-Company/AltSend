@@ -54,6 +54,9 @@ export type GetStatsInput = {
   domainId?: string;
   // Only the emails of this stream, and their events (D-090). It works with `domainId`.
   stream?: "transactional" | "marketing";
+  // Only the emails sent to this contact, and their events (D-091). A contact of another account
+  // matches nothing, so every number is 0. It works with `domainId` and `stream`.
+  contactId?: string;
 };
 
 export type GetStatsResult = { ok: true; stats: StatsView } | { ok: false; error: ServiceError };
@@ -113,6 +116,7 @@ export async function getStatsAs(
           lt(messages.createdAt, input.until),
           input.domainId === undefined ? undefined : eq(messages.domainId, input.domainId),
           input.stream === undefined ? undefined : eq(messages.stream, input.stream),
+          input.contactId === undefined ? undefined : eq(messages.contactId, input.contactId),
         ),
       )
       .groupBy(messages.status),
@@ -124,11 +128,13 @@ export async function getStatsAs(
           eq(emailEvents.accountId, caller.accountId),
           gte(emailEvents.occurredAt, input.since),
           lt(emailEvents.occurredAt, input.until),
-          // An event has no domain and no stream of its own: it counts if its email was sent from
-          // the domain and in the stream that were asked for. The emails are looked up in the
-          // caller's account only. The event query is already in the account, so this check cannot
-          // change an answer. It is a second lock.
-          input.domainId === undefined && input.stream === undefined
+          // An event has no domain, stream or contact of its own: it counts if its email was sent
+          // from the domain, in the stream and to the contact that were asked for. The emails are
+          // looked up in the caller's account only. The event query is already in the account, so
+          // this check cannot change an answer. It is a second lock.
+          input.domainId === undefined &&
+            input.stream === undefined &&
+            input.contactId === undefined
             ? undefined
             : inArray(
                 emailEvents.messageId,
@@ -142,6 +148,9 @@ export async function getStatsAs(
                         ? undefined
                         : eq(messages.domainId, input.domainId),
                       input.stream === undefined ? undefined : eq(messages.stream, input.stream),
+                      input.contactId === undefined
+                        ? undefined
+                        : eq(messages.contactId, input.contactId),
                     ),
                   ),
               ),

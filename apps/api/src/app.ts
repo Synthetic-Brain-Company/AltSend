@@ -249,6 +249,10 @@ const getStatsQuery = z.strictObject({
     .regex(/^dom_[0-9A-Za-z]{24}$/, "must be a domain ID")
     .optional(),
   stream: z.enum(["transactional", "marketing"]).optional(),
+  contactId: z
+    .string()
+    .regex(/^ctc_[0-9A-Za-z]{24}$/, "must be a contact ID")
+    .optional(),
 });
 
 // The query of GET /v1/domains (D-061). The same rules as the other lists.
@@ -839,6 +843,7 @@ export function createApp(deps: AppDeps) {
       until: new Date(query.data.until),
       ...(query.data.domainId === undefined ? {} : { domainId: query.data.domainId }),
       ...(query.data.stream === undefined ? {} : { stream: query.data.stream }),
+      ...(query.data.contactId === undefined ? {} : { contactId: query.data.contactId }),
     });
     if (!result.ok) return reply(c, result.error);
     return c.json(result.stats, 200);
