@@ -4,6 +4,26 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 107: Broadcast results (branch `feat/broadcast-results`)
+
+**Date:** 2026-12-29
+**Scope:** The fifth of five pieces that Mridu asked for with "Pick next five". It starts from `feat/marketing-delivery` (PR 108). Merge them in order, each with a merge commit.
+**Done:**
+- `packages/db`: the broadcast status `sent`. Migration `0028` (one additive statement; the SQL was read).
+- `packages/core/src/broadcast-results.ts`: `finishBroadcastOfMessage` and `finishBroadcastsOfMessages` (a broadcast turns `sent` when no email is queued), and `getBroadcastResultsAs` (counts and failure codes, read only).
+- `packages/core`: the marketing delivery job and the marketing stuck-claim sweep finish the broadcast.
+- `apps/api`: `GET /v1/broadcasts/:id/results` and the list filter `status=sent`.
+- Tests: core database tests (25), route tests (10), a Workers test (4), a source scan (7), and a new check for each of the four list statuses.
+- Docs: `docs/API.md`, D-107, the glossary and the roadmap.
+
+**Test strength:** 39 deliberate bugs were put into the new code, one at a time. All 39 were caught. A few were caught by the source scans only (for example the account checks inside the finishing statement, which the database keys already protect).
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** `0028`, additive.
+**Existing tests changed on purpose:** `tests/approval/broadcast-draft.test.ts` (the exact list of broadcast routes now has the results route) and `apps/api/src/broadcasts-app.test.ts` (`status=sent` is no longer an example of a bad status).
+**Decisions:** D-107 (Proposed). Three open questions.
+**Not done:** the first-broadcast review and the free-plan card rule (both still missing, and both are in CLAUDE.md, rule 4), opens and clicks, a timeout for a long `sending`, rates.
+**Mridu must do:** nothing new for deploy. The migration runs with the database job.
+
 ## Session 106: Marketing delivery (branch `feat/marketing-delivery`)
 
 **Date:** 2026-12-29

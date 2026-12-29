@@ -131,6 +131,7 @@ function makeFakes(
     getUsage: never("read usage"),
     sendBroadcast: never("send a broadcast"),
     enqueueMarketing: never("queue marketing mail"),
+    getBroadcastResults: never("read broadcast results"),
     get: never("read an email"),
     list: never("list emails"),
     listContacts: never("list contacts"),
@@ -379,6 +380,16 @@ describe("GET /v1/broadcasts", () => {
     ]);
   });
 
+  it.each(["draft", "discarded", "sending", "sent"])(
+    "passes the status %s on to core",
+    async (status) => {
+      const fakes = makeFakes();
+      const response = await call(fakes, `/v1/broadcasts?status=${status}`);
+      expect(response.status).toBe(200);
+      expect(fakes.lists).toEqual([{ status }]);
+    },
+  );
+
   it("gives nothing extra to core when there is no query", async () => {
     const fakes = makeFakes();
     await call(fakes, "/v1/broadcasts");
@@ -396,7 +407,7 @@ describe("GET /v1/broadcasts", () => {
   it.each([
     "limit=abc",
     "limit=1&limit=2",
-    "status=sent",
+    "status=done",
     "since=yesterday",
     "since=2026-02-30T00:00:00Z",
     "nonsense=1",

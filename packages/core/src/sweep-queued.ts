@@ -9,6 +9,7 @@ import {
   messages,
   or,
 } from "@altsend/db";
+import { finishBroadcastsOfMessages } from "./broadcast-results.js";
 
 // The sweep finds transactional messages that are saved and still `queued`, that nobody has
 // claimed, and that no job has reached for a while. The queue cannot be asked what it holds, so
@@ -96,7 +97,7 @@ export async function failStuckClaims(
   input: { olderThan: Date; limit: number; stream?: SweepStream },
 ): Promise<QueuedMessage[]> {
   checkWholeNumber(input.limit, "The limit");
-  return db.transaction(async (tx) => {
+  const failed = await db.transaction(async (tx) => {
     const stuck = and(
       eq(messages.stream, input.stream ?? "transactional"),
       eq(messages.status, "queued"),
@@ -136,4 +137,9 @@ export async function failStuckClaims(
     }
     return failed;
   });
+  // A failed marketing email can be the last one of its broadcast (D-107).
+  if ((input.stream ?? "transactional") === "marketing") {
+    await finishBroadcastsOfMessages(db, failed);
+  }
+  return failed;
 }

@@ -14,6 +14,7 @@ import type {
   GetActivityEntryResult,
   GetApprovalResult,
   GetBroadcastResult,
+  GetBroadcastResultsResult,
   GetContactResult,
   GetDomainRecordsResult,
   GetDomainResult,
@@ -99,6 +100,11 @@ export type AppDeps = {
   ) => Promise<CreateBroadcastDraftResult>;
   listBroadcasts: (caller: KeyCaller, input: ListBroadcastsInput) => Promise<ListBroadcastsResult>;
   getBroadcast: (caller: KeyCaller, input: { broadcastId: string }) => Promise<GetBroadcastResult>;
+  // What happened to the emails of one broadcast (D-107). It only reads.
+  getBroadcastResults: (
+    caller: KeyCaller,
+    input: { broadcastId: string },
+  ) => Promise<GetBroadcastResultsResult>;
   updateBroadcast: (
     caller: KeyCaller,
     input: UpdateBroadcastDraftInput,
@@ -344,7 +350,7 @@ const listBroadcastsQuery = z.strictObject({
     .regex(/^\d{1,4}$/, "must be a whole number")
     .optional(),
   cursor: z.string().max(200).optional(),
-  status: z.enum(["draft", "discarded", "sending"]).optional(),
+  status: z.enum(["draft", "discarded", "sending", "sent"]).optional(),
   since: queryTime.optional(),
   until: queryTime.optional(),
 });
@@ -1594,6 +1600,19 @@ export function createApp(deps: AppDeps) {
     const found = await deps.getBroadcast(auth.caller, { broadcastId: id });
     if (!found.ok) return reply(c, found.error);
     return c.json(found.broadcast, 200);
+  });
+
+  // What happened to the emails of a broadcast (D-107): how many are in each state, and why the
+  // failed ones failed. It reads only, so it needs the read scope and writes nothing.
+  app.get("/v1/broadcasts/:id/results", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("broadcasts:read")) return reply(c, READ_BROADCASTS_SCOPE);
+    const id = c.req.param("id");
+    if (!BROADCAST_ID.test(id)) return reply(c, BROADCAST_NOT_FOUND);
+    const found = await deps.getBroadcastResults(auth.caller, { broadcastId: id });
+    if (!found.ok) return reply(c, found.error);
+    return c.json(found.results, 200);
   });
 
   // Changes a draft (D-101). Only the fields that are sent change. A change makes a new revision.

@@ -238,13 +238,20 @@ describe("deliverMarketingMessage", () => {
         .select()
         .from(activityLogEntries)
         .where(eq(activityLogEntries.accountId, s.accountId));
-      expect(entries).toHaveLength(1);
-      expect(entries[0]).toMatchObject({
+      // The only email of the broadcast ended, so the broadcast ended too (D-107).
+      expect(entries.map((e) => e.action).sort()).toEqual(["broadcast.sent", "message.sent"]);
+      expect(entries.find((e) => e.action === "message.sent")).toMatchObject({
         actorType: "system",
         actorId: null,
         action: "message.sent",
         targetType: "message",
         targetId: message.id,
+      });
+      expect(entries.find((e) => e.action === "broadcast.sent")).toMatchObject({
+        actorType: "system",
+        actorId: null,
+        targetType: "broadcast",
+        targetId: s.broadcast.id,
       });
       const text = JSON.stringify(entries);
       expect(text).not.toContain("@example.org");
@@ -395,7 +402,8 @@ describe("deliverMarketingMessage", () => {
         .select()
         .from(activityLogEntries)
         .where(eq(activityLogEntries.accountId, s.accountId));
-      expect(entries.map((e) => e.action)).toEqual(["message.failed"]);
+      // The only email of the broadcast ended, so the broadcast ended too (D-107).
+      expect(entries.map((e) => e.action).sort()).toEqual(["broadcast.sent", "message.failed"]);
     });
   });
 

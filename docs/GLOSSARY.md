@@ -13,6 +13,7 @@
 | Approval request | One row that asks a person to approve one action. It is `pending`, `approved` or `rejected`, and it is used once. It names its subject by ID, never by address. |
 | Auto-pause | Automatic stop of one stream when its bounce or complaint rate is too high. Numbers live in `packages/safeguards`. |
 | Broadcast | One marketing email sent to many contacts. A person approves it. ID prefix `bct_`. |
+| Broadcast status | `draft`, `discarded`, `sending` (the approved send saved the emails) or `sent` (no email of it is still queued: each was handed to SES or failed). `sent` does not mean that every email arrived (D-107). |
 | List | A name for a group of contacts (D-103). It holds no consent: a person on a list gets marketing mail only with a stored opt-in and no suppression. A broadcast can name one list. The name is unique in an account, in any case. Deleting a list needs an approval, and the contacts stay. |
 | Broadcast draft | A broadcast that is prepared and not sent (D-101). It has a name, a sender, a subject and a body. Each change makes a new revision, and an approval is for one revision. Status `draft`, or `discarded` for one that was dropped. |
 | Hold | A send that waits for a person to release it. Never applies to transactional mail. |

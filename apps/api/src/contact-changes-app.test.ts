@@ -100,6 +100,7 @@ function makeFakes(
     getUsage: never("read usage"),
     sendBroadcast: never("send a broadcast"),
     enqueueMarketing: never("queue marketing mail"),
+    getBroadcastResults: never("read broadcast results"),
     importContacts:
       options.importContacts ??
       (async (who, input): Promise<ImportContactsResult> => {
