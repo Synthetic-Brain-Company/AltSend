@@ -21,7 +21,12 @@
   // outside this file.
   "r2_buckets": [{ "binding": "BODIES", "bucket_name": "altsend-bodies" }],
   "queues": {
-    "producers": [{ "binding": "TRANSACTIONAL_QUEUE", "queue": "altsend-transactional" }]
+    // The marketing queue is separate, so a large broadcast never delays a password reset (D-105).
+    // Mridu makes the queue by hand in Cloudflare before the first deploy.
+    "producers": [
+      { "binding": "TRANSACTIONAL_QUEUE", "queue": "altsend-transactional" },
+      { "binding": "MARKETING_QUEUE", "queue": "altsend-marketing" }
+    ]
   },
   // The database, through Hyperdrive (D-041). Mridu makes the Hyperdrive config by hand in
   // Cloudflare, with query caching OFF, so a cached answer never reaches another account. The

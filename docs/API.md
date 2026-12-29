@@ -1461,7 +1461,7 @@ Discards a draft. Scope: `broadcasts:write` (D-101). The row stays with the stat
 
 ## `POST /v1/broadcasts/{id}/request-send`
 
-Asks a person to approve sending a draft. Scope: `broadcasts:write` (D-101, D-098). **This route cannot send, and it cannot approve.** It saves a request of the kind `broadcast_send` for exactly this revision and answers `202 Accepted`. A person who is an owner or an admin decides, in the dashboard (not built yet). **Nothing sends a broadcast yet.** The send is a later piece. It will use this approval, once.
+Asks a person to approve sending a draft. Scope: `broadcasts:write` (D-101, D-098). **This route cannot send, and it cannot approve.** It saves a request of the kind `broadcast_send` for exactly this revision and answers `202 Accepted`. A person who is an owner or an admin decides, in the dashboard (not built yet). `POST /v1/broadcasts/{id}/send` uses this approval, once.
 
 Before it saves a request, it checks that a person could approve something real:
 
@@ -1493,12 +1493,59 @@ A key whose `approvalMode` is `blocked` cannot ask (D-100): the answer is `409 a
 | 403 | `key_paused` | The key is paused. |
 | 403 | `missing_scope` | The key has no `broadcasts:write` scope. This is checked before the ID. |
 | 404 | `broadcast_not_found` | No broadcast with this ID in your account. The `field` is `id`. |
-| 409 | `broadcast_not_draft` | The broadcast was discarded. |
+| 409 | `broadcast_not_draft` | The broadcast was discarded, or it is already sending. |
 | 403 | `sender_domain_not_verified` | The domain of the sender is not verified. Finish the domain setup, or change the sender. The `field` is `senderId`. |
 | 409 | `broadcast_no_recipients` | Nobody has a stored opt-in and no suppression. |
 | 409 | `approval_required` | The key is in the mode `blocked` and may not ask a person. |
 | 429 | `key_limit_reached` | The key used its daily limit (D-100). |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `POST /v1/broadcasts/{id}/send`
+
+Sends a draft that a person approved. Scope: `broadcasts:send` (D-105). The request has **no body**: a body is not read, so it cannot change what is sent. The draft, its revision and the approval decide everything.
+
+**A key can only send what a person approved for exactly this draft and this revision.** First the key asks with `POST /v1/broadcasts/{id}/request-send`. An owner or an admin approves it. Then the key calls this route. The approval is used once. If the draft is edited after the approval, it has a new revision and needs a new approval. An approval for another broadcast does not work. The scope is only the right to *call* this route, and it never replaces the approval.
+
+**What it does.** In one transaction it:
+
+1. Locks the draft, and checks that it is still a draft.
+2. Checks that the domain of the sender is `verified`, and that the marketing stream is not paused. A pause of the transactional stream does not stop it.
+3. Uses the approval (D-098).
+4. Saves one queued email of the marketing stream for each contact with a stored opt-in and no suppression. With a list, only the people on the list (D-103).
+5. Sets the status of the broadcast to `sending`, and writes the activity log.
+
+If anything fails, nothing is kept and the approval is free again. After the transaction, the door puts the saved emails on the marketing queue in batches of 100, and answers. **This route never calls SES and never waits for it.**
+
+**Answer: `202 Accepted`.**
+
+```json
+{
+  "id": "bct_...",
+  "revision": 1,
+  "status": "sending",
+  "recipients": 1204,
+  "queued": true
+}
+```
+
+- `recipients` is how many emails were saved. It is the number that was found at the moment of the send, so it can differ from the number that the person saw when they approved.
+- `queued` is `false` when the emails were saved but the queue did not take them. The emails stay saved. Do not call this route again: the approval is used, and the answer would be `409 broadcast_not_draft`. A later piece re-queues emails that nobody picked up (D-106).
+- The delivery of these emails to SES is a later piece (D-106). Until then they stay `queued`.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `key_paused` | The key is paused. |
+| 403 | `missing_scope` | The key has no `broadcasts:send` scope. This is checked before the ID. |
+| 404 | `broadcast_not_found` | No broadcast with this ID in your account. The `field` is `id`. |
+| 409 | `broadcast_not_draft` | The broadcast was discarded, or it is already sending. |
+| 409 | `approval_required` | No person approved this draft and this revision, the approval is still pending, it was rejected, or it was used. A key in the mode `blocked` also gets this. |
+| 403 | `sender_domain_not_verified` | The domain of the sender is not verified. The `field` is `senderId`. |
+| 409 | `stream_paused` | The marketing stream is paused. A person lifts the pause. |
+| 409 | `broadcast_no_recipients` | Nobody has a stored opt-in and no suppression now. The approval is not used. |
+| 429 | `key_limit_reached` | The key used its daily limit (D-100). |
 
 ## `POST /v1/lists`
 

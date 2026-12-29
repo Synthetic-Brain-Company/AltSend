@@ -47,6 +47,7 @@ import {
   requestBroadcastSendAs,
   revokeKeyAs,
   searchEventsAs,
+  sendBroadcastAs,
   sendTransactionalAs,
   unsubscribeByMessage,
   updateBroadcastDraftAs,
@@ -122,6 +123,8 @@ async function unsubscribe(
   }
 }
 
+// The most messages that one call of the queue takes (a Cloudflare Queues limit).
+const QUEUE_BATCH_LIMIT = 100;
 const UNSUBSCRIBE_PREFIX = "/unsubscribe";
 
 export default {
@@ -177,6 +180,15 @@ export default {
           };
         }
         return getUsageAs(db, caller, { ...input, limit });
+      },
+      sendBroadcast: (caller, input) => sendBroadcastAs(db, caller, input),
+      enqueueMarketing: async (jobs) => {
+        // The queue takes at most 100 messages in one call.
+        for (let start = 0; start < jobs.length; start += QUEUE_BATCH_LIMIT) {
+          await env.MARKETING_QUEUE.sendBatch(
+            jobs.slice(start, start + QUEUE_BATCH_LIMIT).map((body) => ({ body })),
+          );
+        }
       },
       createList: (caller, input) => createListAs(db, caller, input),
       listLists: (caller, input) => listListsAs(db, caller, input),

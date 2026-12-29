@@ -91,7 +91,7 @@ const notFound = () =>
 const notDraft = () =>
   fail(
     "broadcast_not_draft",
-    "This broadcast was discarded. Only a draft can be changed, discarded or sent for approval. Make a new draft.",
+    "This broadcast is not a draft: it was discarded, or it is already sending. Only a draft can be changed, discarded or sent for approval. Make a new draft.",
     "id",
   );
 const noList = () =>
@@ -571,6 +571,8 @@ export async function discardBroadcastAs(
       .from(broadcasts)
       .where(and(eq(broadcasts.accountId, accountId), eq(broadcasts.id, input.broadcastId)));
     if (!row) return notFound();
+    // A broadcast that is sending cannot be dropped. Only a discarded one answers "no change".
+    if (row.status !== "discarded") return notDraft();
     return { ok: true, changed: false, broadcast: row };
   });
 }
@@ -587,25 +589,29 @@ async function countAudience(
   const [row] = await db
     .select({ people: count() })
     .from(contacts)
-    .where(
-      and(
-        eq(contacts.accountId, accountId),
-        eq(contacts.subscriptionStatus, "subscribed"),
-        listId === null
-          ? undefined
-          : sql`exists (
+    .where(audienceCondition(accountId, listId));
+  return row?.people ?? 0;
+}
+
+// The rule for who a broadcast reaches. The count above and the send (D-105) both use it, so the
+// number that a person approved is the number that the send looks for.
+export function audienceCondition(accountId: string, listId: string | null) {
+  return and(
+    eq(contacts.accountId, accountId),
+    eq(contacts.subscriptionStatus, "subscribed"),
+    listId === null
+      ? undefined
+      : sql`exists (
               select 1 from ${listMembers} lm
               where lm.account_id = ${contacts.accountId}
                 and lm.contact_id = ${contacts.id}
                 and lm.list_id = ${listId}
             )`,
-        sql`not exists (
+    sql`not exists (
           select 1 from suppressions s
           where s.account_id = ${contacts.accountId} and s.email = ${contacts.email}
         )`,
-      ),
-    );
-  return row?.people ?? 0;
+  );
 }
 
 export type RequestBroadcastSendResult =

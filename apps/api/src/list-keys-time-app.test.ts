@@ -129,6 +129,12 @@ function makeFakes(options: { caller?: KeyCaller; listKeys?: AppDeps["listKeys"]
     getUsage: async () => {
       throw new Error("This test must not read usage.");
     },
+    sendBroadcast: async () => {
+      throw new Error("This test must not send a broadcast.");
+    },
+    enqueueMarketing: async () => {
+      throw new Error("This test must not queue marketing mail.");
+    },
     listBroadcasts: async () => {
       throw new Error("This test must not list broadcasts.");
     },

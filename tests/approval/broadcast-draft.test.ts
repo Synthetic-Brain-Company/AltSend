@@ -39,11 +39,15 @@ describe("a broadcast draft cannot send mail", () => {
     expect(code).not.toMatch(/enqueue|queue|\.send\(|sendEmail|@altsend\/email|\bses\b/i);
   });
 
-  it("opens an approval request of the kind broadcast_send in one place, and uses none", () => {
-    expect(where(/kind:\s*"broadcast_send"/)).toEqual(["packages/core/src/broadcasts.ts"]);
+  it("opens an approval request of the kind broadcast_send in one place, and uses it in one other", () => {
+    // The draft code opens the request. The send code (D-105) uses it. No other code does either.
+    expect(where(/kind:\s*"broadcast_send"/).sort()).toEqual([
+      "packages/core/src/broadcast-send.ts",
+      "packages/core/src/broadcasts.ts",
+    ]);
     expect(
       where(/useApproval\(/).filter((file) => read(join(root, file)).includes("broadcast_send")),
-    ).toEqual([]);
+    ).toEqual(["packages/core/src/broadcast-send.ts"]);
     expect(
       where(/decideApprovalAs/).filter((file) => !file.startsWith("packages/core/src/")),
     ).toEqual([]);
@@ -76,7 +80,7 @@ describe("a broadcast draft cannot send mail", () => {
     expect(count).toContain("from suppressions");
   });
 
-  it("has these broadcast routes and no route that sends, approves or releases", () => {
+  it("has these broadcast routes, one route that sends an approved draft, and none that approves or releases", () => {
     const app = read(join(root, "apps/api/src/app.ts"));
     const routes = [...app.matchAll(/app\.(get|post|put|patch|delete|all)\(\s*"([^"]+)"/g)].map(
       (match) => `${match[1]?.toUpperCase()} ${match[2]}`,
@@ -89,19 +93,21 @@ describe("a broadcast draft cannot send mail", () => {
       "PATCH /v1/broadcasts/:id",
       "POST /v1/broadcasts",
       "POST /v1/broadcasts/:id/request-send",
+      "POST /v1/broadcasts/:id/send",
     ]);
   });
 
-  it("has scopes to read and write drafts, and no scope that sends or approves", () => {
+  it("has scopes to read, write and send, and no scope that approves or releases", () => {
     const keys = read(join(root, "packages/core/src/api-keys.ts"));
     const list = keys.slice(keys.indexOf("API_KEY_SCOPES = ["), keys.indexOf("] as const"));
     expect(list).toContain('"broadcasts:read"');
     expect(list).toContain('"broadcasts:write"');
-    expect(list).not.toMatch(/broadcasts:(send|approve|release)/);
+    expect(list).toContain('"broadcasts:send"');
+    expect(list).not.toMatch(/broadcasts:(approve|release)/);
     expect(list).not.toMatch(/approv\w*:(write|decide|approve|reject)/);
   });
 
-  it("does not send to a contact from broadcast code: no marketing send exists yet", () => {
+  it("does not deliver to a contact from broadcast code: the delivery Workers know no broadcast yet", () => {
     const mentions = where(/\bbroadcasts?\b/i).filter((file) => !file.endsWith(".d.ts"));
     expect(mentions.filter((file) => file.startsWith("apps/pipeline/"))).toEqual([]);
     expect(mentions.filter((file) => file.startsWith("apps/edge/"))).toEqual([]);

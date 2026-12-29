@@ -125,6 +125,8 @@ function makeFakes(
     removeListContact: never("remove a contact from a list"),
     listListContacts: never("list the contacts of a list"),
     getUsage: never("read usage"),
+    sendBroadcast: never("send a broadcast"),
+    enqueueMarketing: never("queue marketing mail"),
     listBroadcasts: never("list broadcasts"),
     getBroadcast: never("read a broadcast"),
     updateBroadcast: never("change a broadcast"),
