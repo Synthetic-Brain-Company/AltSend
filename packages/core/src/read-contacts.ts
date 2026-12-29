@@ -1,4 +1,4 @@
-import { and, contacts, type Db, desc, eq, sql } from "@altsend/db";
+import { and, contacts, type Db, desc, eq, gte, lt, sql } from "@altsend/db";
 import type { KeyCaller } from "./api-keys.js";
 import { encodeCursor, readPage, timeText } from "./cursor.js";
 import type { ServiceError } from "./send-transactional.js";
@@ -20,6 +20,10 @@ export type ListContactsInput = {
   // The `nextCursor` of the page before.
   cursor?: string;
   subscriptionStatus?: ContactRead["subscriptionStatus"];
+  // Only contacts made at or after this time.
+  since?: Date;
+  // Only contacts made before this time.
+  until?: Date;
 };
 
 export type ListContactsResult =
@@ -65,6 +69,8 @@ export async function listContactsAs(
         input.subscriptionStatus === undefined
           ? undefined
           : eq(contacts.subscriptionStatus, input.subscriptionStatus),
+        input.since === undefined ? undefined : gte(contacts.createdAt, input.since),
+        input.until === undefined ? undefined : lt(contacts.createdAt, input.until),
         after === null
           ? undefined
           : sql`(${contacts.createdAt}, ${contacts.id}) < (${after.time}::timestamptz, ${after.id})`,

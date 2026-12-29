@@ -145,6 +145,8 @@ const listContactsQuery = z.strictObject({
     .optional(),
   cursor: z.string().max(200).optional(),
   subscriptionStatus: z.enum(["never_subscribed", "subscribed", "unsubscribed"]).optional(),
+  since: queryTime.optional(),
+  until: queryTime.optional(),
 });
 
 // The query of GET /v1/streams/pauses (D-069). The same rules as the other lists.
@@ -598,11 +600,13 @@ export function createApp(deps: AppDeps) {
     }
     const query = readQuery(new URL(c.req.url).searchParams, listContactsQuery);
     if (!query.ok) return reply(c, query.error);
-    const { limit, cursor, subscriptionStatus } = query.data;
+    const { limit, cursor, subscriptionStatus, since, until } = query.data;
     const page = await deps.listContacts(auth.caller, {
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
       ...(subscriptionStatus === undefined ? {} : { subscriptionStatus }),
+      ...(since === undefined ? {} : { since: new Date(since) }),
+      ...(until === undefined ? {} : { until: new Date(until) }),
     });
     if (!page.ok) return reply(c, page.error);
     return c.json({ data: page.contacts, nextCursor: page.nextCursor }, 200);
