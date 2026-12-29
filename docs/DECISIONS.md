@@ -2,6 +2,42 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-107: Broadcast results: the end of a broadcast and what happened to its emails
+
+**Date:** 2026-12-29
+**Status:** Proposed. Fifth of five pieces that Mridu asked for with "Pick next five". It starts from marketing delivery (D-106). Please review once.
+
+**Why.** After the send (D-105) and the delivery (D-106), a broadcast stayed `sending` for ever, and nobody could see how many emails were delivered, bounced or failed.
+
+**What it does**
+- **A new broadcast status, `sent`** (migration `0028`, one additive statement: `ALTER TYPE ... ADD VALUE 'sent'`). A broadcast turns from `sending` to `sent` when **no email of it is still `queued`**: each one was handed to SES, or it failed. This is checked after every email that reaches its end in the marketing delivery job, after a repeat job for an email that is not queued any more (so a broadcast that a failed call left open is finished by the next job), and after the sweep fails a stuck marketing claim (D-036).
+- **One statement, safe to repeat.** `finishBroadcastOfMessage` (`packages/core/src/broadcast-results.ts`) moves only a broadcast that is `sending`, in the account of the email, and only when no email of it is queued. The activity log gets one `broadcast.sent` entry, by the system, in the same transaction. Two last emails that finish at the same moment write one entry.
+- **`GET /v1/broadcasts/{id}/results`** (scope `broadcasts:read`): counts of the emails by state (`queued`, `sent`, `delivered`, `bounced`, `complained`, `failed`), the number of recipients, and the failure codes with their counts. It reads only, and it is not written to the activity log (D-054). Another account's broadcast answers `404`, the same as an unknown one.
+- **The list filter** `status` now accepts `sent`.
+
+**What `sent` means.** It means that SES took every email that could go, and the others failed. It does **not** mean that every email arrived. A bounce or a complaint comes later and changes the email, never the broadcast.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** Nothing here sends or releases anything. The route reads. The status change only moves `sending` to `sent`, and no route, key or tool can call it: only the marketing delivery job and the marketing sweep do (a source test checks it).
+- **Transactional mail is never held.** The finish code runs only for marketing emails. The transactional delivery code and the transactional sweep never call it (a source test checks it).
+
+**Old tests changed on purpose.** `tests/approval/broadcast-draft.test.ts` lists the exact broadcast routes. It now lists `GET /v1/broadcasts/:id/results`, a read route, and nothing else. `apps/api/src/broadcasts-app.test.ts` used `status=sent` as its example of a bad status. `sent` is a real status now, so the example is `status=done`, and a new check shows that each of the four statuses reaches core.
+
+**Not done**
+- **The first-broadcast review and the free-plan card rule (CLAUDE.md, rule 4) are still not built.** Today a person approves every broadcast (D-098, D-101), but nothing stops a brand-new account from sending its first broadcast with that one approval, and nothing asks a free account for a card. Both need plans and billing (Polar), which are not built.
+- Opens and clicks. Apple Mail Privacy Protection and link scanners fake them (CLAUDE.md, Gotchas), so they need their own decision.
+- A timeout for a broadcast that stays `sending` for days (for example behind a long pause). It stays `sending` until its emails move.
+- Rates (a bounce rate or a complaint rate) in the answer. The counts are there to work them out.
+
+**Known limits**
+- The check after each email reads the emails of one broadcast until it finds a queued one. While many remain queued, that is fast. It is one extra statement for each email that ends.
+- A broadcast that was `sending` before this release, with all emails already sent, turns `sent` when the next job touches one of its emails, not at once.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should `sent` wait for delivery news (delivered or bounced) before it turns `sent`? Default: no. It means "all handed to SES or failed", so a late bounce cannot move it back.
+2. Should the answer show rates (bounced / recipients) too? Default: no, only counts.
+3. Should a broadcast that stays `sending` for more than some days be marked in some way? Default: no.
+
 ## D-106: Marketing delivery: the queued broadcast emails go to SES
 
 **Date:** 2026-12-29

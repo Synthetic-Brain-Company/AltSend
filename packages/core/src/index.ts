@@ -47,6 +47,13 @@ export {
   serializeBody,
 } from "./body-store.js";
 export {
+  type BroadcastResults,
+  finishBroadcastOfMessage,
+  finishBroadcastsOfMessages,
+  type GetBroadcastResultsResult,
+  getBroadcastResultsAs,
+} from "./broadcast-results.js";
+export {
   type SendBroadcastInput,
   type SendBroadcastResult,
   sendBroadcastAs,

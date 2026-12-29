@@ -150,6 +150,9 @@ function makeFakes(
     enqueueMarketing: async () => {
       throw new Error("This test must not queue marketing mail.");
     },
+    getBroadcastResults: async () => {
+      throw new Error("This test must not read broadcast results.");
+    },
     listBroadcasts: async () => {
       throw new Error("This test must not list broadcasts.");
     },

@@ -80,7 +80,7 @@ describe("a broadcast draft cannot send mail", () => {
     expect(count).toContain("from suppressions");
   });
 
-  it("has these broadcast routes, one route that sends an approved draft, and none that approves or releases", () => {
+  it("has these broadcast routes, one route that sends an approved draft, one read route for results, and none that approves or releases", () => {
     const app = read(join(root, "apps/api/src/app.ts"));
     const routes = [...app.matchAll(/app\.(get|post|put|patch|delete|all)\(\s*"([^"]+)"/g)].map(
       (match) => `${match[1]?.toUpperCase()} ${match[2]}`,
@@ -90,6 +90,7 @@ describe("a broadcast draft cannot send mail", () => {
       "DELETE /v1/broadcasts/:id",
       "GET /v1/broadcasts",
       "GET /v1/broadcasts/:id",
+      "GET /v1/broadcasts/:id/results",
       "PATCH /v1/broadcasts/:id",
       "POST /v1/broadcasts",
       "POST /v1/broadcasts/:id/request-send",

@@ -12,6 +12,7 @@ import {
 } from "@altsend/db";
 import { buildRawMime } from "@altsend/email";
 import { checkSenderDomain } from "@altsend/safeguards";
+import { finishBroadcastOfMessage } from "./broadcast-results.js";
 import {
   claimAndSend,
   type DeliverMessageConfig,
@@ -47,6 +48,25 @@ export type DeliverMarketingDeps = Pick<DeliverMessageDeps, "now" | "takeSlot" |
 };
 
 export async function deliverMarketingMessage(
+  db: Db,
+  deps: DeliverMarketingDeps,
+  config: DeliverMessageConfig,
+  input: DeliverMessageInput,
+): Promise<DeliverMessageResult> {
+  const result = await deliverOne(db, deps, config, input);
+  // An email that reached its end can be the last one of its broadcast (D-107). A repeat job for an
+  // email that is not queued any more does the same, so a broadcast that a failed call left open
+  // is finished by the next job that touches it. A held email (`retry`) is still queued, so it
+  // never finishes anything.
+  const ended =
+    result.outcome === "sent" ||
+    result.outcome === "failed" ||
+    (result.outcome === "skipped" && result.reason === "not_queued");
+  if (ended) await finishBroadcastOfMessage(db, input);
+  return result;
+}
+
+async function deliverOne(
   db: Db,
   deps: DeliverMarketingDeps,
   config: DeliverMessageConfig,

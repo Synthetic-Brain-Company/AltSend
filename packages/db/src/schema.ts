@@ -69,7 +69,14 @@ export const keyApprovalMode = pgEnum("key_approval_mode", ["pending_approval", 
 // was dropped by its maker and never sends. Later pieces add the states of a send. Never remove or
 // rename one: rows already hold them.
 // `sending` is set when a person has approved the send and the emails are saved (D-105).
-export const broadcastStatus = pgEnum("broadcast_status", ["draft", "discarded", "sending"]);
+// `sent` is set when no email of the broadcast is still queued (D-107). It means that every email
+// was handed to SES or failed. It does not mean that every email arrived.
+export const broadcastStatus = pgEnum("broadcast_status", [
+  "draft",
+  "discarded",
+  "sending",
+  "sent",
+]);
 export const approvalStatus = pgEnum("approval_status", ["pending", "approved", "rejected"]);
 export const consentSource = pgEnum("consent_source", ["api", "form", "import", "dashboard"]);
 

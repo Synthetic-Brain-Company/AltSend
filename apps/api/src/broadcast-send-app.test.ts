@@ -45,6 +45,9 @@ function makeApp(
       secret === SECRET
         ? { ok: true, caller: options.caller ?? SENDER }
         : { ok: false, error: { code: "invalid_key", message: "The API key is not valid." } },
+    getBroadcastResults: async () => {
+      throw new Error("This test must not read broadcast results.");
+    },
     sendBroadcast:
       options.sendBroadcast ??
       (async (caller, input) => {

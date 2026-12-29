@@ -1410,7 +1410,7 @@ Lists the broadcasts of your account, newest first, one page at a time. Scope: `
 |---|---|
 | `limit` | How many in a page: a whole number from 1 to 100. The default is 20. |
 | `cursor` | The `nextCursor` of the page before. Send it as it is. |
-| `status` | `draft` or `discarded`. Leave it out for both. |
+| `status` | `draft`, `discarded`, `sending` or `sent`. Leave it out for all of them. |
 | `since` | Only broadcasts made at or after this time (UTC, `2026-12-22T09:00:00Z`). |
 | `until` | Only broadcasts made before this time. |
 
@@ -1546,6 +1546,46 @@ If anything fails, nothing is kept and the approval is free again. After the tra
 | 409 | `stream_paused` | The marketing stream is paused. A person lifts the pause. |
 | 409 | `broadcast_no_recipients` | Nobody has a stored opt-in and no suppression now. The approval is not used. |
 | 429 | `key_limit_reached` | The key used its daily limit (D-100). |
+
+## `GET /v1/broadcasts/{id}/results`
+
+Shows what happened to the emails of one broadcast. Scope: `broadcasts:read` (D-107). It only reads. It sends nothing, changes nothing and is not written to the activity log.
+
+**Answer: `200 OK`.**
+
+```json
+{
+  "id": "bct_...",
+  "status": "sent",
+  "recipients": 1200,
+  "counts": {
+    "queued": 0,
+    "sent": 40,
+    "delivered": 1100,
+    "bounced": 20,
+    "complained": 2,
+    "failed": 38
+  },
+  "failures": [
+    { "code": "recipient_suppressed", "count": 30 },
+    { "code": "recipient_not_subscribed", "count": 8 }
+  ]
+}
+```
+
+- `recipients` is every email that the send saved. It is the sum of the six counts. A draft has `0`.
+- `queued`: not handed to SES yet. `sent`: SES took the email and nothing more is known yet. `delivered`, `bounced` and `complained` come from the news that SES sends back (D-037). `failed`: we did not send it. The counts move as news arrives, so read the route again later.
+- `failures` lists why the failed emails failed, the most common first. A code never holds an address or a word of the email.
+- **`status` `sent` does not mean that every email arrived.** The broadcast turns from `sending` to `sent` when no email of it is still `queued`: each one was handed to SES, or it failed. A later bounce or complaint changes the email and the counts, and never the status of the broadcast. A broadcast whose emails are held, for example by a pause of the marketing stream, stays `sending`.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `broadcasts:read` scope. This is checked before the ID. |
+| 404 | `broadcast_not_found` | No broadcast with this ID in your account. A broadcast of another account, and an ID that cannot be one of ours, get the same answer. The `field` is `id`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `POST /v1/lists`
 

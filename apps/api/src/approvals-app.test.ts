@@ -127,6 +127,7 @@ function makeFakes(
     getUsage: never("read usage"),
     sendBroadcast: never("send a broadcast"),
     enqueueMarketing: never("queue marketing mail"),
+    getBroadcastResults: never("read broadcast results"),
     listBroadcasts: never("list broadcasts"),
     getBroadcast: never("read a broadcast"),
     updateBroadcast: never("change a broadcast"),
