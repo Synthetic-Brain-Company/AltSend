@@ -16,6 +16,7 @@ import type {
   DeleteContactResult,
   DeleteListResult,
   DeleteSenderResult,
+  DuplicateBroadcastResult,
   GetActivityEntryResult,
   GetApprovalResult,
   GetBroadcastResult,
@@ -44,6 +45,8 @@ import type {
   ListBroadcastsResult,
   ListConsentsInput,
   ListConsentsResult,
+  ListContactListsInput,
+  ListContactListsResult,
   ListContactsInput,
   ListContactsResult,
   ListDomainsInput,
@@ -62,6 +65,7 @@ import type {
   ListSendersResult,
   ListSuppressionsInput,
   ListSuppressionsResult,
+  PreviewBroadcastResult,
   ReadActivityInput,
   ReadActivityResult,
   RemoveDomainResult,
@@ -131,6 +135,20 @@ export type AppDeps = {
     caller: KeyCaller,
     input: { broadcastId: string },
   ) => Promise<CancelBroadcastResult>;
+  // Copies a broadcast into a new draft (D-116).
+  duplicateBroadcast: (
+    caller: KeyCaller,
+    input: { broadcastId: string; idempotencyKey?: string },
+  ) => Promise<DuplicateBroadcastResult>;
+  // Shows how a broadcast will read. It sends nothing (D-116).
+  previewBroadcast: (
+    caller: KeyCaller,
+    input: { broadcastId: string },
+  ) => Promise<PreviewBroadcastResult>;
+  listContactLists: (
+    caller: KeyCaller,
+    input: ListContactListsInput,
+  ) => Promise<ListContactListsResult>;
   // Queues emails of the marketing stream, one call for the whole send. The door cuts it into
   // batches that the queue takes.
   enqueueMarketing: (jobs: Job[]) => Promise<void>;
@@ -405,6 +423,14 @@ const listBroadcastsQuery = z.strictObject({
     .optional(),
   cursor: z.string().max(200).optional(),
   status: z.enum(["draft", "discarded", "sending", "sent", "cancelled"]).optional(),
+  senderId: z
+    .string()
+    .regex(/^snd_[0-9A-Za-z]{24}$/, "must be a sender ID")
+    .optional(),
+  listId: z
+    .string()
+    .regex(/^lst_[0-9A-Za-z]{24}$/, "must be a list ID")
+    .optional(),
   since: queryTime.optional(),
   until: queryTime.optional(),
 });
@@ -428,6 +454,9 @@ const listListContactsQuery = z.strictObject({
     .optional(),
   cursor: z.string().max(200).optional(),
 });
+
+// The query of GET /v1/contacts/{id}/lists (D-116).
+const listContactListsQuery = listListContactsQuery;
 
 // The query of GET /v1/approvals (D-098). The same rules as the other lists.
 const listApprovalsQuery = z.strictObject({
@@ -1054,6 +1083,37 @@ export function createApp(deps: AppDeps) {
     return c.json({ data: page.contacts, nextCursor: page.nextCursor }, 200);
   });
 
+  // Lists the lists that one contact is on (D-116). It shows list names and counts, no address.
+  app.get("/v1/contacts/:id/lists", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("contacts:read")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot read contacts. Use a key with the contacts:read scope.",
+      });
+    }
+    if (!auth.caller.scopes.includes("lists:read")) return reply(c, READ_LISTS_SCOPE);
+    const id = c.req.param("id");
+    if (!CONTACT_ID.test(id)) {
+      return reply(c, {
+        code: "contact_not_found",
+        message: "No contact with this ID. Check the ID and try again.",
+        field: "id",
+      });
+    }
+    const query = readQuery(new URL(c.req.url).searchParams, listContactListsQuery);
+    if (!query.ok) return reply(c, query.error);
+    const { limit, cursor } = query.data;
+    const page = await deps.listContactLists(auth.caller, {
+      contactId: id,
+      ...(limit === undefined ? {} : { limit: Number(limit) }),
+      ...(cursor === undefined ? {} : { cursor }),
+    });
+    if (!page.ok) return reply(c, page.error);
+    return c.json({ data: page.lists, nextCursor: page.nextCursor }, 200);
+  });
+
   // Reads one contact by its ID (D-059). Only GET is on this path for now. Another method gets
   // the same "no such route" answer as before, because the next pieces (change, delete) will take
   // this path and need no 405 now.
@@ -1672,11 +1732,13 @@ export function createApp(deps: AppDeps) {
     if (!auth.caller.scopes.includes("broadcasts:read")) return reply(c, READ_BROADCASTS_SCOPE);
     const query = readQuery(new URL(c.req.url).searchParams, listBroadcastsQuery);
     if (!query.ok) return reply(c, query.error);
-    const { limit, cursor, status, since, until } = query.data;
+    const { limit, cursor, status, senderId, listId, since, until } = query.data;
     const page = await deps.listBroadcasts(auth.caller, {
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
       ...(status === undefined ? {} : { status }),
+      ...(senderId === undefined ? {} : { senderId }),
+      ...(listId === undefined ? {} : { listId }),
       ...(since === undefined ? {} : { since: new Date(since) }),
       ...(until === undefined ? {} : { until: new Date(until) }),
     });
@@ -1825,6 +1887,44 @@ export function createApp(deps: AppDeps) {
       },
       200,
     );
+  });
+
+  // Copies a broadcast into a new draft (D-116). The copy needs its own approval to send. A repeat
+  // with the same Idempotency-Key gives the first copy.
+  app.post("/v1/broadcasts/:id/duplicate", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("broadcasts:write")) return reply(c, WRITE_BROADCASTS_SCOPE);
+    const id = c.req.param("id");
+    if (!BROADCAST_ID.test(id)) return reply(c, BROADCAST_NOT_FOUND);
+    const idempotencyKey = c.req.header("idempotency-key");
+    if (idempotencyKey !== undefined && !IDEMPOTENCY_KEY.test(idempotencyKey)) {
+      return reply(
+        c,
+        invalidRequest(
+          "The Idempotency-Key must be 1 to 255 visible characters, with no spaces.",
+          "Idempotency-Key",
+        ),
+      );
+    }
+    const made = await deps.duplicateBroadcast(auth.caller, {
+      broadcastId: id,
+      ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
+    });
+    if (!made.ok) return reply(c, made.error);
+    return c.json({ ...made.broadcast, created: made.created }, made.created ? 201 : 200);
+  });
+
+  // Shows how a broadcast will read (D-116). It only reads.
+  app.get("/v1/broadcasts/:id/preview", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("broadcasts:read")) return reply(c, READ_BROADCASTS_SCOPE);
+    const id = c.req.param("id");
+    if (!BROADCAST_ID.test(id)) return reply(c, BROADCAST_NOT_FOUND);
+    const shown = await deps.previewBroadcast(auth.caller, { broadcastId: id });
+    if (!shown.ok) return reply(c, shown.error);
+    return c.json(shown.preview, 200);
   });
 
   // Makes a list, or finds the one that has this name (D-103). Safe to repeat.

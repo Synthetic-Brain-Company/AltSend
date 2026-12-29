@@ -75,6 +75,15 @@ function makeApp(
     cancelBroadcast: async () => {
       throw new Error("The route should not call cancelBroadcast.");
     },
+    duplicateBroadcast: async () => {
+      throw new Error("The route should not call duplicateBroadcast.");
+    },
+    previewBroadcast: async () => {
+      throw new Error("The route should not call previewBroadcast.");
+    },
+    listContactLists: async () => {
+      throw new Error("The route should not call listContactLists.");
+    },
     sendBroadcast:
       options.sendBroadcast ??
       (async (caller, input) => {

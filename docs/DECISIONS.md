@@ -2,6 +2,37 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-116: Broadcast tools: copy, preview, lists of a contact and two filters
+
+**Date:** 2026-12-29
+**Status:** Proposed. Fourth of five pieces that Mridu asked for with "Pick next five". It starts from the branch of piece 3 (D-115).
+
+**Why.** An agent that prepares broadcasts needs four small things that were missing. It cannot make a second broadcast from a first one without sending all the words again. It cannot see a draft the way a reader will. It cannot find the broadcasts of one sender or list. It cannot ask which lists a contact is on. They belong together, so they are one piece.
+
+**What it does**
+- **`POST /v1/broadcasts/{id}/duplicate`** copies a broadcast, of any status, into a new draft. Scope `broadcasts:write`. The name gets ` (copy)`. It supports `Idempotency-Key`.
+- **`GET /v1/broadcasts/{id}/preview`** shows the sender, the subject, the words, whether the domain is verified, and whether the email can be built. Scope `broadcasts:read`. It only reads.
+- **`GET /v1/contacts/{id}/lists`** shows the lists of one contact. It needs `contacts:read` and `lists:read`. It shows no address.
+- **`senderId` and `listId` filters** on `GET /v1/broadcasts`. A sender or a list of another account gives an empty page, the same as the filters on contacts (D-112).
+- No migration and no new package.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** A copy is a plain draft. It has revision 1 and no approval, so nothing that a person approved before covers it. It sends nothing and makes no email. A test copies a broadcast of every status and checks that no approval is made. The preview and the contact read write nothing.
+- **Transactional mail is never held.** None of the four touches a send, a queue or a limit that a send uses. The preview builds the email with the builder of the other stream on purpose: the checks of the address, the name, the subject and the body are the same, and no email with a marketing label is built outside the delivery job. A scan test already guards this, and it was not changed.
+
+**Existing tests changed on purpose (two).**
+- `tests/approval/broadcast-draft.test.ts` and `tests/safeguards/broadcast-filter.test.ts`: each has an exact list of broadcast routes. Both now have `GET /v1/broadcasts/:id/preview` and `POST /v1/broadcasts/:id/duplicate`. Any other new route still fails them.
+
+**Not done**
+- The `broadcastId` on the email answers (D-110, open question 1). It changes the answer of many routes, so it needs its own piece.
+- A visible unsubscribe link in the body, and a preview of it (not built yet).
+- A copy with a new name or a new list in the same call. Make the copy, then change it with `PATCH`.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should the preview show the unsubscribe link? Default: no. The real link is made for each reader at send time.
+2. Should a copy keep the list? Default: yes, as the sender is kept. `PATCH` can change it.
+3. Should a copy of a broadcast that is `sending` be allowed? Default: yes. It only makes a draft.
+
 ## D-115: Cancel a broadcast that is sending
 
 **Date:** 2026-12-29

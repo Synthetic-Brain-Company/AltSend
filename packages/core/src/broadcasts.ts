@@ -118,7 +118,7 @@ const summaryColumns = {
   createdAt: broadcasts.createdAt,
   updatedAt: broadcasts.updatedAt,
 };
-const readColumns = {
+export const readColumns = {
   ...summaryColumns,
   bodyText: broadcasts.bodyText,
   bodyHtml: broadcasts.bodyHtml,
@@ -327,6 +327,10 @@ export type ListBroadcastsInput = {
   // The `nextCursor` of the page before.
   cursor?: string;
   status?: BroadcastStatus;
+  // Only broadcasts of this sender (D-116). A sender of another account gives an empty page.
+  senderId?: string;
+  // Only broadcasts that go to this list (D-116). A list of another account gives an empty page.
+  listId?: string;
   // Only drafts made at or after this time.
   since?: Date;
   // Only drafts made before this time.
@@ -356,6 +360,8 @@ export async function listBroadcastsAs(
       and(
         eq(broadcasts.accountId, caller.accountId),
         input.status === undefined ? undefined : eq(broadcasts.status, input.status),
+        input.senderId === undefined ? undefined : eq(broadcasts.senderId, input.senderId),
+        input.listId === undefined ? undefined : eq(broadcasts.listId, input.listId),
         input.since === undefined ? undefined : gte(broadcasts.createdAt, input.since),
         input.until === undefined ? undefined : lt(broadcasts.createdAt, input.until),
         after === null

@@ -4,6 +4,25 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 116: Broadcast tools (branch `feat/broadcast-tools`)
+
+**Date:** 2026-12-29
+**Scope:** The fourth of five pieces that Mridu asked for with "Pick next five". It starts from the branch of PR 117. Merge them in order, each with a merge commit.
+**Done:**
+- `packages/core/src/broadcast-tools.ts`: `duplicateBroadcastAs` (copy into a new draft, with an Idempotency-Key) and `previewBroadcastAs` (read only).
+- `packages/core/src/lists.ts`: `listContactListsAs`, the lists of one contact.
+- `packages/core/src/broadcasts.ts`: the `senderId` and `listId` filters on the broadcast list.
+- `apps/api`: `POST /v1/broadcasts/{id}/duplicate`, `GET /v1/broadcasts/{id}/preview`, `GET /v1/contacts/{id}/lists`, and the two new query fields.
+- Tests: core database tests (23), route tests (17), a Workers test (5), a source scan (13).
+- Docs: `docs/API.md` and D-116.
+
+**Test strength:** 58 deliberate bugs were put into the new code, one at a time. 52 were caught at once. Six survived. Four needed a new test (an ID that cannot be ours must not reach the database, twice; the preview message must hold none of the words; a full last page must give no cursor), and I added them. Two are equal in effect and stay: the early return for a known Idempotency-Key (the unique-key handler gives the same answer), and the account part of one join (the link table is already limited to the account, and the database forces the same account).
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests changed on purpose (two files):** `tests/approval/broadcast-draft.test.ts` and `tests/safeguards/broadcast-filter.test.ts` (each has an exact route list). See D-116.
+**Decisions:** D-116 (Proposed). Three open questions.
+**Mridu must do:** nothing for deploy.
+
 ## Session 115: Cancel a broadcast (branch `feat/broadcast-cancel`)
 
 **Date:** 2026-12-29
