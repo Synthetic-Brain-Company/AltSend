@@ -1,0 +1,213 @@
+import type {
+  AuthenticateResult,
+  GetStatsInput,
+  GetStatsResult,
+  KeyCaller,
+  StatsView,
+} from "@altsend/core";
+import { describe, expect, it } from "vitest";
+import { type AppDeps, createApp } from "./app.js";
+
+// The stream filter of GET /v1/stats, with every dependency faked (D-090).
+const SECRET = `sk_${"A".repeat(43)}`;
+const READER: KeyCaller = {
+  kind: "key",
+  accountId: "acc_example",
+  keyId: "key_example",
+  scopes: ["emails:read"],
+};
+const OTHER_SCOPES: KeyCaller = { ...READER, scopes: ["emails:send", "domains:read"] };
+const WINDOW = "since=2026-12-10T00:00:00Z&until=2026-12-20T00:00:00.500Z";
+
+const stats: StatsView = {
+  since: new Date("2026-12-10T00:00:00.000Z"),
+  until: new Date("2026-12-20T00:00:00.500Z"),
+  emails: {
+    total: 3,
+    byStatus: { queued: 0, sent: 1, delivered: 2, bounced: 0, complained: 0, failed: 0 },
+  },
+  events: {
+    total: 2,
+    byType: {
+      delivered: 2,
+      hard_bounce: 0,
+      soft_bounce: 0,
+      complaint: 0,
+      reject: 0,
+      delivery_delay: 0,
+    },
+  },
+};
+
+type Fakes = {
+  deps: AppDeps;
+  authenticated: string[];
+  reads: { caller: KeyCaller; input: GetStatsInput }[];
+};
+
+function makeFakes(options: { caller?: KeyCaller; getStats?: AppDeps["getStats"] } = {}): Fakes {
+  const fakes: Fakes = { deps: undefined as unknown as AppDeps, authenticated: [], reads: [] };
+  const caller = options.caller ?? READER;
+  fakes.deps = {
+    maxRequestBytes: 2000,
+    authenticate: async (secret): Promise<AuthenticateResult> => {
+      fakes.authenticated.push(secret);
+      return secret === SECRET
+        ? { ok: true, caller }
+        : { ok: false, error: { code: "invalid_key", message: "The API key is not valid." } };
+    },
+    send: async () => {
+      throw new Error("The stats route must not send.");
+    },
+    enqueue: async () => {
+      throw new Error("The stats route must not queue.");
+    },
+    upsertContact: async () => {
+      throw new Error("The stats route must not write contacts.");
+    },
+    get: async () => {
+      throw new Error("The stats route must not read an email.");
+    },
+    list: async () => {
+      throw new Error("The stats route must not list emails.");
+    },
+    listContacts: async () => {
+      throw new Error("The stats route must not list contacts.");
+    },
+    getContact: async () => {
+      throw new Error("The stats route must not read a contact.");
+    },
+    searchEvents: async () => {
+      throw new Error("The stats route must not search events.");
+    },
+    listDomains: async () => {
+      throw new Error("The stats route must not list domains.");
+    },
+    getDomain: async () => {
+      throw new Error("The stats route must not read a domain.");
+    },
+    listSuppressions: async () => {
+      throw new Error("The stats route must not list suppressions.");
+    },
+    getStreams: async () => {
+      throw new Error("The stats route must not read streams.");
+    },
+    listSenders: async () => {
+      throw new Error("The stats route must not list senders.");
+    },
+    readActivity: async () => {
+      throw new Error("The stats route must not read the activity log.");
+    },
+    listKeys: async () => {
+      throw new Error("The stats route must not list keys.");
+    },
+    listConsents: async () => {
+      throw new Error("The stats route must not list consent records.");
+    },
+    listPauses: async () => {
+      throw new Error("The stats route must not list pauses.");
+    },
+    getSender: async () => {
+      throw new Error("The stats route must not read a sender.");
+    },
+    getSuppression: async () => {
+      throw new Error("The stats route must not read a suppression.");
+    },
+    getKey: async () => {
+      throw new Error("The stats route must not read a key.");
+    },
+    getPause: async () => {
+      throw new Error("The stats route must not read a pause.");
+    },
+    getEvent: async () => {
+      throw new Error("The stats route must not read an event.");
+    },
+    getActivityEntry: async () => {
+      throw new Error("The stats route must not read an activity entry.");
+    },
+    getStats:
+      options.getStats ??
+      (async (who, input): Promise<GetStatsResult> => {
+        fakes.reads.push({ caller: who, input });
+        return { ok: true, stats };
+      }),
+  };
+  return fakes;
+}
+
+const call = (
+  fakes: Fakes,
+  query = `?${WINDOW}`,
+  init: { method?: string; auth?: string | null } = {},
+) =>
+  createApp(fakes.deps).request(`/v1/stats${query}`, {
+    method: init.method ?? "GET",
+    headers: init.auth === null ? {} : { authorization: init.auth ?? `Bearer ${SECRET}` },
+  });
+
+const DOMAIN = "dom_abcdefghijklmnopqrstuvwx";
+
+describe("GET /v1/stats for one stream", () => {
+  it.each(["transactional", "marketing"])(
+    "gives core the stream %s with the two times",
+    async (stream) => {
+      const fakes = makeFakes();
+      const response = await call(fakes, `?${WINDOW}&stream=${stream}`);
+      expect(response.status).toBe(200);
+      expect(fakes.reads).toEqual([
+        {
+          caller: READER,
+          input: {
+            since: new Date("2026-12-10T00:00:00.000Z"),
+            until: new Date("2026-12-20T00:00:00.500Z"),
+            stream,
+          },
+        },
+      ]);
+    },
+  );
+
+  it("gives core no stream when none is sent", async () => {
+    const fakes = makeFakes();
+    await call(fakes);
+    expect(fakes.reads[0]?.input).not.toHaveProperty("stream");
+  });
+
+  it("works with the domain ID", async () => {
+    const fakes = makeFakes();
+    await call(fakes, `?${WINDOW}&domainId=${DOMAIN}&stream=marketing`);
+    expect(fakes.reads[0]?.input).toMatchObject({ domainId: DOMAIN, stream: "marketing" });
+  });
+
+  it("checks the scope before it reads the query", async () => {
+    const fakes = makeFakes({ caller: OTHER_SCOPES });
+    const response = await call(fakes, `?${WINDOW}&stream=marketing`);
+    expect(response.status).toBe(403);
+    expect(fakes.reads).toEqual([]);
+  });
+
+  it.each([
+    ["nonsense", "stream=nonsense"],
+    ["a name in capitals", "stream=Marketing"],
+    ["a name with a space after it", "stream=marketing%20"],
+    ["a name with text after it", "stream=marketing_extra"],
+    ["an empty value", "stream="],
+    ["both names in one value", "stream=transactional,marketing"],
+    ["a field that comes twice", "stream=marketing&stream=transactional"],
+  ])("answers 400 invalid_request for %s, and asks core nothing", async (_name, query) => {
+    const fakes = makeFakes();
+    const response = await call(fakes, `?${WINDOW}&${query}`);
+    expect(response.status).toBe(400);
+    const body = (await response.json()) as { error: { code: string; field?: string } };
+    expect(body.error.code).toBe("invalid_request");
+    expect(body.error.field).toBe("stream");
+    expect(fakes.reads).toEqual([]);
+  });
+
+  it("still answers 400 for a window that is missing", async () => {
+    const fakes = makeFakes();
+    const response = await call(fakes, "?stream=marketing");
+    expect(response.status).toBe(400);
+    expect(fakes.reads).toEqual([]);
+  });
+});

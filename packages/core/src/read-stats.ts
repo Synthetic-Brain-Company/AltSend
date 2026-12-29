@@ -52,6 +52,8 @@ export type GetStatsInput = {
   // Only the emails sent from this domain, and their events (D-087). A domain of another account
   // matches nothing, so every number is 0.
   domainId?: string;
+  // Only the emails of this stream, and their events (D-090). It works with `domainId`.
+  stream?: "transactional" | "marketing";
 };
 
 export type GetStatsResult = { ok: true; stats: StatsView } | { ok: false; error: ServiceError };
@@ -110,6 +112,7 @@ export async function getStatsAs(
           gte(messages.createdAt, input.since),
           lt(messages.createdAt, input.until),
           input.domainId === undefined ? undefined : eq(messages.domainId, input.domainId),
+          input.stream === undefined ? undefined : eq(messages.stream, input.stream),
         ),
       )
       .groupBy(messages.status),
@@ -121,10 +124,11 @@ export async function getStatsAs(
           eq(emailEvents.accountId, caller.accountId),
           gte(emailEvents.occurredAt, input.since),
           lt(emailEvents.occurredAt, input.until),
-          // An event has no domain of its own: it counts if its email was sent from the domain.
-          // The emails are looked up in the caller's account only. The event query is already in
-          // the account, so this check cannot change an answer. It is a second lock.
-          input.domainId === undefined
+          // An event has no domain and no stream of its own: it counts if its email was sent from
+          // the domain and in the stream that were asked for. The emails are looked up in the
+          // caller's account only. The event query is already in the account, so this check cannot
+          // change an answer. It is a second lock.
+          input.domainId === undefined && input.stream === undefined
             ? undefined
             : inArray(
                 emailEvents.messageId,
@@ -134,7 +138,10 @@ export async function getStatsAs(
                   .where(
                     and(
                       eq(messages.accountId, caller.accountId),
-                      eq(messages.domainId, input.domainId),
+                      input.domainId === undefined
+                        ? undefined
+                        : eq(messages.domainId, input.domainId),
+                      input.stream === undefined ? undefined : eq(messages.stream, input.stream),
                     ),
                   ),
               ),

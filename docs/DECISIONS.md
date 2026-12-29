@@ -2,6 +2,27 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-090: The numbers of one stream, `stream` on the stats
+
+**Date:** 2026-12-29
+**Status:** Proposed. Mridu said "Pick next five". This is the third of five stacked pieces (seventh round). Please review once.
+
+**What it does.** `GET /v1/stats` (D-062, D-087) counts the emails and the events of the account, and of one domain if `domainId` is sent. A customer could not ask "how did my marketing mail do, apart from my receipts and password resets?". This adds one optional query field, `stream`, with the value `transactional` or `marketing`. The emails and the events are then those of that stream only. It works with `domainId`. The contract is in `docs/API.md`. The change is in `getStatsAs` in `packages/core`.
+
+**The choices**
+- **Two values only, and nothing else.** Any other value, a name in capitals, an empty value, a list in one value or a field that comes twice is refused with `400 invalid_request` and the field `stream`. The email list and the pause list already use the same two names.
+- **The emails** are counted by the time they were made, as before, and must be in that stream. **The events** are counted by when they happened, as before, and their email must be in that stream. The emails are looked up in the caller's account only.
+- **With `domainId` both must match.** The email must be sent from that domain and be in that stream.
+- **No new index and no migration.** The stats are already limited to one account and at most 92 days, and the stream is a cheap check on those rows. The index from D-085 still helps when a domain is sent.
+- **Stats are a view, so nothing here holds back mail.** A marketing count never changes how a transactional email is sent (CLAUDE.md, rule 3).
+- The field is optional. A call without it gives the same answer as before, so the route stays as it was (CLAUDE.md, rule 8). No new error code, no new scope. Reading is not written to the activity log, as for D-054.
+- **One break test cannot be caught, and that is fine.** Removing the account check from the event sub-query changes no answer, because the event query is already limited to the account. It stays as a second lock, as in D-087.
+
+Open questions for Mridu:
+1. **Should `contactId` work on the stats too?** It would answer "what did we send to this person, and how did it go?". That is the next piece, so please say if you do not want it.
+2. **Should the answer give one count for each stream in one call?** Today a reader makes one call for each stream. One call would be easier for a dashboard, but it changes the shape of the answer, so it should be a new route or a new field.
+3. **Should marketing numbers show only for accounts that may send marketing?** Today a transactional-only account sees zeros for marketing. That seems right, but you may prefer a clear message.
+
 ## D-089: A time range on the consent list, `since` and `until`
 
 **Date:** 2026-12-29
