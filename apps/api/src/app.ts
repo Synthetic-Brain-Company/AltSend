@@ -296,6 +296,10 @@ const listEmailsQuery = z.strictObject({
     .string()
     .regex(/^dom_[0-9A-Za-z]{24}$/, "must be a domain ID")
     .optional(),
+  broadcastId: z
+    .string()
+    .regex(/^bct_[0-9A-Za-z]{24}$/, "must be a broadcast ID")
+    .optional(),
   since: queryTime.optional(),
   until: queryTime.optional(),
 });
@@ -471,6 +475,10 @@ const getStatsQuery = z.strictObject({
     .string()
     .regex(/^ctc_[0-9A-Za-z]{24}$/, "must be a contact ID")
     .optional(),
+  broadcastId: z
+    .string()
+    .regex(/^bct_[0-9A-Za-z]{24}$/, "must be a broadcast ID")
+    .optional(),
 });
 
 // The query of GET /v1/usage (D-104). The month is "2026-12", in UTC. Core checks that it is a real
@@ -514,6 +522,10 @@ const searchEventsQuery = z.strictObject({
     .regex(/^dom_[0-9A-Za-z]{24}$/, "must be a domain ID")
     .optional(),
   stream: z.enum(["transactional", "marketing"]).optional(),
+  broadcastId: z
+    .string()
+    .regex(/^bct_[0-9A-Za-z]{24}$/, "must be a broadcast ID")
+    .optional(),
   since: queryTime.optional(),
   until: queryTime.optional(),
 });
@@ -905,8 +917,18 @@ export function createApp(deps: AppDeps) {
     }
     const query = readQuery(new URL(c.req.url).searchParams, listEmailsQuery);
     if (!query.ok) return reply(c, query.error);
-    const { limit, cursor, status, stream, failureCode, contactId, domainId, since, until } =
-      query.data;
+    const {
+      limit,
+      cursor,
+      status,
+      stream,
+      failureCode,
+      contactId,
+      domainId,
+      broadcastId,
+      since,
+      until,
+    } = query.data;
     const page = await deps.list(auth.caller, {
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
@@ -915,6 +937,7 @@ export function createApp(deps: AppDeps) {
       ...(failureCode === undefined ? {} : { failureCode }),
       ...(contactId === undefined ? {} : { contactId }),
       ...(domainId === undefined ? {} : { domainId }),
+      ...(broadcastId === undefined ? {} : { broadcastId }),
       ...(since === undefined ? {} : { since: new Date(since) }),
       ...(until === undefined ? {} : { until: new Date(until) }),
     });
@@ -1100,8 +1123,18 @@ export function createApp(deps: AppDeps) {
     }
     const query = readQuery(new URL(c.req.url).searchParams, searchEventsQuery);
     if (!query.ok) return reply(c, query.error);
-    const { limit, cursor, type, messageId, contactId, domainId, stream, since, until } =
-      query.data;
+    const {
+      limit,
+      cursor,
+      type,
+      messageId,
+      contactId,
+      domainId,
+      stream,
+      broadcastId,
+      since,
+      until,
+    } = query.data;
     const page = await deps.searchEvents(auth.caller, {
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
@@ -1110,6 +1143,7 @@ export function createApp(deps: AppDeps) {
       ...(contactId === undefined ? {} : { contactId }),
       ...(domainId === undefined ? {} : { domainId }),
       ...(stream === undefined ? {} : { stream }),
+      ...(broadcastId === undefined ? {} : { broadcastId }),
       ...(since === undefined ? {} : { since: new Date(since) }),
       ...(until === undefined ? {} : { until: new Date(until) }),
     });
@@ -1286,6 +1320,7 @@ export function createApp(deps: AppDeps) {
       ...(query.data.domainId === undefined ? {} : { domainId: query.data.domainId }),
       ...(query.data.stream === undefined ? {} : { stream: query.data.stream }),
       ...(query.data.contactId === undefined ? {} : { contactId: query.data.contactId }),
+      ...(query.data.broadcastId === undefined ? {} : { broadcastId: query.data.broadcastId }),
     });
     if (!result.ok) return reply(c, result.error);
     return c.json(result.stats, 200);

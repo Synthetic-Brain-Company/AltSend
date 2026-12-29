@@ -4,6 +4,24 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 110: Broadcast filter (branch `feat/broadcast-emails`)
+
+**Date:** 2026-12-29
+**Scope:** The third of five pieces that Mridu asked for with "Pick next five". It starts from `feat/body-retention` (PR 111). Merge them in order, each with a merge commit.
+**Done:**
+- `packages/core`: a `broadcastId` filter in `listMessagesAs`, `searchEventsAs` and `getStatsAs`.
+- `apps/api`: the `broadcastId` query on `GET /v1/emails`, `GET /v1/events` and `GET /v1/stats`.
+- Tests: core database tests (12), route tests (27), a Workers test (5), a source scan (5).
+- Docs: `docs/API.md` and D-110.
+
+**Test strength:** 18 deliberate bugs were put into the new code, one at a time. All 18 were caught. One of them (the account check inside the sub-query of the event search) cannot change an answer, because the outer query is already in the account. A source test catches it.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests changed on purpose:** none.
+**Decisions:** D-110 (Proposed). Three open questions.
+**Not done:** the broadcast ID in an email's answer, a filter on a list.
+**Mridu must do:** nothing for deploy.
+
 ## Session 109: Body cleanup (branch `feat/body-retention`)
 
 **Date:** 2026-12-29

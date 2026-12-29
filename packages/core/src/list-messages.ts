@@ -24,6 +24,8 @@ export type ListMessagesInput = {
   contactId?: string;
   // Only the emails sent from this domain (D-085). A domain of another account matches nothing.
   domainId?: string;
+  // Only the emails of this broadcast (D-110). A broadcast of another account matches nothing.
+  broadcastId?: string;
   // Only emails made at or after this time (D-077).
   since?: Date;
   // Only emails made before this time (D-077).
@@ -85,6 +87,7 @@ export async function listMessagesAs(
         input.failureCode === undefined ? undefined : eq(messages.failureCode, input.failureCode),
         input.contactId === undefined ? undefined : eq(messages.contactId, input.contactId),
         input.domainId === undefined ? undefined : eq(messages.domainId, input.domainId),
+        input.broadcastId === undefined ? undefined : eq(messages.broadcastId, input.broadcastId),
         input.since === undefined ? undefined : gte(messages.createdAt, input.since),
         input.until === undefined ? undefined : lt(messages.createdAt, input.until),
         after === null

@@ -57,6 +57,9 @@ export type GetStatsInput = {
   // Only the emails sent to this contact, and their events (D-091). A contact of another account
   // matches nothing, so every number is 0. It works with `domainId` and `stream`.
   contactId?: string;
+  // Only the emails of this broadcast, and their events (D-110). A broadcast of another account
+  // matches nothing, so every number is 0. It works with the other filters.
+  broadcastId?: string;
 };
 
 export type GetStatsResult = { ok: true; stats: StatsView } | { ok: false; error: ServiceError };
@@ -117,6 +120,7 @@ export async function getStatsAs(
           input.domainId === undefined ? undefined : eq(messages.domainId, input.domainId),
           input.stream === undefined ? undefined : eq(messages.stream, input.stream),
           input.contactId === undefined ? undefined : eq(messages.contactId, input.contactId),
+          input.broadcastId === undefined ? undefined : eq(messages.broadcastId, input.broadcastId),
         ),
       )
       .groupBy(messages.status),
@@ -134,7 +138,8 @@ export async function getStatsAs(
           // this check cannot change an answer. It is a second lock.
           input.domainId === undefined &&
             input.stream === undefined &&
-            input.contactId === undefined
+            input.contactId === undefined &&
+            input.broadcastId === undefined
             ? undefined
             : inArray(
                 emailEvents.messageId,
@@ -151,6 +156,9 @@ export async function getStatsAs(
                       input.contactId === undefined
                         ? undefined
                         : eq(messages.contactId, input.contactId),
+                      input.broadcastId === undefined
+                        ? undefined
+                        : eq(messages.broadcastId, input.broadcastId),
                     ),
                   ),
               ),

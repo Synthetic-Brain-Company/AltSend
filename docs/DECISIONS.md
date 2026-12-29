@@ -2,6 +2,35 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-110: A broadcast filter on emails, events and stats
+
+**Date:** 2026-12-29
+**Status:** Proposed. Third of five pieces that Mridu asked for with "Pick next five". It starts from body cleanup (D-109). Please review once.
+
+**Why.** `GET /v1/broadcasts/{id}/results` (D-107) says that 38 emails failed. It does not say which ones, or who. A customer could read all of the emails of a month and look for the broadcast by hand.
+
+**What it does**
+- **`broadcastId`** is a new query on `GET /v1/emails`, `GET /v1/events` and `GET /v1/stats`. It is the same as the filters that already exist for a contact, a domain and a stream (D-078, D-079, D-085 to D-091). It works with them: a row must match all of them.
+- `GET /v1/emails?broadcastId=bct_...&status=failed&failureCode=recipient_suppressed` lists the emails that failed for one reason. The events and the stats follow the same way.
+- **It only narrows a read.** No route, no write and no new field in an answer. Nothing sends, queues or approves.
+- **A broadcast of another account**, and one that does not exist, give an empty page (or zeros) and no error. The two cases look the same, so a key cannot find out if a broadcast ID exists in another account. In the events and the stats, the emails are looked up in the caller's account only (a second lock, as for the other filters).
+- A broadcast ID of the wrong shape gives `400 invalid_request` with the field `broadcastId`. The scope is checked before the query, as before.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** It is a read. Nothing here sends or releases anything.
+- **Transactional mail is never held.** A read changes nothing about any email.
+
+**Existing tests changed:** none.
+
+**Not done**
+- The broadcast ID is not in the answer of an email (`GET /v1/emails/{id}`) or in a list item. Adding a field is allowed (the API only grows), but it changes the exact answers that many tests check. It needs its own change.
+- A filter on a list, so that a customer could see the emails of one audience.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should an email show its broadcast ID in its answer? Default: not yet.
+2. Should a broadcast of another account answer `404` instead of an empty page? Default: an empty page, the same as the other filters.
+3. Should `GET /v1/broadcasts/{id}/results` also take a time window? Default: no.
+
 ## D-109: Body cleanup: delete the saved body of an old email
 
 **Date:** 2026-12-29

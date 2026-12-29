@@ -30,6 +30,9 @@ export type SearchEventsInput = {
   domainId?: string;
   // Only the events of the emails in this stream (D-092).
   stream?: "transactional" | "marketing";
+  // Only the events of the emails of this broadcast (D-110). A broadcast of another account matches
+  // nothing.
+  broadcastId?: string;
   // Only events at or after this time.
   since?: Date;
   // Only events before this time.
@@ -119,6 +122,21 @@ export async function searchEventsAs(
                 .from(messages)
                 .where(
                   and(eq(messages.accountId, caller.accountId), eq(messages.stream, input.stream)),
+                ),
+            ),
+        // The same for a broadcast: the emails are looked up in the caller's account only.
+        input.broadcastId === undefined
+          ? undefined
+          : inArray(
+              emailEvents.messageId,
+              db
+                .select({ id: messages.id })
+                .from(messages)
+                .where(
+                  and(
+                    eq(messages.accountId, caller.accountId),
+                    eq(messages.broadcastId, input.broadcastId),
+                  ),
                 ),
             ),
         input.since === undefined ? undefined : gte(emailEvents.occurredAt, input.since),
