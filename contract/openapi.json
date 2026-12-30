@@ -4203,6 +4203,357 @@
         }
       }
     },
+    "/v1/account": {
+      "get": {
+        "operationId": "getAccount",
+        "summary": "See the ID, the name and the creation time of your account.",
+        "tags": ["account"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": ["account:read"],
+        "x-altsend-errors": [
+          "invalid_key",
+          "key_expired",
+          "key_paused",
+          "missing_scope",
+          "internal_error",
+          "server_misconfigured",
+          "invalid_request"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": ["id", "name", "createdAt"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not in the right shape.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/account/limits": {
+      "get": {
+        "operationId": "getLimits",
+        "summary": "See the limits that apply to you and to the key that makes the call.",
+        "tags": ["account"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": ["account:read"],
+        "x-altsend-errors": [
+          "invalid_key",
+          "key_expired",
+          "key_paused",
+          "missing_scope",
+          "internal_error",
+          "server_misconfigured",
+          "invalid_request"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "activeContacts": {
+                      "type": "object",
+                      "properties": {
+                        "limit": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": ["limit"]
+                    },
+                    "key": {
+                      "type": "object",
+                      "properties": {
+                        "approvalMode": {
+                          "type": "string",
+                          "enum": ["pending_approval", "blocked"]
+                        },
+                        "dailyWriteLimit": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "usedToday": {
+                          "type": "integer"
+                        },
+                        "remainingToday": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "expiresAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "approvalMode",
+                        "dailyWriteLimit",
+                        "usedToday",
+                        "remainingToday",
+                        "expiresAt"
+                      ]
+                    }
+                  },
+                  "required": ["activeContacts", "key"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not in the right shape.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/account/sending": {
+      "get": {
+        "operationId": "getSending",
+        "summary": "See how many domains are verified and whether a stream is paused.",
+        "tags": ["account"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": ["account:read"],
+        "x-altsend-errors": [
+          "invalid_key",
+          "key_expired",
+          "key_paused",
+          "missing_scope",
+          "internal_error",
+          "server_misconfigured",
+          "invalid_request"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "domains": {
+                      "type": "object",
+                      "properties": {
+                        "verified": {
+                          "type": "integer"
+                        },
+                        "pending": {
+                          "type": "integer"
+                        },
+                        "failed": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": ["verified", "pending", "failed"]
+                    },
+                    "streams": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "stream": {
+                            "type": "string",
+                            "enum": ["transactional", "marketing"]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": ["running", "paused"]
+                          },
+                          "pause": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "reason": {
+                                    "type": "string",
+                                    "enum": ["bounce_rate", "complaint_rate", "ses_block"]
+                                  },
+                                  "pausedAt": {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  }
+                                },
+                                "required": ["id", "reason", "pausedAt"]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": ["stream", "status", "pause"]
+                      }
+                    }
+                  },
+                  "required": ["domains", "streams"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not in the right shape.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/usage": {
       "get": {
         "operationId": "getUsage",
@@ -6643,7 +6994,8 @@
                           "templates:read",
                           "templates:write",
                           "segments:read",
-                          "segments:write"
+                          "segments:write",
+                          "account:read"
                         ]
                       }
                     },
@@ -7564,7 +7916,8 @@
                               "templates:read",
                               "templates:write",
                               "segments:read",
-                              "segments:write"
+                              "segments:write",
+                              "account:read"
                             ]
                           }
                         },
@@ -8338,6 +8691,9 @@
                     "scheduleApproved": {
                       "type": "boolean"
                     },
+                    "wordsDeleted": {
+                      "type": "boolean"
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -8372,6 +8728,7 @@
                     "segmentId",
                     "scheduledFor",
                     "scheduleApproved",
+                    "wordsDeleted",
                     "status",
                     "revision",
                     "createdAt",
@@ -8423,6 +8780,9 @@
                     "scheduleApproved": {
                       "type": "boolean"
                     },
+                    "wordsDeleted": {
+                      "type": "boolean"
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -8457,6 +8817,7 @@
                     "segmentId",
                     "scheduledFor",
                     "scheduleApproved",
+                    "wordsDeleted",
                     "status",
                     "revision",
                     "createdAt",
@@ -8668,6 +9029,9 @@
                           "scheduleApproved": {
                             "type": "boolean"
                           },
+                          "wordsDeleted": {
+                            "type": "boolean"
+                          },
                           "status": {
                             "type": "string",
                             "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -8693,6 +9057,7 @@
                           "segmentId",
                           "scheduledFor",
                           "scheduleApproved",
+                          "wordsDeleted",
                           "status",
                           "revision",
                           "createdAt",
@@ -10510,6 +10875,9 @@
                     "scheduleApproved": {
                       "type": "boolean"
                     },
+                    "wordsDeleted": {
+                      "type": "boolean"
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -10541,6 +10909,7 @@
                     "segmentId",
                     "scheduledFor",
                     "scheduleApproved",
+                    "wordsDeleted",
                     "status",
                     "revision",
                     "createdAt",
@@ -10704,6 +11073,9 @@
                     "scheduleApproved": {
                       "type": "boolean"
                     },
+                    "wordsDeleted": {
+                      "type": "boolean"
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -10738,6 +11110,7 @@
                     "segmentId",
                     "scheduledFor",
                     "scheduleApproved",
+                    "wordsDeleted",
                     "status",
                     "revision",
                     "createdAt",
@@ -10899,6 +11272,9 @@
                     "scheduleApproved": {
                       "type": "boolean"
                     },
+                    "wordsDeleted": {
+                      "type": "boolean"
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -10933,6 +11309,7 @@
                     "segmentId",
                     "scheduledFor",
                     "scheduleApproved",
+                    "wordsDeleted",
                     "status",
                     "revision",
                     "createdAt",
@@ -11562,7 +11939,8 @@
           "server_misconfigured",
           "invalid_request",
           "key_limit_reached",
-          "broadcast_not_found"
+          "broadcast_not_found",
+          "broadcast_words_deleted"
         ],
         "parameters": [
           {
@@ -11625,6 +12003,9 @@
                     "scheduleApproved": {
                       "type": "boolean"
                     },
+                    "wordsDeleted": {
+                      "type": "boolean"
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -11659,6 +12040,7 @@
                     "segmentId",
                     "scheduledFor",
                     "scheduleApproved",
+                    "wordsDeleted",
                     "status",
                     "revision",
                     "createdAt",
@@ -11710,6 +12092,9 @@
                     "scheduleApproved": {
                       "type": "boolean"
                     },
+                    "wordsDeleted": {
+                      "type": "boolean"
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -11744,6 +12129,7 @@
                     "segmentId",
                     "scheduledFor",
                     "scheduleApproved",
+                    "wordsDeleted",
                     "status",
                     "revision",
                     "createdAt",
@@ -11796,6 +12182,16 @@
               }
             }
           },
+          "409": {
+            "description": "`broadcast_words_deleted`: The words of this broadcast were deleted after the retention time, so it cannot be copied or previewed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
             "description": "`key_limit_reached`: The key used all of its changes for today.",
             "content": {
@@ -11833,7 +12229,8 @@
           "missing_scope",
           "internal_error",
           "server_misconfigured",
-          "broadcast_not_found"
+          "broadcast_not_found",
+          "broadcast_words_deleted"
         ],
         "parameters": [
           {
@@ -11956,6 +12353,16 @@
           },
           "404": {
             "description": "`broadcast_not_found`: No broadcast with this ID in your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`broadcast_words_deleted`: The words of this broadcast were deleted after the retention time, so it cannot be copied or previewed.",
             "content": {
               "application/json": {
                 "schema": {

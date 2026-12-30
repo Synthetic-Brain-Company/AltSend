@@ -597,6 +597,10 @@ export const broadcasts = pgTable(
     // only after the approval gate said yes. While it is set, the draft cannot change, and the
     // timed job sends it when the time comes. The status stays `draft` until then.
     scheduleApprovalId: text("schedule_approval_id").references(() => approvalRequests.id),
+    // Set when the retention job wiped the words of a broadcast that ended (D-128). The text is then
+    // empty and the HTML is null. Only that job sets it, and only for a broadcast that sent, was
+    // cancelled or was discarded, with no email still waiting to be sent.
+    wordsDeletedAt: timestamp("words_deleted_at", { withTimezone: true }),
     status: broadcastStatus("status").notNull().default("draft"),
     revision: integer("revision").notNull().default(1),
     // So a repeat of the same create call gives the same draft.

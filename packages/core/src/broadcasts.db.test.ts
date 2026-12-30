@@ -375,6 +375,8 @@ describe("broadcast drafts", () => {
         "status",
         "subject",
         "updatedAt",
+        // D-128: a new field, added on purpose.
+        "wordsDeleted",
       ]);
       const second = await listBroadcastsAs(db, s.key, {
         limit: 2,

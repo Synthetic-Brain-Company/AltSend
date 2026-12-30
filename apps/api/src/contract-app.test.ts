@@ -198,6 +198,9 @@ function coreResult(route: ContractRoute, status: number, body: AnswerBody): obj
     countSegment: "count",
     getStats: "stats",
     getUsage: "usage",
+    getAccount: "account",
+    getLimits: "limits",
+    getSending: "sending",
   };
   const single = one[route.deps];
   if (single) return { [single]: body };

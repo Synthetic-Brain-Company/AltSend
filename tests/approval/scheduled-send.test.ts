@@ -255,15 +255,15 @@ describe("the timed job starts only what a person approved, and only on time", (
     const pipeline = code("apps/pipeline/src/index.ts");
     const job = part(pipeline, "async function runScheduledSendJob");
     expect(job.indexOf("if (config === null) return;")).toBeLessThan(job.indexOf("createDb("));
-    // It runs after the other jobs, in its own try block, so a failure of an earlier job does not
-    // stop it and a failure of it does not stop them.
+    // It runs after the other jobs, in a loop with its own try block for each job, so a failure of
+    // an earlier job does not stop it and a failure of it does not stop the others.
     const timer = pipeline.slice(pipeline.indexOf("async scheduled("));
-    expect(timer.indexOf("runScheduledSendJob(env)")).toBeGreaterThan(
-      timer.indexOf("[...EARLIER_JOBS, runDomainCheckJob]"),
+    const later = timer.indexOf("for (const job of LATER_JOBS)");
+    expect(later).toBeGreaterThan(timer.indexOf("[...EARLIER_JOBS, runDomainCheckJob]"));
+    expect(timer.slice(later)).toMatch(
+      /await job\(env\);\s*\} catch \(error\) \{\s*failures\.push\(error\);/,
     );
-    expect(timer).toMatch(
-      /try \{\s*await runScheduledSendJob\(env\);\s*\} catch \(error\) \{\s*failures\.push\(error\);/,
-    );
+    expect(pipeline).toMatch(/const LATER_JOBS = \[runScheduledSendJob, /);
     expect(pipeline).toContain("for (const job of [...EARLIER_JOBS, runDomainCheckJob])");
   });
 

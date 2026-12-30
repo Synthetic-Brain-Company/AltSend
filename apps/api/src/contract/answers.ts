@@ -213,6 +213,7 @@ const broadcastSummaryFields = {
   segmentId: z.string().nullable(),
   scheduledFor: time.nullable(),
   scheduleApproved: z.boolean(),
+  wordsDeleted: z.boolean(),
   status: broadcastStatus,
   revision: count,
   createdAt: time,
@@ -329,6 +330,24 @@ export const stats = z.strictObject({
   days: z.array(z.strictObject({ day: z.string(), ...statsCounts })).optional(),
   // Only with `groupBy=stream` (D-121).
   byStream: z.strictObject({ transactional: statsGroup, marketing: statsGroup }).optional(),
+});
+
+export const account = z.strictObject({ id: z.string(), name: z.string(), createdAt: time });
+
+export const limits = z.strictObject({
+  activeContacts: z.strictObject({ limit: count.nullable() }),
+  key: z.strictObject({
+    approvalMode: z.enum(["pending_approval", "blocked"]),
+    dailyWriteLimit: count.nullable(),
+    usedToday: count,
+    remainingToday: count.nullable(),
+    expiresAt: time.nullable(),
+  }),
+});
+
+export const sending = z.strictObject({
+  domains: z.strictObject({ verified: count, pending: count, failed: count }),
+  streams: z.array(streamStatus),
 });
 
 export const usage = z.strictObject({

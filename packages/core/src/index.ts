@@ -4,6 +4,18 @@ export {
   DEFAULT_AUTO_PAUSE_SAMPLES,
 } from "@altsend/safeguards";
 export {
+  type AccountRead,
+  type GetAccountResult,
+  type GetLimitsInput,
+  type GetLimitsResult,
+  type GetSendingResult,
+  getAccountAs,
+  getLimitsAs,
+  getSendingAs,
+  type LimitsRead,
+  type SendingRead,
+} from "./account.js";
+export {
   type BulkAddressResult,
   blockAddressesAs,
   MAX_BULK_ADDRESSES,
@@ -164,6 +176,12 @@ export {
   type DeleteOldBodiesSummary,
   deleteOldBodies,
 } from "./delete-old-bodies.js";
+export {
+  type DeleteOldWordsDeps,
+  type DeleteOldWordsInput,
+  type DeleteOldWordsSummary,
+  deleteOldBroadcastWords,
+} from "./delete-old-words.js";
 export { type DeliverMarketingDeps, deliverMarketingMessage } from "./deliver-marketing.js";
 export {
   assertDeliverMessageConfig,

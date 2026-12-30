@@ -27,6 +27,7 @@ import type {
   DeleteListResult,
   DeleteSenderResult,
   DuplicateBroadcastResult,
+  GetAccountResult,
   GetActivityEntryResult,
   GetApprovalResult,
   GetBroadcastResult,
@@ -36,11 +37,13 @@ import type {
   GetDomainResult,
   GetEventResult,
   GetKeyResult,
+  GetLimitsResult,
   GetListResult,
   GetMessageResult,
   GetPauseResult,
   GetSegmentResult,
   GetSenderResult,
+  GetSendingResult,
   GetStatsInput,
   GetStatsResult,
   GetStreamsResult,
@@ -196,6 +199,10 @@ export type AppDeps = {
     input: ListListContactsInput,
   ) => Promise<ListListContactsResult>;
   getUsage: (caller: KeyCaller, input: Pick<GetUsageInput, "month">) => Promise<GetUsageResult>;
+  // The three reads about the account (D-128).
+  getAccount: (caller: KeyCaller) => Promise<GetAccountResult>;
+  getLimits: (caller: KeyCaller) => Promise<GetLimitsResult>;
+  getSending: (caller: KeyCaller) => Promise<GetSendingResult>;
   // The clock, for the default month of the usage route. Tests set it. The Worker leaves it out.
   now?: (() => Date) | undefined;
   createKey: (caller: KeyCaller, input: CreateKeyAsInput) => Promise<CreateApiKeyResult>;
@@ -691,6 +698,7 @@ export const listSendersQuery = z.strictObject({
 
 // GET /v1/streams (D-064) takes no query. Any name is refused, as for the other routes.
 export const getStreamsQuery = z.strictObject({});
+export const getAccountQuery = z.strictObject({});
 
 // The query of GET /v1/suppressions (D-063). The same rules as the other lists.
 export const listSuppressionsQuery = z.strictObject({
@@ -800,6 +808,10 @@ const SEGMENT_NOT_FOUND: ApiError = {
 const WRITE_SEGMENTS_SCOPE: ApiError = {
   code: "missing_scope",
   message: "This API key cannot change segments. Use a key with the segments:write scope.",
+};
+const READ_ACCOUNT_SCOPE: ApiError = {
+  code: "missing_scope",
+  message: "This API key cannot read the account. Use a key with the account:read scope.",
 };
 const READ_SEGMENTS_SCOPE: ApiError = {
   code: "missing_scope",
@@ -1814,6 +1826,41 @@ export function createApp(deps: AppDeps) {
     });
     if (!result.ok) return reply(c, result.error);
     return c.json(result.stats, 200);
+  });
+
+  // Three reads about the account of the key (D-128). Each needs `account:read`, checked before the
+  // query is read. None changes anything or writes to the activity log.
+  app.get("/v1/account", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("account:read")) return reply(c, READ_ACCOUNT_SCOPE);
+    const query = readQuery(new URL(c.req.url).searchParams, getAccountQuery);
+    if (!query.ok) return reply(c, query.error);
+    const result = await deps.getAccount(auth.caller);
+    if (!result.ok) return reply(c, result.error);
+    return c.json(result.account, 200);
+  });
+
+  app.get("/v1/account/limits", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("account:read")) return reply(c, READ_ACCOUNT_SCOPE);
+    const query = readQuery(new URL(c.req.url).searchParams, getAccountQuery);
+    if (!query.ok) return reply(c, query.error);
+    const result = await deps.getLimits(auth.caller);
+    if (!result.ok) return reply(c, result.error);
+    return c.json(result.limits, 200);
+  });
+
+  app.get("/v1/account/sending", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("account:read")) return reply(c, READ_ACCOUNT_SCOPE);
+    const query = readQuery(new URL(c.req.url).searchParams, getAccountQuery);
+    if (!query.ok) return reply(c, query.error);
+    const result = await deps.getSending(auth.caller);
+    if (!result.ok) return reply(c, result.error);
+    return c.json(result.sending, 200);
   });
 
   // Counts the active contacts and the emails of the account in a calendar month (D-104).
@@ -3129,6 +3176,30 @@ export function createApp(deps: AppDeps) {
     const done = await deps.unsubscribeContact(auth.caller, { contactId: c.req.param("id") });
     if (!done.ok) return reply(c, done.error);
     return c.json(done.suppression, done.created ? 201 : 200);
+  });
+
+  app.all("/v1/account", (c) => {
+    c.header("Allow", "GET");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET for this route.",
+    });
+  });
+
+  app.all("/v1/account/limits", (c) => {
+    c.header("Allow", "GET");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET for this route.",
+    });
+  });
+
+  app.all("/v1/account/sending", (c) => {
+    c.header("Allow", "GET");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET for this route.",
+    });
   });
 
   app.all("/v1/usage", (c) => {

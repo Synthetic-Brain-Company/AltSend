@@ -4,6 +4,26 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 128: Account and limits (branch `feat/account-limits`)
+
+**Date:** 2026-12-30
+**Scope:** Piece 5 of "Pick next five. but make bigger commits." It is stacked on piece 4 (session 127).
+**Done:**
+- Migration `0037` (additive): `words_deleted_at` on `broadcasts`.
+- `packages/core`: `account.ts` (`getAccountAs`, `getLimitsAs`, `getSendingAs`), the scope `account:read`, `countChangesToday` (one count that the daily limit and the limits read share), `readStreamStatuses` (shared with `getStreamsAs`), `deleteOldBroadcastWords`, the field `wordsDeleted` on every broadcast answer, and `broadcast_words_deleted` for a copy or a preview of a wiped broadcast.
+- `apps/api`: `GET /v1/account`, `GET /v1/account/limits`, `GET /v1/account/sending`, the error code, and the contract table, answers and text (80 routes).
+- `apps/pipeline`: the words cleanup job in the timer (after the scheduled send), off until `MARKETING_WORDS_RETENTION_DAYS` is set, with a settings reader. The timer now runs its last jobs from one list, `LATER_JOBS`.
+- Docs: `docs/API.md`, D-128, the glossary, the roadmap, `docs/DEPLOYMENT.md`.
+- Tests: core database tests for the reads and for the cleanup, route tests, settings tests, two Workers tests (the API door and the timer job), and two scan tests that read the source.
+
+**Packages:** none. **Migrations:** `0037` (additive). **Workflow files:** none. **API changes:** additive (three routes, one scope, one field on every broadcast answer, one error code).
+**Decisions:** D-128 (Proposed).
+**Not done:** plan numbers (billing), a delete of a broadcast, the first-broadcast review and the free-plan card rule.
+**Mridu must do:** answer the open questions in D-128. To turn the cleanup on, set `MARKETING_WORDS_RETENTION_DAYS` (suggest `90`, after a talk with a lawyer) and `BODY_CLEANUP_BATCH_SIZE` on the pipeline Worker.
+**Status:** Complete
+
+---
+
 ## Session 127: Scheduled broadcasts (branch `feat/scheduled-broadcasts`)
 
 **Date:** 2026-12-30

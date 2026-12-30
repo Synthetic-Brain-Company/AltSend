@@ -6,6 +6,7 @@ import {
   domains,
   eq,
   senderIdentities,
+  sql,
 } from "@altsend/db";
 import { buildRawMime, previewFooter } from "@altsend/email";
 import type { KeyCaller } from "./api-keys.js";
@@ -34,6 +35,13 @@ type Failure = { ok: false; error: ServiceError };
 function fail(code: ServiceError["code"], message: string, field?: string): Failure {
   return { ok: false, error: field === undefined ? { code, message } : { code, message, field } };
 }
+
+const wordsGone = () =>
+  fail(
+    "broadcast_words_deleted",
+    "The words of this broadcast were deleted after the retention time, so it cannot be copied or previewed. Write a new draft.",
+    "id",
+  );
 
 const notFound = () =>
   fail("broadcast_not_found", "No broadcast with this ID. Check the ID and try again.", "id");
@@ -94,10 +102,12 @@ export async function duplicateBroadcastAs(
       listId: broadcasts.listId,
       segmentId: broadcasts.segmentId,
       audienceRule: broadcasts.audienceRule,
+      wordsDeleted: sql<boolean>`${broadcasts.wordsDeletedAt} is not null`,
     })
     .from(broadcasts)
     .where(and(eq(broadcasts.accountId, accountId), eq(broadcasts.id, input.broadcastId)));
   if (!source) return notFound();
+  if (source.wordsDeleted) return wordsGone();
 
   const earlier = await findByKey();
   if (earlier) return { ok: true, created: false, broadcast: earlier };
@@ -196,6 +206,7 @@ export async function previewBroadcastAs(
       fromAddress: senderIdentities.fromEmail,
       fromName: senderIdentities.fromName,
       domainStatus: domains.status,
+      wordsDeleted: sql<boolean>`${broadcasts.wordsDeletedAt} is not null`,
     })
     .from(broadcasts)
     .innerJoin(
@@ -214,6 +225,7 @@ export async function previewBroadcastAs(
     )
     .where(and(eq(broadcasts.accountId, accountId), eq(broadcasts.id, input.broadcastId)));
   if (!row) return notFound();
+  if (row.wordsDeleted) return wordsGone();
 
   // The words as a reader with no details would get them: every placeholder shows its fallback
   // (D-125). Only the address is made up. A real email is filled for the one contact it goes to.

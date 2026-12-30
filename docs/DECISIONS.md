@@ -2,6 +2,50 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-128: Account and limits, and the words cleanup of marketing sends
+
+**Date:** 2026-12-30
+**Status:** Proposed. Fifth of five pieces (see D-124). It is stacked on D-127.
+
+**Why.** An agent or a script that holds a key could not ask three plain questions: "which account is this?", "what may I do, and how much of it is left?" and "can this account send now?". It had to guess from errors. Also, D-109 left one thing open: the words of a marketing send stay in Postgres for ever, because they are on the broadcast row and the body cleanup only looks at R2.
+
+**Part 1: three reads (migration none, scope `account:read`, routes `GET /v1/account`, `GET /v1/account/limits` and `GET /v1/account/sending`)**
+- **`/v1/account`** gives the ID, the name and the creation time of the account of the key. There is no ID in the path, so a key cannot ask for another account.
+- **`/v1/account/limits`** gives the limit of active contacts (the same setting as `GET /v1/usage`) and the controls of the calling key: approval mode, daily limit, what it used today, what is left, and when it stops. The count of today comes from **one shared function**, `countChangesToday`, which the daily limit check now uses too, so the number that this route shows is the number that the next change will meet.
+- **`/v1/account/sending`** counts the domains by status (verified, pending, failed; a removed one is not counted) and gives both streams, with the active pause. It reuses the stream read of D-064.
+- **One new scope, `account:read`**, so a key that only reads usage or emails does not see the account. It is not given to any key by itself.
+- **They only read.** No write, no approval, no queue, no SES, no activity log entry (D-054). A scan test checks that, that no sending code knows these reads, and that the pipeline and the edge Worker do not import them.
+- **A bad `ACTIVE_CONTACTS_LIMIT`** fails only the limits route with `500 server_misconfigured`, as for usage. The account and sending routes do not read the setting. The scope is checked first, so a key without it never sees a message about a bad setting.
+
+**Part 2: the words cleanup (migration `0037`, additive)**
+- **A new column**, `broadcasts.words_deleted_at`. Nothing else changed in the schema.
+- **A cleanup job** runs on the timer of the pipeline Worker, last of all. It wipes the words (`bodyText` becomes an empty text, `bodyHtml` becomes `null`) of each broadcast that **ended** (`sent`, `cancelled` or `discarded`), was last changed more than the retention time ago, and has **no email still queued**. It goes oldest first, up to a batch size. The name, the subject, the audience, the revision and the numbers stay.
+- **Why "no queued email".** The delivery code reads the words of the broadcast for each email it builds. A held email that waits for weeks must not be sent empty. The rule is checked in the look and again in the change, in one statement per broadcast, so a broadcast that changed in between is left alone.
+- **Two settings, off until set.** `MARKETING_WORDS_RETENTION_DAYS` is a whole number of days above 0. **When it is not set, the job does nothing**, so a deploy never deletes anything by surprise. When it is set, `BODY_CLEANUP_BATCH_SIZE` (the same setting as the body cleanup) is required. A bad value fails the run, names the setting and never shows the value.
+- **The log.** Each wiped broadcast writes `broadcast.words_deleted`, by the system, with the broadcast ID. Never a word of the text. The job logs counts only (`found`, `deleted`).
+- **What a reader sees.** Every broadcast answer has a new field, `wordsDeleted`. A copy (`POST .../duplicate`) and a preview of a wiped broadcast give `409 broadcast_words_deleted`, because there is nothing to copy. A wiped broadcast is not a draft, so it cannot be edited or sent.
+- **No route can wipe words.** The API Worker has no way to do it. Only the timer can start the job.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** Nothing here sends, releases, approves or arms anything. The three reads change nothing. The cleanup is not a route, a tool or a key action: it is a timed job with a retention time that a person sets, off by default. It deletes only text that no send can still need.
+- **Transactional mail is never held.** The reads are not part of the send path. The cleanup touches marketing broadcasts only and looks at no stream and no transactional email. Scan tests check both.
+
+**Existing tests changed on purpose:** the old test of the keys of a broadcast summary got `wordsDeleted`, and three route tests got the field in their sample broadcasts. The other route tests got three more fake dependencies. No test was skipped, removed or loosened.
+
+**Not done**
+- The words of **templates** and of **sent emails of a transactional send** are not touched here (the second is D-109).
+- The cleanup counts from the last change of the broadcast, not from the last email that left. For a broadcast that finished, the two are close.
+- A wiped broadcast keeps its subject. The subject is short and it is what a person recognizes in the history.
+- Plan numbers (the real limit of contacts for each plan) wait for billing.
+- No delete of a broadcast. A delete needs the approval gate.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. How many days should we keep the words of a marketing send? Default: not set, so none are deleted. I suggest 90, and a talk with a lawyer.
+2. Should the subject go too? Default: no.
+3. Should the cleanup count from the time of the last email, not the last change? Default: the last change.
+4. Should the three account reads need three separate scopes? Default: one scope, `account:read`.
+5. Should `account/limits` also show the limits of approvals (for example how long an approval stays open)? Default: not yet, because that setting belongs to another Worker.
+
 ## D-127: Scheduled broadcasts
 
 **Date:** 2026-12-30

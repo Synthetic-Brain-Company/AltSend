@@ -83,6 +83,15 @@ function makeFakes(overrides: Partial<AppDeps> = {}): Fakes {
     scheduleBroadcast: async () => {
       throw new Error("The route should not call scheduleBroadcast.");
     },
+    getAccount: async () => {
+      throw new Error("The route should not call getAccount.");
+    },
+    getLimits: async () => {
+      throw new Error("The route should not call getLimits.");
+    },
+    getSending: async () => {
+      throw new Error("The route should not call getSending.");
+    },
     countSegment: async () => {
       throw new Error("The route should not call countSegment.");
     },

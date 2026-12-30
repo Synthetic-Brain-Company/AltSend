@@ -87,6 +87,10 @@
     {
       "scope": "segments:write",
       "allows": "Save and change segments."
+    },
+    {
+      "scope": "account:read",
+      "allows": "Read your account, its limits and its sending status."
     }
   ]
 }

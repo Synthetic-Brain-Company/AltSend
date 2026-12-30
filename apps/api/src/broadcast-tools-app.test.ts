@@ -33,6 +33,7 @@ const COPY: BroadcastRead = {
   segmentId: null,
   scheduledFor: null,
   scheduleApproved: false,
+  wordsDeleted: false,
   status: "draft",
   revision: 1,
   createdAt: new Date("2026-12-29T10:00:00Z"),
