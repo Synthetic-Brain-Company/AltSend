@@ -239,6 +239,13 @@
       "when": 1798618924313,
       "tag": "0033_fancy_harrier",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798620248491,
+      "tag": "0034_pale_ser_duncan",
+      "breakpoints": true
     }
   ]
 }

@@ -57,6 +57,18 @@ function makeFakes(options: { caller?: KeyCaller; get?: AppDeps["get"] } = {}): 
     changeContactDetails: async () => {
       throw new Error("The read route must not call changeContactDetails.");
     },
+    createTemplate: async () => {
+      throw new Error("The route should not call createTemplate.");
+    },
+    listTemplates: async () => {
+      throw new Error("The route should not call listTemplates.");
+    },
+    getTemplate: async () => {
+      throw new Error("The route should not call getTemplate.");
+    },
+    updateTemplate: async () => {
+      throw new Error("The route should not call updateTemplate.");
+    },
     list: async () => {
       throw new Error("The read route must not list emails.");
     },

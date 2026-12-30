@@ -23,6 +23,7 @@ import {
 } from "./deliver-message.js";
 import { domainOf } from "./email.js";
 import { loadSenderDomainConfig } from "./load-sender-domain-config.js";
+import { contactValues, fillWords } from "./personalize.js";
 
 // The queue job for one marketing email (D-106). It runs when the marketing queue hands over a
 // message ID that a broadcast send saved (D-105). The steps are the same as in `deliverMessage`,
@@ -30,6 +31,8 @@ import { loadSenderDomainConfig } from "./load-sender-domain-config.js";
 //
 //   - A broadcast that was cancelled sends nothing more (D-115).
 //   - The words come from the broadcast row in Postgres. A marketing email has no body in R2.
+//     The placeholders in them are filled here, from the details of the one contact that this
+//     email goes to (D-125). The broadcast keeps its placeholders, so a retry builds the same email.
 //   - Marketing goes only to a person who still has a stored opt-in. Any suppression stops it,
 //     the ones for all mail and the ones for marketing only (an unsubscribe). The check runs again
 //     here, because a person can unsubscribe, bounce or complain after the send saved the email.
@@ -76,7 +79,7 @@ async function deliverOne(
   const { accountId, messageId } = input;
 
   // Another account's message looks the same as one that does not exist.
-  const [row] = await db
+  const [stored] = await db
     .select({
       status: messages.status,
       stream: messages.stream,
@@ -85,6 +88,9 @@ async function deliverOne(
       fromName: messages.fromName,
       subject: messages.subject,
       to: contacts.email,
+      firstName: contacts.firstName,
+      lastName: contacts.lastName,
+      attributes: contacts.attributes,
       subscriptionStatus: contacts.subscriptionStatus,
       domainStatus: domains.status,
       bodyText: broadcasts.bodyText,
@@ -105,7 +111,20 @@ async function deliverOne(
       and(eq(broadcasts.accountId, messages.accountId), eq(broadcasts.id, messages.broadcastId)),
     )
     .where(and(eq(messages.accountId, accountId), eq(messages.id, messageId)));
-  if (!row) return { outcome: "skipped", reason: "not_found" };
+  if (!stored) return { outcome: "skipped", reason: "not_found" };
+  // From here, the subject and the words of `row` are the ones for this contact.
+  const row = {
+    ...stored,
+    ...fillWords(
+      { subject: stored.subject, bodyText: stored.bodyText, bodyHtml: stored.bodyHtml },
+      contactValues({
+        email: stored.to,
+        firstName: stored.firstName,
+        lastName: stored.lastName,
+        attributes: stored.attributes,
+      }),
+    ),
+  };
   if (row.status !== "queued") return { outcome: "skipped", reason: "not_queued" };
   if (row.sendingStartedAt !== null) return { outcome: "skipped", reason: "already_started" };
   if (row.stream !== "marketing") return { outcome: "skipped", reason: "unsupported_stream" };

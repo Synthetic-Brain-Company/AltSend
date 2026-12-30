@@ -28,9 +28,13 @@ Sends one transactional email. Scope: `emails:send`.
 | `from` | string | The sender address. Give `from` or `senderId`, not both. |
 | `senderId` | string | A sender identity ID (`snd_...`). |
 | `to` | string | One recipient address. Required. |
-| `subject` | string | Required. |
+| `subject` | string | Required, unless you send a `templateId`. |
 | `text` | string | The plain text body. |
-| `html` | string | The HTML body. Give `text`, `html` or both. |
+| `html` | string | The HTML body. Give `text`, `html` or both. Not needed with a `templateId`. |
+| `templateId` | string | Optional. A template of your account (`tpl_...`, D-125). The subject, the text and the HTML then come from the template, so **leave out `subject`, `text` and `html`**: a call with both is refused with `invalid_template_values`. |
+| `values` | object | Optional, and only with a `templateId`. The words for the placeholders of the template, such as `{ "firstName": "Ann" }`. At most 20 entries. A name is 1 to 40 characters (letters, digits and `_`, starting with a letter). A value is 1 to 500 characters of plain text, with no line breaks or control characters. `{{email}}` is the address in `to`, and needs no value. |
+
+**A template on a send (D-125).** The placeholders are filled with `values`, once, and the email is then sent like any other. A placeholder with no value uses its fallback. A placeholder with no value and no fallback is an error that names it (`invalid_template_values`), and nothing is saved. A value is escaped in the HTML. A value is not filled again, so a value that looks like `{{email}}` stays as text. Using a template needs no scope beyond `emails:send`. It never holds, delays or limits a transactional email.
 
 **Answer: `202 Accepted`.** The email is saved and queued. It is not sent yet.
 
@@ -49,6 +53,8 @@ Sends one transactional email. Scope: `emails:send`.
 | 400 | `invalid_request` | The body is not a JSON object, a field has the wrong type, a field is not known, or the `Idempotency-Key` is bad. The `field` names it. |
 | 413 | `request_too_large` | The body is over the limit. |
 | 400 | `invalid_email`, `invalid_subject`, `invalid_body`, `invalid_sender` | Core refused the input. The `field` names it. |
+| 400 | `invalid_template_values` | `values` without a `templateId`, a `templateId` together with `subject`, `text` or `html`, a bad name or value in `values`, or a placeholder with no value and no fallback. The `field` names it. |
+| 404 | `template_not_found` | No template with this ID in your account. A template of another account gets the same answer. The `field` is `templateId`. |
 | 403 | `sender_domain_not_allowed`, `sender_domain_not_verified` | A free-mailbox sender, or a domain that is not verified. |
 | 404 | `sender_domain_not_found`, `sender_not_found` | The domain or the sender identity is not in this account. |
 | 422 | `sender_not_on_domain`, `recipient_suppressed` | The sender is not on its domain, or the address is suppressed. |
@@ -1793,6 +1799,125 @@ A removed domain never sends again. Emails that were queued before the removal a
 | 503 | `domain_service_unavailable` | SES could not delete the domain. Nothing changed and the approval is still good. Call again later. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
+## `POST /v1/templates`
+
+Saves a template: a subject and words with placeholders, to use again (D-125). Scopes: `templates:write`. **A template sends nothing and needs no approval.** Use it in `POST /v1/emails` (one email with values), or in `POST /v1/broadcasts` (a draft that starts from it).
+
+**Body** (JSON object). A field that is not in this list is refused.
+
+| Field | Meaning |
+|---|---|
+| `name` | Required. 1 to 100 characters. For people to tell templates apart. Two templates can have the same name. |
+| `subject` | Required. 1 to 200 characters, on one line. |
+| `bodyText` | Required. The plain text version, 1 to 100,000 characters. |
+| `bodyHtml` | Optional. The HTML version, 1 to 200,000 characters, or `null`. |
+
+The limits and the characters that are refused are the same as for a broadcast draft, so a template always fits in one.
+
+**Placeholders.** A placeholder is `{{name}}` or `{{name|fallback}}`.
+
+- `name` is 1 to 40 characters: letters, digits and `_`, starting with a letter. The names `firstName`, `lastName` and `email` are the details of a contact (D-124). Any other name is a custom field of the contact, or a key in `values` on `POST /v1/emails`. A built-in name wins over a custom field with the same name.
+- `fallback` is used when there is no value. It is 0 to 100 characters of plain text, with no `|` and no line breaks. `{{name|}}` means "nothing".
+- A `{{` that does not close, or a name that is not valid, is refused: the call says which of the three fields has it and does not repeat your text. A single `}}` is plain text.
+- A value is put in once. Text that is inside a value is never filled again. In the HTML, a value and a fallback are escaped. In the subject, a line break in a value becomes a space.
+- The words are saved as you wrote them. They are filled when an email is sent.
+
+**Safe to repeat.** Send an `Idempotency-Key` header (1 to 255 visible characters). The same key in the same account gives the first template again.
+
+**Answer: `201 Created`** for a new template, or **`200 OK`** with `"created": false` for a repeat.
+
+```json
+{
+  "id": "tpl_...",
+  "name": "Welcome",
+  "subject": "Welcome, {{firstName|friend}}",
+  "bodyText": "Hello {{firstName|friend}}.",
+  "bodyHtml": null,
+  "createdAt": "2026-12-22T09:00:00.000Z",
+  "updatedAt": "2026-12-22T09:00:00.000Z",
+  "created": true
+}
+```
+
+The activity entry `template.created` holds the template ID only, never a word of it. There is no way to delete a template yet: a delete will need a person to approve it, like any other delete (D-098).
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `key_paused` | The key is paused. |
+| 403 | `missing_scope` | The key has no `templates:write` scope. This is checked before the body. |
+| 400 | `invalid_request` | The body is not JSON, a field has the wrong type, a field is missing or not known, or the `Idempotency-Key` is not valid. The `field` names it. |
+| 400 | `invalid_template` | A name, subject, text or HTML that is empty, too long or has a character that is not allowed, or a placeholder that is not valid. The `field` names it. |
+| 429 | `key_limit_reached` | The key used its daily limit (D-100). |
+| 413 | `request_too_large` | The body is over the limit. |
+| 405 | `method_not_allowed` | Another method on `/v1/templates`. The `Allow` header says `GET, POST`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `GET /v1/templates`
+
+Lists the templates of your account, newest first, one page at a time (D-125). Scope: `templates:read`.
+
+| Query | Meaning |
+|---|---|
+| `limit` | 1 to 100. The default is 20. |
+| `cursor` | The `nextCursor` of the page before. |
+
+```json
+{
+  "data": [
+    {
+      "id": "tpl_...",
+      "name": "Welcome",
+      "subject": "Welcome, {{firstName|friend}}",
+      "createdAt": "2026-12-22T09:00:00.000Z",
+      "updatedAt": "2026-12-22T09:00:00.000Z"
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+The list does not show the words. Read one template to see them. A query that we do not know is refused with `invalid_request`. A read is not written to the activity log.
+
+**Errors:** `invalid_key` (401), `key_paused` (403), `missing_scope` (403, no `templates:read`), `invalid_request` (400, with the `field`), `internal_error` and `server_misconfigured` (500).
+
+## `GET /v1/templates/{id}`
+
+Reads one template, with its words (D-125). Scope: `templates:read`. The answer is the object of `POST /v1/templates`, without `created`.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `templates:read` scope. This is checked before the ID. |
+| 404 | `template_not_found` | No template with this ID in your account. A template of another account, and an ID that is not a template ID, get the same answer. The `field` is `id`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `PATCH /v1/templates/{id}`
+
+Changes a template (D-125). Scope: `templates:write`. Send at least one of `name`, `subject`, `bodyText` and `bodyHtml` (`null` takes the HTML away). Only the fields that you send change. The rules are the same as for `POST /v1/templates`.
+
+**Answer: `200 OK`.** The template, and `changed`. It is safe to repeat: when nothing is different, `changed` is `false` and nothing is written or logged. A change to a template **does not change a draft or an email that was made from it before**, because they hold a copy of the words.
+
+The activity entry `template.updated` holds the template ID only. It counts against the daily limit of the key (D-100) when it changes something.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `key_paused` | The key is paused. |
+| 403 | `missing_scope` | The key has no `templates:write` scope. This is checked before the ID and the body. |
+| 404 | `template_not_found` | No template with this ID in your account. The `field` is `id`. |
+| 400 | `invalid_request` | The body is not a JSON object, has no field, or has a field that is not known or has the wrong type. The `field` names it. |
+| 400 | `invalid_template` | A field that is empty, too long or has a character that is not allowed, or a placeholder that is not valid. The `field` names it. |
+| 429 | `key_limit_reached` | The key used its daily limit (D-100). |
+| 413 | `request_too_large` | The body is over the limit. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
 ## `POST /v1/broadcasts`
 
 Makes a broadcast draft: one marketing email that is prepared now and sent to many people later. Scope: `broadcasts:write` (D-101). **A draft sends nothing and needs no approval.** A send needs a person to approve it first (see `POST /v1/broadcasts/{id}/request-send`).
@@ -1814,12 +1939,15 @@ Makes a broadcast draft: one marketing email that is prepared now and sent to ma
 |---|---|
 | `name` | Required. 1 to 100 characters. For people to tell broadcasts apart. It is not the subject. |
 | `senderId` | Required. A sender of your account (`GET /v1/senders`). The domain does not have to be verified yet. |
-| `subject` | Required. 1 to 200 characters, on one line. |
-| `bodyText` | Required. The plain text version, 1 to 100,000 characters. |
-| `bodyHtml` | Optional. The HTML version, 1 to 200,000 characters, or `null`. |
+| `subject` | Required, unless you send a `templateId`. 1 to 200 characters, on one line. |
+| `bodyText` | Required, unless you send a `templateId`. The plain text version, 1 to 100,000 characters. |
+| `bodyHtml` | Optional. The HTML version, 1 to 200,000 characters, or `null`. With a `templateId`, a value here replaces the HTML of the template, and `null` means no HTML. |
+| `templateId` | Optional. A template of your account (D-125). The draft gets a **copy** of the subject and the words of the template, for each one that you do not send. A later change to the template does not change the draft. |
 | `listId` | Optional. A list of your account (`POST /v1/lists`), or `null`. The broadcast then goes only to the people on that list who have a stored opt-in and are not suppressed (D-103). Without a list, it goes to everyone with a stored opt-in. A list adds no consent. |
 
 A name or a subject cannot have a line break, another control character or a character that changes the text direction. A body can have line breaks and tabs, and no other control character. The unsubscribe link and headers are added when the broadcast is sent. Do not add your own.
+
+**Placeholders (D-125).** The subject, the text and the HTML can have placeholders such as `{{firstName|there}}`. The rules are with `POST /v1/templates`. A broadcast goes to many people, and some have no value, so **in a draft every placeholder needs a fallback**, except `{{email}}`. The draft keeps the placeholders. Each email is filled when it is sent, from the details of the one contact it goes to (`firstName`, `lastName`, `email` and the custom fields, D-124). `GET /v1/broadcasts/{id}/preview` shows the fallbacks and a made-up address.
 
 **Safe to repeat.** Send an `Idempotency-Key` header (1 to 255 visible characters). The same key in the same account gives the first draft again.
 
@@ -1854,9 +1982,10 @@ A name or a subject cannot have a line break, another control character or a cha
 | 403 | `key_paused` | The key is paused. |
 | 403 | `missing_scope` | The key has no `broadcasts:write` scope. This is checked before the body. |
 | 400 | `invalid_request` | The body is not JSON, a field has the wrong type, a field is missing, a field that we do not know is in it, or the `Idempotency-Key` is not valid. The `field` names it. |
-| 400 | `invalid_broadcast` | A name, subject, text or HTML that is empty, too long or has a character that is not allowed. The `field` names it. |
+| 400 | `invalid_broadcast` | A name, subject, text or HTML that is empty, too long or has a character that is not allowed, a subject or text that is missing and not given by a template, or a placeholder with no fallback. The `field` names it. |
 | 404 | `sender_not_found` | No sender with this ID in your account. A sender of another account gets the same answer. The `field` is `senderId`. |
 | 404 | `list_not_found` | No list with this ID in your account. A list of another account gets the same answer. The `field` is `listId`. |
+| 404 | `template_not_found` | No template with this ID in your account. The `field` is `templateId`. |
 | 429 | `key_limit_reached` | The key used its daily limit (D-100). |
 | 413 | `request_too_large` | The body is over the limit. |
 | 405 | `method_not_allowed` | Another method. The `Allow` header says `GET, POST`. |

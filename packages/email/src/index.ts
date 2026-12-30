@@ -23,6 +23,16 @@ export {
   identityState,
 } from "./ses-identity.js";
 export {
+  type FillMode,
+  fillPlaceholders,
+  MAX_FALLBACK_LENGTH,
+  MAX_PLACEHOLDER_NAME_LENGTH,
+  type Placeholder,
+  type PlaceholderProblem,
+  type ReadPlaceholders,
+  readPlaceholders,
+} from "./template.js";
+export {
   buildUnsubscribeLink,
   checkUnsubscribeSecrets,
   readUnsubscribeToken,

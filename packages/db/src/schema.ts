@@ -582,6 +582,35 @@ export const broadcasts = pgTable(
   ],
 );
 
+// A saved email: a subject and words with placeholders (D-125). A send or a broadcast draft can
+// start from one. The words are copied when they are used, so a change to a template never changes
+// a draft or an email that was made from it before.
+export const templates = pgTable(
+  "templates",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId("tpl")),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    // A name for people to tell templates apart. It is not the subject.
+    name: text("name").notNull(),
+    subject: text("subject").notNull(),
+    bodyText: text("body_text").notNull(),
+    bodyHtml: text("body_html"),
+    // So a repeat of the same create call gives the same template.
+    idempotencyKey: text("idempotency_key"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("templates_account_id_idempotency_key_key").on(t.accountId, t.idempotencyKey),
+    // For the template list, newest first.
+    index("templates_account_id_created_at_idx").on(t.accountId, t.createdAt, t.id),
+  ],
+);
+
 // A request for a person to approve one action (D-098). An agent, a key or a person prepares the
 // action and asks. Only a person who is an owner or an admin decides. The action then runs once
 // and marks the approval as used. The subject is named by ID, never by an address or a body.

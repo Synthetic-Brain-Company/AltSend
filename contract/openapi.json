@@ -37,7 +37,9 @@
           "sender_not_on_domain",
           "recipient_suppressed",
           "stream_paused",
-          "queue_unavailable"
+          "queue_unavailable",
+          "template_not_found",
+          "invalid_template_values"
         ],
         "parameters": [
           {
@@ -76,9 +78,21 @@
                   },
                   "html": {
                     "type": "string"
+                  },
+                  "templateId": {
+                    "type": "string"
+                  },
+                  "values": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
                   }
                 },
-                "required": ["to", "subject"],
+                "required": ["to"],
                 "additionalProperties": false
               }
             }
@@ -109,7 +123,7 @@
             }
           },
           "400": {
-            "description": "`invalid_request`: The request is not in the right shape. `invalid_email`: An email address is not valid. `invalid_subject`: The subject is not valid. `invalid_body`: The text or HTML of the email is not valid. `invalid_sender`: The sender is not given in a valid way.",
+            "description": "`invalid_request`: The request is not in the right shape. `invalid_email`: An email address is not valid. `invalid_subject`: The subject is not valid. `invalid_body`: The text or HTML of the email is not valid. `invalid_sender`: The sender is not given in a valid way. `invalid_template_values`: The values for the template are not right.",
             "content": {
               "application/json": {
                 "schema": {
@@ -139,7 +153,7 @@
             }
           },
           "404": {
-            "description": "`sender_domain_not_found`: The domain of the sender is not in your account. `sender_not_found`: No sender with this ID in your account.",
+            "description": "`sender_domain_not_found`: The domain of the sender is not in your account. `sender_not_found`: No sender with this ID in your account. `template_not_found`: There is no such template in your account.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6605,7 +6619,9 @@
                           "lists:read",
                           "lists:write",
                           "usage:read",
-                          "broadcasts:send"
+                          "broadcasts:send",
+                          "templates:read",
+                          "templates:write"
                         ]
                       }
                     },
@@ -7522,7 +7538,9 @@
                               "lists:read",
                               "lists:write",
                               "usage:read",
-                              "broadcasts:send"
+                              "broadcasts:send",
+                              "templates:read",
+                              "templates:write"
                             ]
                           }
                         },
@@ -8198,7 +8216,8 @@
           "key_limit_reached",
           "invalid_broadcast",
           "sender_not_found",
-          "list_not_found"
+          "list_not_found",
+          "template_not_found"
         ],
         "parameters": [
           {
@@ -8237,9 +8256,12 @@
                   },
                   "listId": {
                     "type": ["string", "null"]
+                  },
+                  "templateId": {
+                    "type": "string"
                   }
                 },
-                "required": ["name", "senderId", "subject", "bodyText"],
+                "required": ["name", "senderId"],
                 "additionalProperties": false
               }
             }
@@ -8407,7 +8429,7 @@
             }
           },
           "404": {
-            "description": "`sender_not_found`: No sender with this ID in your account. `list_not_found`: No list with this ID in your account.",
+            "description": "`sender_not_found`: No sender with this ID in your account. `list_not_found`: No list with this ID in your account. `template_not_found`: There is no such template in your account.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8618,6 +8640,635 @@
           },
           "403": {
             "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/templates": {
+      "post": {
+        "operationId": "createTemplate",
+        "summary": "Save a template: a subject and words with placeholders.",
+        "tags": ["templates"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": ["templates:write"],
+        "x-altsend-errors": [
+          "invalid_key",
+          "key_expired",
+          "key_paused",
+          "missing_scope",
+          "internal_error",
+          "server_misconfigured",
+          "invalid_request",
+          "request_too_large",
+          "key_limit_reached",
+          "invalid_template"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Send the same key again to make a safe retry. Visible characters, no spaces.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "bodyText": {
+                    "type": "string"
+                  },
+                  "bodyHtml": {
+                    "type": ["string", "null"]
+                  }
+                },
+                "required": ["name", "subject", "bodyText"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It was there already.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "subject": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "bodyText": {
+                      "type": "string"
+                    },
+                    "bodyHtml": {
+                      "type": ["string", "null"]
+                    },
+                    "created": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "subject",
+                    "createdAt",
+                    "updatedAt",
+                    "bodyText",
+                    "bodyHtml",
+                    "created"
+                  ]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "It was made now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "subject": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "bodyText": {
+                      "type": "string"
+                    },
+                    "bodyHtml": {
+                      "type": ["string", "null"]
+                    },
+                    "created": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "subject",
+                    "createdAt",
+                    "updatedAt",
+                    "bodyText",
+                    "bodyHtml",
+                    "created"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not in the right shape. `invalid_template`: The template is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`request_too_large`: The request body is too big.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`key_limit_reached`: The key used all of its changes for today.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listTemplates",
+        "summary": "List templates, newest first.",
+        "tags": ["templates"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": ["templates:read"],
+        "x-altsend-errors": [
+          "invalid_key",
+          "key_expired",
+          "key_paused",
+          "missing_scope",
+          "internal_error",
+          "server_misconfigured",
+          "invalid_request",
+          "invalid_limit",
+          "invalid_cursor"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,4}$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "subject": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": ["id", "name", "subject", "createdAt", "updatedAt"]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": ["string", "null"]
+                    }
+                  },
+                  "required": ["data", "nextCursor"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not in the right shape. `invalid_limit`: The page size is out of range. `invalid_cursor`: The cursor is not one that we gave you.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/templates/{id}": {
+      "get": {
+        "operationId": "getTemplate",
+        "summary": "Read one template, with its words.",
+        "tags": ["templates"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": ["templates:read"],
+        "x-altsend-errors": [
+          "invalid_key",
+          "key_expired",
+          "key_paused",
+          "missing_scope",
+          "internal_error",
+          "server_misconfigured",
+          "template_not_found"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "subject": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "bodyText": {
+                      "type": "string"
+                    },
+                    "bodyHtml": {
+                      "type": ["string", "null"]
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "subject",
+                    "createdAt",
+                    "updatedAt",
+                    "bodyText",
+                    "bodyHtml"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`template_not_found`: There is no such template in your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateTemplate",
+        "summary": "Change a template.",
+        "tags": ["templates"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": ["templates:write"],
+        "x-altsend-errors": [
+          "invalid_key",
+          "key_expired",
+          "key_paused",
+          "missing_scope",
+          "internal_error",
+          "server_misconfigured",
+          "invalid_request",
+          "request_too_large",
+          "key_limit_reached",
+          "template_not_found",
+          "invalid_template"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "bodyText": {
+                    "type": "string"
+                  },
+                  "bodyHtml": {
+                    "type": ["string", "null"]
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "subject": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "bodyText": {
+                      "type": "string"
+                    },
+                    "bodyHtml": {
+                      "type": ["string", "null"]
+                    },
+                    "changed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "subject",
+                    "createdAt",
+                    "updatedAt",
+                    "bodyText",
+                    "bodyHtml",
+                    "changed"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not in the right shape. `invalid_template`: The template is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`template_not_found`: There is no such template in your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`request_too_large`: The request body is too big.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`key_limit_reached`: The key used all of its changes for today.",
             "content": {
               "application/json": {
                 "schema": {

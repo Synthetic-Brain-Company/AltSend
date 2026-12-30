@@ -294,6 +294,8 @@ export {
   type StreamName,
 } from "./pause-stream.js";
 export { PERSON_ROLES, type PersonCaller, type PersonRole } from "./person-caller.js";
+export { type ContactForWords, contactValues, fillWords, type Words } from "./personalize.js";
+export { ALWAYS_THERE, type PlaceholderPlace, placeholderMessage } from "./placeholders.js";
 export {
   type ActivityRead,
   type GetActivityEntryResult,
@@ -390,6 +392,28 @@ export {
   type QueuedMessage,
   type SweepStream,
 } from "./sweep-queued.js";
+export {
+  type ChangeTemplateResult,
+  type CreateTemplateInput,
+  type CreateTemplateResult,
+  createTemplateAs,
+  type FilledTemplate,
+  fillTemplateForSend,
+  type GetTemplateResult,
+  getTemplateAs,
+  type ListTemplatesResult,
+  listTemplatesAs,
+  MAX_TEMPLATE_HTML_LENGTH,
+  MAX_TEMPLATE_NAME_LENGTH,
+  MAX_TEMPLATE_SUBJECT_LENGTH,
+  MAX_TEMPLATE_TEXT_LENGTH,
+  MAX_TEMPLATE_VALUE_LENGTH,
+  MAX_TEMPLATE_VALUES,
+  type TemplateRead,
+  type TemplateSummary,
+  type UpdateTemplateInput,
+  updateTemplateAs,
+} from "./templates.js";
 export {
   findUnsubscribeTarget,
   type UnsubscribeByMessageResult,
