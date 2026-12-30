@@ -135,6 +135,20 @@ export {
   MAX_IMPORT_CONTACTS,
 } from "./contact-changes.js";
 export {
+  type CheckedDetails,
+  type ContactDetailsInput,
+  checkContactDetails,
+  MAX_ATTRIBUTE_KEY_LENGTH,
+  MAX_ATTRIBUTE_VALUE_LENGTH,
+  MAX_ATTRIBUTES,
+  MAX_NAME_LENGTH,
+} from "./contact-details.js";
+export {
+  type ChangeContactInput,
+  type ChangeContactResult,
+  changeContactDetailsAs,
+} from "./contact-update.js";
+export {
   type CreateSenderIdentityInput,
   type CreateSenderIdentityResult,
   createSenderIdentity,

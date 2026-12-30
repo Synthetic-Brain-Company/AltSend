@@ -61,6 +61,18 @@
       "action": "Say where the person agreed to get your mail."
     },
     {
+      "code": "invalid_name",
+      "status": 400,
+      "meaning": "The first or last name is not valid.",
+      "action": "Use 1 to 100 characters of plain text. To remove a name, send `null`."
+    },
+    {
+      "code": "invalid_attributes",
+      "status": 400,
+      "meaning": "A custom field of the contact is not valid.",
+      "action": "Use up to 20 fields. A name has lower case letters, digits and `_`. A value is 1 to 500 characters of plain text. To remove a field, send `null`."
+    },
+    {
       "code": "invalid_event",
       "status": 400,
       "meaning": "The event is not valid.",

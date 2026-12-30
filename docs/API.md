@@ -324,6 +324,9 @@ A time is in UTC, to the second, with up to three digits after it: `2026-12-22T0
       "id": "ctc_...",
       "email": "person@example.org",
       "subscriptionStatus": "subscribed",
+      "firstName": "Ada",
+      "lastName": null,
+      "attributes": { "plan": "pro" },
       "createdAt": "2026-12-22T09:00:00.000Z"
     }
   ],
@@ -359,9 +362,14 @@ Reads one contact of your account by its ID. Scope: `contacts:read` (D-059).
   "id": "ctc_...",
   "email": "person@example.org",
   "subscriptionStatus": "subscribed",
+  "firstName": "Ada",
+  "lastName": null,
+  "attributes": { "plan": "pro" },
   "createdAt": "2026-12-22T09:00:00.000Z"
 }
 ```
+
+`firstName` and `lastName` are `null` until they are set. `attributes` is an object of your own fields, empty until you set some (D-124).
 
 **Errors**
 
@@ -372,7 +380,60 @@ Reads one contact of your account by its ID. Scope: `contacts:read` (D-059).
 | 404 | `contact_not_found` | No such contact in your account. A contact of another account, an ID that is not one of ours and an ID that does not exist all give this same answer. The `field` is `id`. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
-Another method on this path gets `404 not_found`, as before. Changing and deleting a contact will use this path later.
+Another method than GET, PATCH and DELETE on this path gets `404 not_found`.
+
+## `PATCH /v1/contacts/{id}`
+
+Changes the first name, the last name or the custom fields of one contact (D-124). Scope: `contacts:write`. It never changes the address, the status or the consent. Use `POST /v1/contacts/{id}/unsubscribe` and the consent routes for those.
+
+**Body** (JSON object). At least one field. A field that is not in this list is refused.
+
+| Field | Type | Notes |
+|---|---|---|
+| `firstName` | string or `null` | 1 to 100 characters of plain text. `null` removes it. |
+| `lastName` | string or `null` | The same rules as `firstName`. |
+| `attributes` | object | Your own fields, such as `{ "plan": "pro" }`. It changes only the fields that you name: a field that you do not name stays as it is. A value of `null` removes that field. See the rules below. |
+
+**Rules for the details**, on this route, on `POST /v1/contacts` and in `POST /v1/contacts/import`:
+
+- A name has no line breaks, no control characters and no characters that change the text direction. Spaces at the start and the end are cut off.
+- A contact has at most 20 fields. The name of a field is 1 to 40 characters: lower case letters, digits and `_`, and it starts with a letter. A value is a string of 1 to 500 characters, with the same limits on characters as a name. A value cannot be a number, a list or an object. Send `"10"`, not `10`.
+- An error never repeats what you sent. It names the field.
+- Details are personal data. They are never in the activity log or in any other log. The log entry `contact.updated` holds the contact ID only.
+
+**Answer: `200 OK`.** The contact, as `GET /v1/contacts/{id}` gives it, and `changed`.
+
+```json
+{
+  "id": "ctc_...",
+  "email": "person@example.org",
+  "subscriptionStatus": "subscribed",
+  "firstName": "Ada",
+  "lastName": "Lovelace",
+  "attributes": { "plan": "pro" },
+  "createdAt": "2026-12-22T09:00:00.000Z",
+  "changed": true
+}
+```
+
+- It is safe to repeat. When nothing is different, `changed` is `false` and nothing is written or logged. It does not read an `Idempotency-Key`.
+- Two calls at the same moment do not lose each other's fields.
+- A call that is refused changes nothing. The checks come first.
+- It counts against the daily limit of the key (D-100) when it changes something.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `contacts:write` scope. This is checked before the ID and the body. |
+| 404 | `contact_not_found` | No such contact in your account. The `field` is `id`. |
+| 400 | `invalid_request` | The body is not a JSON object, has no field, has a field that is not known, or a field has the wrong type. The `field` names it. |
+| 400 | `invalid_name` | A name is empty, too long or has refused characters. The `field` is `firstName` or `lastName`. |
+| 400 | `invalid_attributes` | A field name or a value is not valid, or the contact would have more than 20 fields. The `field` is `attributes` or `attributes.<name>`. |
+| 429 | `key_limit_reached` | The key used its daily limit (D-100). |
+| 413 | `request_too_large` | The body is over the limit. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `GET /v1/contacts/{id}/lists`
 
@@ -2190,7 +2251,7 @@ Adds many contacts in one call (D-102). Scope: `contacts:write`. Marking the peo
 
 | Field | Type | Notes |
 |---|---|---|
-| `contacts` | array | Required. 1 to 10,000 objects, each with one field, `email`. A bigger list has to be split into more than one import. The size of the body can make the limit lower: the answer is `413 request_too_large`. |
+| `contacts` | array | Required. 1 to 10,000 objects, each with an `email` and, if you like, `firstName`, `lastName` and `attributes` (D-124, the rules are with `PATCH /v1/contacts/{id}`). The details are saved for a contact that is new. **A contact that you already have is not changed by an import.** Change it with `PATCH`. If an address comes twice, its first row counts. A bigger list has to be split into more than one import. The size of the body can make the limit lower: the answer is `413 request_too_large`. |
 | `subscribe` | boolean | `true` records that all of these people agreed to marketing mail. It needs the `contacts:subscribe` scope and a `consentNote`. `false` or missing leaves the status as it is. This route never unsubscribes. |
 | `consentNote` | string | How the people agreed, in 1 to 500 characters. One note for the whole import. Required with `subscribe: true`. Refused without it. |
 | `listId` | string | Also puts every contact of the import on this list of your account (D-103). It needs the `lists:write` scope. A suppressed address that `subscribe` skips is not put on it. It changes no consent. |
@@ -2218,7 +2279,7 @@ Every address is checked before anything is saved. One address that is not valid
 { "status": "approval_pending", "total": 1500, "approval": { "id": "apr_...", "status": "pending" } }
 ```
 
-A person who is an owner or an admin decides, in the dashboard (not built yet). You can follow the request with `GET /v1/approvals/{id}`. After the approval, **send the same call again** (the same addresses and the same `subscribe` and `consentNote`) and it imports and answers `200`. The list itself is not saved. The approval is for a fingerprint of the list, so the order of the rows and the case of the addresses do not matter, and a list that differs by one address needs a new approval. The `listId` is part of the fingerprint: an approval for an import into one list does not work for an import into another list, or into none. An approval works once. If the first call ran again after an import, it asks again.
+A person who is an owner or an admin decides, in the dashboard (not built yet). You can follow the request with `GET /v1/approvals/{id}`. After the approval, **send the same call again** (the same addresses and the same `subscribe` and `consentNote`) and it imports and answers `200`. The list itself is not saved. The approval is for a fingerprint of the list, so the order of the rows and the case of the addresses do not matter, and a list that differs by one address, or by one name or field, needs a new approval. The `listId` is part of the fingerprint: an approval for an import into one list does not work for an import into another list, or into none. An approval works once. If the first call ran again after an import, it asks again.
 
 - It is safe to repeat. A second call creates nothing new.
 - A key in the approval mode `blocked` (D-100) cannot ask. It gets `409 approval_required` and no request is saved.
@@ -2237,6 +2298,8 @@ A person who is an owner or an admin decides, in the dashboard (not built yet). 
 | 400 | `invalid_import` | The list is empty or has more than 10,000 contacts. The `field` is `contacts`. |
 | 400 | `invalid_email` | An address is not valid. The `field` names its place, such as `contacts.2.email`. Nothing was imported. |
 | 400 | `invalid_note` | `subscribe` is `true` and the note is missing or longer than 500 characters, or a note comes without `subscribe`. |
+| 400 | `invalid_name` | A name is not valid. The `field` names its place, such as `contacts.2.firstName`. Nothing was imported. |
+| 400 | `invalid_attributes` | A field name or a value is not valid, or a row has more than 20 fields. The `field` names its place, such as `contacts.2.attributes.plan`. Nothing was imported. |
 | 409 | `approval_required` | The list needs a person, and the key is in the mode `blocked`. |
 | 429 | `key_limit_reached` | The key used its daily limit (D-100). |
 | 413 | `request_too_large` | The body is over the limit. |
@@ -2353,6 +2416,7 @@ Adds a contact, or finds the one you already have (D-056). Scope: `contacts:writ
 | `email` | string | Required. Stored trimmed and in lower case. |
 | `subscribe` | boolean | `true` records that this person agreed to marketing mail. It needs the `contacts:subscribe` scope and a `consentNote`. `false` or missing leaves the status as it is. This route never unsubscribes. |
 | `consentNote` | string | How the person agreed, in 1 to 500 characters, such as "ticked the box on the sign-up page". Required with `subscribe: true`. Refused without it. |
+| `firstName`, `lastName`, `attributes` | | The details of the contact (D-124). The rules are with `PATCH /v1/contacts/{id}`. For a new contact they are saved with it. For a contact that you already have, only the fields that you send are changed, as with `PATCH`. The answer does not show them: read the contact with `GET /v1/contacts/{id}`. |
 
 **Answer: `201 Created`** when the contact is new, `200 OK` when you already had it.
 
@@ -2377,6 +2441,8 @@ Adds a contact, or finds the one you already have (D-056). Scope: `contacts:writ
 | 413 | `request_too_large` | The body is over the limit. |
 | 400 | `invalid_email` | The address is not valid. |
 | 400 | `invalid_note` | `subscribe` is `true` and `consentNote` is missing, empty or over 500 characters, or `consentNote` is given without `subscribe: true`. |
+| 400 | `invalid_name` | A name is not valid (D-124). The `field` is `firstName` or `lastName`. |
+| 400 | `invalid_attributes` | A field name or a value is not valid, or the contact would have more than 20 fields (D-124). |
 | 422 | `recipient_suppressed` | `subscribe` is `true` and the address is suppressed. |
 | 405 | `method_not_allowed` | Another method. The `Allow` header says `GET, POST`. |
 

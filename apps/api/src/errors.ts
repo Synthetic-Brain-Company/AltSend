@@ -27,6 +27,8 @@ const STATUS: Record<ApiErrorCode, number> = {
   invalid_body: 400,
   invalid_sender: 400,
   invalid_note: 400,
+  invalid_name: 400,
+  invalid_attributes: 400,
   invalid_event: 400,
   invalid_from_name: 400,
   invalid_cursor: 400,

@@ -83,7 +83,14 @@ const contactView = {
   subscriptionStatus,
 };
 export const contactShort = z.strictObject(contactView);
-export const contact = z.strictObject({ ...contactView, createdAt: time });
+export const contact = z.strictObject({
+  ...contactView,
+  // The details of the person (D-124).
+  firstName: z.string().nullable(),
+  lastName: z.string().nullable(),
+  attributes: z.record(z.string(), z.string()),
+  createdAt: time,
+});
 
 export const consent = z.strictObject({
   id: z.string(),

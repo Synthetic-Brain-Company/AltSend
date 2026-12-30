@@ -110,6 +110,9 @@ describe("a big import and a delete of a contact need a person", () => {
       routes.filter((route) => /^(POST|PUT|PATCH|DELETE) \/v1\/contacts/.test(route)).sort(),
     ).toEqual([
       "DELETE /v1/contacts/:id",
+      // D-124: a key changes the name or the custom fields of a contact. It changes no address, no
+      // status and no consent, and it approves nothing.
+      "PATCH /v1/contacts/:id",
       "POST /v1/contacts",
       "POST /v1/contacts/:id/unsubscribe",
       "POST /v1/contacts/import",

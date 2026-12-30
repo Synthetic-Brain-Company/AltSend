@@ -58,6 +58,9 @@ function makeFakes(options: { caller?: KeyCaller; list?: AppDeps["list"] } = {})
     upsertContact: async () => {
       throw new Error("The list route must not write contacts.");
     },
+    changeContactDetails: async () => {
+      throw new Error("The list route must not call changeContactDetails.");
+    },
     get: async () => {
       throw new Error("The list route must not read one email.");
     },

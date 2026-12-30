@@ -29,6 +29,14 @@ export const ERROR_TEXT: Record<ApiErrorCode, readonly [string, string]> = {
     "The consent note is missing or not valid.",
     "Say where the person agreed to get your mail.",
   ],
+  invalid_name: [
+    "The first or last name is not valid.",
+    "Use 1 to 100 characters of plain text. To remove a name, send `null`.",
+  ],
+  invalid_attributes: [
+    "A custom field of the contact is not valid.",
+    "Use up to 20 fields. A name has lower case letters, digits and `_`. A value is 1 to 500 characters of plain text. To remove a field, send `null`.",
+  ],
   invalid_event: ["The event is not valid.", "Fix the event."],
   invalid_from_name: [
     "The sender name is not valid.",

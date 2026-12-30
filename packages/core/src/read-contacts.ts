@@ -12,6 +12,11 @@ export type ContactRead = {
   // The address as we store it: trimmed and in lower case.
   email: string;
   subscriptionStatus: "never_subscribed" | "subscribed" | "unsubscribed";
+  // The details of the person (D-124). `null` when not set. They are personal data.
+  firstName: string | null;
+  lastName: string | null;
+  // Fields that the customer names, such as `plan`. An empty object when there are none.
+  attributes: Record<string, string>;
   createdAt: Date;
 };
 
@@ -66,6 +71,9 @@ export async function listContactsAs(
       id: contacts.id,
       email: contacts.email,
       subscriptionStatus: contacts.subscriptionStatus,
+      firstName: contacts.firstName,
+      lastName: contacts.lastName,
+      attributes: contacts.attributes,
       createdAt: contacts.createdAt,
       createdAtText: timeText(contacts.createdAt),
     })
@@ -137,6 +145,9 @@ export async function getContactAs(
       id: contacts.id,
       email: contacts.email,
       subscriptionStatus: contacts.subscriptionStatus,
+      firstName: contacts.firstName,
+      lastName: contacts.lastName,
+      attributes: contacts.attributes,
       createdAt: contacts.createdAt,
     })
     .from(contacts)

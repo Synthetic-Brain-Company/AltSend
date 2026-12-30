@@ -5,6 +5,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -229,6 +230,12 @@ export const contacts = pgTable(
     subscriptionStatus: subscriptionStatus("subscription_status")
       .notNull()
       .default("never_subscribed"),
+    // The details of a person (D-124). All optional. They are personal data: never logged.
+    firstName: text("first_name"),
+    lastName: text("last_name"),
+    // Plain text fields that the customer names, such as `plan` or `company`. Keys and values
+    // are checked in `packages/core` (`contact-details.ts`).
+    attributes: jsonb("attributes").$type<Record<string, string>>().notNull().default({}),
     createdAt: createdAt(),
   },
   (t) => [
@@ -239,6 +246,11 @@ export const contacts = pgTable(
     index("contacts_account_id_created_at_idx").on(t.accountId, t.createdAt, t.id),
     // One spelling per address, so a different case cannot get around a block.
     check("contacts_email_lowercase", sql`${t.email} = lower(${t.email})`),
+    check("contacts_attributes_object", sql`jsonb_typeof(${t.attributes}) = 'object'`),
+    check(
+      "contacts_name_length",
+      sql`char_length(${t.firstName}) <= 100 and char_length(${t.lastName}) <= 100`,
+    ),
   ],
 );
 

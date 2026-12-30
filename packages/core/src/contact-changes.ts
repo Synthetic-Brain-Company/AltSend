@@ -14,6 +14,12 @@ import {
 } from "@altsend/db";
 import { type KeyCaller, mayAskApproval } from "./api-keys.js";
 import { openApproval, useApproval } from "./approvals.js";
+import {
+  type CheckedDetails,
+  type ContactDetailsInput,
+  checkContactDetails,
+  newContactColumns,
+} from "./contact-details.js";
 import { normalizeEmail } from "./email.js";
 import { checkWriteLimit } from "./key-control.js";
 import { MAX_CONSENT_NOTE_LENGTH } from "./record-opt-in.js";
@@ -43,6 +49,12 @@ function fail(code: ServiceError["code"], message: string, field?: string): Fail
   return { ok: false, error: field === undefined ? { code, message } : { code, message, field } };
 }
 
+const checkedNothing: CheckedDetails = {
+  firstName: undefined,
+  lastName: undefined,
+  attributes: undefined,
+};
+
 class Rollback extends Error {
   constructor(readonly error: ServiceError) {
     super(error.code);
@@ -53,7 +65,9 @@ const BLOCKED_MESSAGE =
   "This action needs a person to approve it, and this API key cannot ask for approval. Ask a person to do it, or use a key that can ask.";
 
 export type ImportContactsInput = {
-  contacts: { email: string }[];
+  // A row may carry details (D-124). They are saved for a contact that is new. A contact that
+  // exists is left as it is: change it with `PATCH /v1/contacts/{id}`.
+  contacts: ({ email: string } & ContactDetailsInput)[];
   // True means: all of these people agreed to marketing mail. It needs the `contacts:subscribe`
   // scope and a `consentNote`. Suppressed addresses are skipped, never added.
   subscribe?: boolean | undefined;
@@ -88,18 +102,36 @@ export type ImportContactsResult =
 // What the same import looks like, whatever the order of the rows and the spelling of the
 // addresses. An approval is for this fingerprint, so a person who approved one list cannot be
 // made to import another. The list itself is not saved: the caller sends it again after the yes.
-async function fingerprint(
+// `detailsKey` is the text of the details of the rows, so the same addresses with other names
+// are another import (D-124).
+async function hashImport(
   emails: string[],
   subscribe: boolean,
   note: string,
   listId: string | undefined,
+  detailsKey: string,
 ): Promise<string> {
-  const text = JSON.stringify([[...emails].sort(), subscribe, note, listId ?? null]);
+  const text = JSON.stringify([[...emails].sort(), subscribe, note, listId ?? null, detailsKey]);
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(hash)]
     .slice(0, 16)
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
+}
+
+// The details of all rows as one text, the same for any order of the rows and of the fields.
+function detailsKeyOf(rows: Map<string, CheckedDetails>): string {
+  const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  return JSON.stringify(
+    [...rows.entries()]
+      .sort(([a], [b]) => byText(a, b))
+      .map(([email, details]) => [
+        email,
+        details.firstName ?? null,
+        details.lastName ?? null,
+        Object.entries(details.attributes ?? {}).sort(([a], [b]) => byText(a, b)),
+      ]),
+  );
 }
 
 // Imports contacts (D-102). It needs `contacts:write`, and `contacts:subscribe` for `subscribe`.
@@ -164,7 +196,8 @@ export async function importContactsAs(
     );
   }
 
-  const unique = new Set<string>();
+  // The first row of an address wins, so the same list in the same order gives the same import.
+  const unique = new Map<string, CheckedDetails>();
   for (const [index, row] of input.contacts.entries()) {
     const email = normalizeEmail(row.email);
     if (email === null) {
@@ -174,10 +207,20 @@ export async function importContactsAs(
         `contacts.${index}.email`,
       );
     }
-    unique.add(email);
+    const checked = checkContactDetails(row);
+    if (!checked.ok) {
+      return {
+        ok: false,
+        error: {
+          ...checked.error,
+          message: `${checked.error.message} The problem is at position ${index}. Nothing was imported.`,
+          field: `contacts.${index}.${checked.error.field ?? ""}`,
+        },
+      };
+    }
+    if (!unique.has(email)) unique.set(email, checked.details);
   }
-  const emails = [...unique];
-
+  const emails = [...unique.keys()];
   const { accountId } = caller;
   const noList = () =>
     fail(
@@ -195,6 +238,13 @@ export async function importContactsAs(
   }
   const actor = { type: "key" as const, id: caller.keyId };
   const needsApproval = emails.length > IMPORT_APPROVAL_THRESHOLD;
+  const detailsKey = detailsKeyOf(unique);
+  const fingerprint = (
+    list: string[],
+    withSubscribe: boolean,
+    withNote: string,
+    withListId: string | undefined,
+  ) => hashImport(list, withSubscribe, withNote, withListId, detailsKey);
   const subjectId = needsApproval ? await fingerprint(emails, subscribe, note, listId) : "";
 
   const run = async (tx: Pick<Db, "select" | "insert" | "update">, approvalId: string | null) => {
@@ -227,7 +277,13 @@ export async function importContactsAs(
       if (eligible.length === 0) continue;
       const inserted = await tx
         .insert(contacts)
-        .values(eligible.map((email) => ({ accountId, email })))
+        .values(
+          eligible.map((email) => ({
+            accountId,
+            email,
+            ...newContactColumns(unique.get(email) ?? checkedNothing),
+          })),
+        )
         .onConflictDoNothing()
         .returning({ id: contacts.id });
       created += inserted.length;

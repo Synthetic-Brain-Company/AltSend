@@ -1,11 +1,17 @@
 import { activityLogEntries, and, contacts, type Db, eq } from "@altsend/db";
 import type { KeyCaller } from "./api-keys.js";
+import {
+  type ContactDetailsInput,
+  checkContactDetails,
+  newContactColumns,
+} from "./contact-details.js";
+import { applyDetails } from "./contact-update.js";
 import { normalizeEmail } from "./email.js";
 import { checkWriteLimit } from "./key-control.js";
 import { MAX_CONSENT_NOTE_LENGTH, recordOptIn } from "./record-opt-in.js";
 import type { ServiceError } from "./send-transactional.js";
 
-export type UpsertContactInput = {
+export type UpsertContactInput = ContactDetailsInput & {
   email: string;
   // True means: this person agreed to marketing mail. It needs the `contacts:subscribe` scope and
   // a `consentNote`. False or missing leaves the status as it is. This route never unsubscribes.
@@ -44,6 +50,9 @@ const fail = (
 //   agreed. All checks come first: a call that is refused changes nothing.
 // - A suppressed address cannot be subscribed (`recipient_suppressed`). Nothing re-adds one.
 // - It never unsubscribes, suppresses or deletes. Those have their own paths.
+// - Details (D-124): `firstName`, `lastName` and `attributes` are saved with a new contact, and
+//   change the ones of a contact that exists, only for the fields that are sent. `null` removes
+//   one. They are checked first, with everything else, so a bad detail changes nothing.
 // - A new contact is logged as `contact.created` by the key. The log holds IDs, never an address.
 //
 // Not done here yet: a limit on how many contacts one key can add, and the approval gate for an
@@ -91,16 +100,32 @@ export async function upsertContactAs(
     );
   }
 
+  const checked = checkContactDetails(input);
+  if (!checked.ok) return checked;
+  const { details } = checked;
+  const hasDetails =
+    details.firstName !== undefined ||
+    details.lastName !== undefined ||
+    details.attributes !== undefined;
+
   const { accountId } = caller;
   const actor = { type: "key" as const, id: caller.keyId };
 
-  const created = await db.transaction(async (tx) => {
+  const made = await db.transaction(async (tx) => {
     const [row] = await tx
       .insert(contacts)
-      .values({ accountId, email })
+      .values({ accountId, email, ...newContactColumns(details) })
       .onConflictDoNothing()
       .returning({ id: contacts.id });
-    if (!row) return false;
+    if (!row) {
+      if (!hasDetails) return { created: false, error: null };
+      const applied = await applyDetails(tx, accountId, { email }, details, actor);
+      if (applied.ok) return { created: false, error: null };
+      return {
+        created: false,
+        error: applied.error === "not_found" ? null : applied.error,
+      };
+    }
     await tx.insert(activityLogEntries).values({
       accountId,
       actorType: actor.type,
@@ -109,8 +134,10 @@ export async function upsertContactAs(
       targetType: "contact",
       targetId: row.id,
     });
-    return true;
+    return { created: true, error: null };
   });
+  if (made.error) return { ok: false, error: made.error };
+  const created = made.created;
 
   if (subscribe) {
     const opted = await recordOptIn(db, { accountId, actor, email, source: "api", note });

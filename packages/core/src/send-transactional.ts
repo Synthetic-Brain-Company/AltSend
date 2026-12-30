@@ -46,6 +46,8 @@ export type ServiceError = {
     | "invalid_subject"
     | "invalid_body"
     | "invalid_note"
+    | "invalid_name"
+    | "invalid_attributes"
     | "invalid_event"
     | "invalid_from_name"
     | "invalid_cursor"
