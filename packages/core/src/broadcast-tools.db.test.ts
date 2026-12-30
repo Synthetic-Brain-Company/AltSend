@@ -14,6 +14,7 @@ import {
   messages,
   senderIdentities,
 } from "@altsend/db";
+import { previewFooter } from "@altsend/email";
 import { afterAll, describe, expect, it } from "vitest";
 import { type ApiKeyScope, authenticateApiKey, createApiKey, type KeyCaller } from "./api-keys.js";
 import { copyName, duplicateBroadcastAs, previewBroadcastAs } from "./broadcast-tools.js";
@@ -351,10 +352,26 @@ describe("broadcast tools (D-116)", () => {
           subject: "Subject line",
           text: "Plain words.",
           html: "<p>Html words.</p>",
+          footer: { text: previewFooter().text, html: previewFooter().html },
           senderDomainVerified: true,
           problems: [],
         },
       });
+    });
+
+    it("shows the footer of every email, with a placeholder for the link, and no HTML footer for a text-only broadcast", async () => {
+      const s = await setup();
+      const withHtml = await broadcast(s, { bodyHtml: "<p>Html words.</p>" });
+      const textOnly = await broadcast(s, { bodyHtml: null });
+      const a = await previewBroadcastAs(db, s.key, { broadcastId: withHtml.id });
+      const b = await previewBroadcastAs(db, s.key, { broadcastId: textOnly.id });
+      expect(a.ok && a.preview.footer.text).toContain("[unsubscribe link]");
+      expect(a.ok && a.preview.footer.html).toContain("[unsubscribe link]");
+      expect(b.ok && b.preview.footer.text).toContain("[unsubscribe link]");
+      expect(b.ok && b.preview.footer.html).toBeNull();
+      // The footer is not in the saved words.
+      expect(a.ok && a.preview.text).not.toContain("unsubscribe");
+      expect(a.ok && a.preview.html).not.toContain("unsubscribe");
     });
 
     it("says when the domain of the sender is not verified", async () => {

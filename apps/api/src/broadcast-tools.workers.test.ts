@@ -214,6 +214,10 @@ describe("broadcast tools in the Worker", () => {
       subject: "News",
       text: "Hello.",
       html: "<p>Hello.</p>",
+      footer: {
+        text: "--\nYou get this email because you agreed to hear from the sender.\nUnsubscribe: [unsubscribe link]\n",
+        html: expect.stringContaining('<a href="[unsubscribe link]">Unsubscribe</a>'),
+      },
       senderDomainVerified: true,
       problems: [],
     });

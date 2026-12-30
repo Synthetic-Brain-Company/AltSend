@@ -45,6 +45,7 @@ const PREVIEW: BroadcastPreview = {
   subject: "News",
   text: "Hello.",
   html: null,
+  footer: { text: "--\nExample footer\n", html: null },
   senderDomainVerified: true,
   problems: [],
 };

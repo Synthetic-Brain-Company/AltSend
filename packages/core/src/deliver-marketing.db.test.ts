@@ -208,7 +208,10 @@ describe("deliverMarketingMessage", () => {
       expect(mime).toContain("List-Unsubscribe: <https://links.example.com/unsubscribe/");
       expect(mime).toContain("List-Unsubscribe-Post: List-Unsubscribe=One-Click");
       expect(mime).toContain(`unsubscribe/${message.id}.signature`);
-      expect(bodyOf(mime)).toBe(TEXT);
+      // The words, then the visible footer with the same link as the header (D-120).
+      expect(bodyOf(mime)).toBe(
+        `${TEXT}\n\n--\nYou get this email because you agreed to hear from the sender.\nUnsubscribe: https://links.example.com/unsubscribe/${message.id}.signature\n`,
+      );
       expect(fakes.slots).toEqual(["marketing"]);
       expect(fakes.links).toEqual([message.id]);
 
@@ -220,6 +223,30 @@ describe("deliverMarketingMessage", () => {
         failureCode: null,
       });
       expect(row?.sendingStartedAt).toEqual(NOW);
+    });
+
+    it("puts the unsubscribe link in the HTML part too, and keeps the saved broadcast as it was", async () => {
+      const s = await setup({ html: "<html><body><p>Hello</p></body></html>" });
+      const { message } = await email(s);
+      const fakes = makeFakes();
+      expect(await deliver(fakes, s, message.id)).toMatchObject({ outcome: "sent" });
+      const mime = fakes.sent[0]?.mime ?? "";
+      const parts = mime.split(/--=_altsend_[A-Za-z0-9_]+(?:--)?\r\n/).slice(1);
+      const decode = (part: string) =>
+        Buffer.from((part.split("\r\n\r\n")[1] ?? "").replace(/\s+/g, ""), "base64").toString(
+          "utf8",
+        );
+      const html = decode(parts[1] ?? "");
+      const link = `https://links.example.com/unsubscribe/${message.id}.signature`;
+      expect(html).toContain(`<a href="${link}">Unsubscribe</a>`);
+      // The footer is inside the body tag, before it closes.
+      expect(html.indexOf("Unsubscribe</a>")).toBeLessThan(html.indexOf("</body>"));
+      expect(html.startsWith("<html><body><p>Hello</p>")).toBe(true);
+      expect(decode(parts[0] ?? "")).toContain(`Unsubscribe: ${link}`);
+      // The footer is never saved in the broadcast.
+      const [saved] = await db.select().from(broadcasts).where(eq(broadcasts.id, s.broadcast.id));
+      expect(saved?.bodyText).toBe(TEXT);
+      expect(saved?.bodyHtml).toBe("<html><body><p>Hello</p></body></html>");
     });
 
     it("sends the HTML too when the broadcast has it", async () => {

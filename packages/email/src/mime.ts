@@ -1,3 +1,5 @@
+import { addToHtml, addToText, unsubscribeFooter } from "./footer.js";
+
 // Builds one raw email (MIME) for SES. It does not send anything and has no I/O.
 // Same input gives the same output, so a retry builds the same email.
 
@@ -165,9 +167,9 @@ export function buildRawMime(input: MimeInput): MimeResult {
       "unsubscribe",
     );
   }
-  const textBody = text === undefined || text === "" ? null : text;
-  const htmlBody = html === undefined || html === "" ? null : html;
-  if (textBody === null && htmlBody === null) {
+  const plainText = text === undefined || text === "" ? null : text;
+  const plainHtml = html === undefined || html === "" ? null : html;
+  if (plainText === null && plainHtml === null) {
     return fail("empty_body", "The email needs a text body or an HTML body.", "text");
   }
 
@@ -200,6 +202,13 @@ export function buildRawMime(input: MimeInput): MimeResult {
     headers.push(`List-Unsubscribe: ${targets.join(", ")}`);
     headers.push("List-Unsubscribe-Post: List-Unsubscribe=One-Click");
   }
+
+  // The same link is in the words (D-120), so a person whose mail app hides the headers can still
+  // unsubscribe. It is added here, where the headers are, so no marketing email has one without
+  // the other.
+  const footer = unsubscribe === undefined ? null : unsubscribeFooter(unsubscribe.url);
+  const textBody = plainText === null || footer === null ? plainText : addToText(plainText, footer);
+  const htmlBody = plainHtml === null || footer === null ? plainHtml : addToHtml(plainHtml, footer);
 
   if (textBody !== null && htmlBody !== null) {
     // Base64 has no underscore, so this boundary can never appear inside a body.
