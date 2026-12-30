@@ -4,6 +4,7 @@ import {
   MAX_ATTRIBUTE_KEY_LENGTH,
   MAX_ATTRIBUTE_VALUE_LENGTH,
 } from "./contact-details.js";
+import { checkZonedTime } from "./zoned-time.js";
 
 // The rule of a segment (D-126): conditions on a contact, and a contact must meet all of them.
 // This file checks a rule that came from outside, and turns a checked rule into a SQL condition on
@@ -24,7 +25,6 @@ const LIST_ID = /^lst_[0-9A-Za-z]{24}$/;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this refuses.
 const REFUSED = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
 // A time in the form that the API uses: `2026-12-01T00:00:00.000Z`, or a date with a zone.
-const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/;
 
 export type SegmentCondition =
   | { type: "list"; listId: string }
@@ -56,12 +56,6 @@ function unknownKey(value: Record<string, unknown>, known: readonly string[]): s
   return Object.keys(value).find((key) => !known.includes(key)) ?? null;
 }
 
-function checkTime(value: unknown): string | null {
-  if (typeof value !== "string" || !TIME.test(value)) return null;
-  const time = new Date(value);
-  return Number.isNaN(time.getTime()) ? null : time.toISOString();
-}
-
 function checkOne(input: unknown, at: string): One {
   if (!isObject(input)) return wrong(at, null, "A condition must be an object.");
   const type = input.type;
@@ -79,7 +73,7 @@ function checkOne(input: unknown, at: string): One {
     const condition: { type: "added"; since?: string; until?: string } = { type };
     for (const key of ["since", "until"] as const) {
       if (input[key] === undefined) continue;
-      const time = checkTime(input[key]);
+      const time = checkZonedTime(input[key]);
       if (time === null) {
         return wrong(at, key, "A time must look like 2026-12-01T00:00:00.000Z, with a zone.");
       }

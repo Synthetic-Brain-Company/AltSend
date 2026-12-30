@@ -50,6 +50,13 @@ export type PipelineSettings = {
   DOMAIN_CHECK_MAX_AGE_HOURS?: string;
   // The most domains one run asks SES about.
   DOMAIN_CHECK_BATCH_SIZE?: string;
+  // The scheduled send job (D-127). The hours that a send may start after its time. A send that
+  // waited longer is not started: its approval ends, and a person must approve it again. It is
+  // optional: when it is not set, the job is off and no scheduled send ever starts. When it is
+  // set, the batch size below is required too.
+  SCHEDULED_SEND_MAX_LATE_HOURS?: string;
+  // The most scheduled sends one run looks at.
+  SCHEDULED_SEND_BATCH_SIZE?: string;
 };
 
 type SettingName = keyof PipelineSettings;
@@ -222,4 +229,28 @@ export function readDomainCheckConfig(settings: PipelineSettings): DomainCheckCo
     );
   }
   return { maxAgeMs, batchSize: wholeNumber(settings, "DOMAIN_CHECK_BATCH_SIZE") };
+}
+
+export type ScheduledSendConfig = { maxLateMs: number; batchSize: number };
+
+// The scheduled send job (D-127) is off until `SCHEDULED_SEND_MAX_LATE_HOURS` is set, so a deploy
+// never starts to send marketing mail by surprise. When it is set, it must be a whole number of
+// hours above 0 (such as 24), and the batch size must be set too. A bad value throws before the
+// database is opened. An error names the setting and never shows a value.
+export function readScheduledSendConfig(settings: PipelineSettings): ScheduledSendConfig | null {
+  const hours = settings.SCHEDULED_SEND_MAX_LATE_HOURS;
+  if (hours === undefined || hours === "") return null;
+  const count = Number(hours);
+  if (!WHOLE_NUMBER.test(hours) || !Number.isSafeInteger(count) || count <= 0) {
+    throw new Error(
+      "The setting SCHEDULED_SEND_MAX_LATE_HOURS must be a whole number of hours above 0, such as 24. Fix it, or remove it to keep scheduled sends off.",
+    );
+  }
+  const maxLateMs = count * MS_PER_HOUR;
+  if (!Number.isSafeInteger(maxLateMs)) {
+    throw new Error(
+      "The setting SCHEDULED_SEND_MAX_LATE_HOURS is too big. Use a smaller number of hours.",
+    );
+  }
+  return { maxLateMs, batchSize: wholeNumber(settings, "SCHEDULED_SEND_BATCH_SIZE") };
 }

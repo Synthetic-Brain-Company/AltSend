@@ -253,6 +253,13 @@
       "when": 1798622297758,
       "tag": "0035_little_ben_grimm",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798624638974,
+      "tag": "0036_fine_photon",
+      "breakpoints": true
     }
   ]
 }

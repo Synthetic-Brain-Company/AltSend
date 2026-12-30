@@ -4,6 +4,26 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 127: Scheduled broadcasts (branch `feat/scheduled-broadcasts`)
+
+**Date:** 2026-12-30
+**Scope:** Piece 4 of "Pick next five. but make bigger commits." It is stacked on piece 3 (session 126).
+**Done:**
+- Migration `0036` (additive): `scheduled_for` and `schedule_approval_id` on `broadcasts`, a check, and a partial index. The list of statuses is not changed.
+- `packages/core`: `scheduledFor` on `createBroadcastDraftAs` and `updateBroadcastDraftAs` (a time with a zone, in the future, part of the revision, ends an arming when it changes), `zoned-time.ts` (shared with the segment rules, and now strict about days and hours), `scheduleBroadcastAs` (arms a draft with the approval of a person), `releaseDueBroadcasts` (the timed start, too-late rule, waits for a verified domain and an unpaused marketing stream), `saveMessages` (the one place that makes the emails, shared with the send), the time in the approval text, and `broadcast_scheduled` for a call that sends a timed draft now.
+- `apps/api`: `POST /v1/broadcasts/{id}/schedule`, `scheduledFor` on create and change, `scheduledFor` and `scheduleApproved` on every broadcast answer, one error code, and the contract table, answers and text (77 routes).
+- `apps/pipeline`: the scheduled send job in the timer, off until `SCHEDULED_SEND_MAX_LATE_HOURS` is set, with a settings reader.
+- Docs: `docs/API.md`, D-127, the glossary, the roadmap, `docs/DEPLOYMENT.md`.
+- Tests: core database tests (the time on a draft, arming, each refusal, the timed start, too late, waiting, many runs at once, other accounts), time unit tests, route tests, settings tests, two Workers tests (the API door and the timer job), and a scan test that reads the source.
+
+**Packages:** none. **Migrations:** `0036` (additive). **Workflow files:** none. **API changes:** additive (one route, one field on create and change, two fields on every broadcast answer, one error code).
+**Decisions:** D-127 (Proposed).
+**Not done:** a status `scheduled`, a filter for armed drafts, a way to pull back an approval before the time, the first-broadcast review and the free-plan card rule.
+**Mridu must do:** answer the open questions in D-127. To turn the job on, set `SCHEDULED_SEND_MAX_LATE_HOURS` (suggest `24`) and `SCHEDULED_SEND_BATCH_SIZE` (suggest `20`) on the pipeline Worker.
+**Status:** Complete
+
+---
+
 ## Session 126: Segments (branch `feat/segments`)
 
 **Date:** 2026-12-30

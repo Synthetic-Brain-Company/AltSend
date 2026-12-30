@@ -24,6 +24,7 @@ import { loadTemplate } from "./load-template.js";
 import { placeholderMessage } from "./placeholders.js";
 import { ruleCondition, type SegmentRule, sameRule, savedRule } from "./segment-rule.js";
 import type { ServiceError } from "./send-transactional.js";
+import { checkZonedTime } from "./zoned-time.js";
 
 // Broadcast drafts (D-101). An agent or a key prepares a marketing email here. Nothing in this
 // file sends mail. A send needs a person to approve it first (CLAUDE.md, rule 2), and the send
@@ -64,6 +65,12 @@ export type BroadcastSummary = {
   // The segment it goes to (D-126), or `null`. The rule is copied into the draft when the segment
   // is chosen, so a later change to the segment does not change who this draft reaches.
   segmentId: string | null;
+  // When the draft is to be sent (D-127), or `null`. A draft with a time is not sent by a call: a
+  // person approves it, a key arms it, and a timed job sends it at that time.
+  scheduledFor: Date | null;
+  // True when a person approved this revision with its time and a key armed it. The draft then
+  // waits for its time. Any change to the draft makes it false again.
+  scheduleApproved: boolean;
   status: BroadcastStatus;
   // Grows with every edit. An approval is for one revision.
   revision: number;
@@ -101,6 +108,12 @@ const notDraft = () =>
     "This broadcast is not a draft: it was discarded, or it is already sending. Only a draft can be changed, discarded or sent for approval. Make a new draft.",
     "id",
   );
+const alreadyScheduled = () =>
+  fail(
+    "broadcast_scheduled",
+    "A person approved this broadcast and it waits for its send time. To change it, edit the draft (this ends the approval), or take the time away with scheduledFor null.",
+    "id",
+  );
 const noList = () =>
   fail(
     "list_not_found",
@@ -127,6 +140,8 @@ const summaryColumns = {
   subject: broadcasts.subject,
   listId: broadcasts.listId,
   segmentId: broadcasts.segmentId,
+  scheduledFor: broadcasts.scheduledFor,
+  scheduleApproved: sql<boolean>`${broadcasts.scheduleApprovalId} is not null`,
   status: broadcasts.status,
   revision: broadcasts.revision,
   createdAt: broadcasts.createdAt,
@@ -233,6 +248,8 @@ export type CreateBroadcastDraftInput = {
   // The segment it goes to (D-126). The draft gets a copy of the rule. It narrows the audience
   // more: a contact must be on the list (if any), and meet every condition of the rule.
   segmentId?: string | null | undefined;
+  // When to send it (D-127): a time with a zone, such as 2026-12-01T09:00:00Z, in the future.
+  scheduledFor?: string | null | undefined;
   // A repeat of the same key in the same account gives the first draft.
   idempotencyKey?: string | undefined;
 };
@@ -254,6 +271,31 @@ async function listInAccount(
 export type CreateBroadcastDraftResult =
   // `created` is false when the same Idempotency-Key already made this draft.
   { ok: true; created: boolean; broadcast: BroadcastRead } | Failure;
+
+// Reads the send time of a call. Not given: no change. `null`: no time. A text: a time with a zone.
+// A time that is not a time is refused, and so is one that has passed.
+function readSendTime(
+  value: string | null | undefined,
+): { ok: true; time: Date | null | undefined } | Failure {
+  if (value === undefined) return { ok: true, time: undefined };
+  if (value === null) return { ok: true, time: null };
+  const text = checkZonedTime(value);
+  if (text === null) {
+    return fail(
+      "invalid_broadcast",
+      "scheduledFor must be a time with a zone, such as 2026-12-01T09:00:00Z. Fix it and try again.",
+      "scheduledFor",
+    );
+  }
+  return { ok: true, time: new Date(text) };
+}
+
+const pastTime = () =>
+  fail(
+    "invalid_broadcast",
+    "scheduledFor must be a time that has not come yet. Choose a later time.",
+    "scheduledFor",
+  );
 
 const IDEMPOTENCY_CONSTRAINT = "broadcasts_account_id_idempotency_key_key";
 
@@ -312,6 +354,9 @@ export async function createBroadcastDraftAs(
     input.bodyHtml === undefined ? (fromTemplate?.bodyHtml ?? null) : input.bodyHtml;
   const subject = checkSubject(wantedSubject);
   if (!subject.ok) return subject;
+  const sendTime = readSendTime(input.scheduledFor);
+  if (!sendTime.ok) return sendTime;
+  if (sendTime.time && sendTime.time.getTime() <= Date.now()) return pastTime();
   const text = checkText(wantedText);
   if (!text.ok) return text;
   let html: string | null = null;
@@ -360,6 +405,7 @@ export async function createBroadcastDraftAs(
           listId,
           segmentId: segment?.id ?? null,
           audienceRule: segment?.rule ?? null,
+          scheduledFor: sendTime.time ?? null,
           ...(key === undefined ? {} : { idempotencyKey: key }),
         })
         .returning(readColumns);
@@ -479,6 +525,9 @@ export type UpdateBroadcastDraftInput = {
   // `null` takes the segment away. A segment copies its rule again each time it is sent here, so
   // send the same ID again to take its newest rule. Leave it out to keep what the draft has.
   segmentId?: string | null | undefined;
+  // `null` takes the time away. A change of the time, and any other change, makes a new revision
+  // and ends an approved schedule. Leave it out to keep the time.
+  scheduledFor?: string | null | undefined;
 };
 
 export type ChangeBroadcastResult =
@@ -506,7 +555,10 @@ export async function updateBroadcastDraftAs(
     bodyText: string;
     bodyHtml: string | null;
     listId: string | null;
+    scheduledFor: Date | null;
   }> = {};
+  const sendTime = readSendTime(input.scheduledFor);
+  if (!sendTime.ok) return sendTime;
   if (
     input.segmentId !== undefined &&
     input.segmentId !== null &&
@@ -545,10 +597,11 @@ export async function updateBroadcastDraftAs(
     if (input.listId !== null && !LIST_ID.test(input.listId)) return noList();
     changes.listId = input.listId;
   }
+  if (sendTime.time !== undefined) changes.scheduledFor = sendTime.time;
   if (Object.keys(changes).length === 0 && input.segmentId === undefined) {
     return fail(
       "invalid_broadcast",
-      "Send at least one field to change: name, senderId, subject, bodyText, bodyHtml, listId or segmentId.",
+      "Send at least one field to change: name, senderId, subject, bodyText, bodyHtml, listId, segmentId or scheduledFor.",
     );
   }
 
@@ -562,6 +615,15 @@ export async function updateBroadcastDraftAs(
       .for("update");
     if (!before) return notFound();
     if (before.status !== "draft") return notDraft();
+    const sameTime = (a: Date | null, b: Date | null) =>
+      (a?.getTime() ?? null) === (b?.getTime() ?? null);
+    if (
+      changes.scheduledFor &&
+      !sameTime(changes.scheduledFor, before.scheduledFor) &&
+      changes.scheduledFor.getTime() <= Date.now()
+    ) {
+      return pastTime();
+    }
 
     if (changes.senderId !== undefined && changes.senderId !== before.senderId) {
       const [sender] = await tx
@@ -607,7 +669,8 @@ export async function updateBroadcastDraftAs(
       (changes.subject !== undefined && changes.subject !== before.subject) ||
       (changes.bodyText !== undefined && changes.bodyText !== before.bodyText) ||
       (changes.bodyHtml !== undefined && changes.bodyHtml !== before.bodyHtml) ||
-      (changes.listId !== undefined && changes.listId !== before.listId);
+      (changes.listId !== undefined && changes.listId !== before.listId) ||
+      (changes.scheduledFor !== undefined && !sameTime(changes.scheduledFor, before.scheduledFor));
     if (!different) return { ok: true, changed: false, broadcast: before };
 
     const [after] = await tx
@@ -615,6 +678,8 @@ export async function updateBroadcastDraftAs(
       .set({
         ...changes,
         ...(segmentChange ?? {}),
+        // A change ends an approved schedule: the approval was for the old revision (D-127).
+        scheduleApprovalId: null,
         revision: sql`${broadcasts.revision} + 1`,
         updatedAt: new Date(),
       })
@@ -629,6 +694,16 @@ export async function updateBroadcastDraftAs(
       targetType: "broadcast",
       targetId: after.id,
     });
+    if (before.scheduleApproved) {
+      await tx.insert(activityLogEntries).values({
+        accountId,
+        actorType: "key",
+        actorId: caller.keyId,
+        action: "broadcast.schedule_ended",
+        targetType: "broadcast",
+        targetId: after.id,
+      });
+    }
     return { ok: true, changed: true, broadcast: after };
   });
 }
@@ -771,6 +846,8 @@ export async function requestBroadcastSendAs(
     .where(and(eq(broadcasts.accountId, accountId), eq(broadcasts.id, input.broadcastId)));
   if (!row) return notFound();
   if (row.status !== "draft") return notDraft();
+  if (row.scheduleApproved) return alreadyScheduled();
+  if (row.scheduledFor && row.scheduledFor.getTime() <= Date.now()) return pastTime();
 
   const [domain] = await db
     .select({ status: domains.status })
@@ -819,7 +896,9 @@ export async function requestBroadcastSendAs(
     kind: "broadcast_send",
     subjectType: "broadcast",
     subjectId: `${row.id}.r${row.revision}`,
-    summary: `Send the broadcast "${row.name}" (version ${row.revision}) to ${recipients} ${
+    summary: `Send the broadcast "${row.name}" (version ${row.revision})${
+      row.scheduledFor === null ? "" : ` at ${row.scheduledFor.toISOString()}`
+    } to ${recipients} ${
       recipients === 1 ? "person" : "people"
     } who opted in${listName === null ? "" : ` on the list "${listName}"`}${
       rule === null ? "" : ", who also match the rule of the segment"

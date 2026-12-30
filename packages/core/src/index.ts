@@ -82,8 +82,13 @@ export {
   getBroadcastResultsAs,
 } from "./broadcast-results.js";
 export {
+  type ReleaseDueInput,
+  type ReleaseDueResult,
+  releaseDueBroadcasts,
+  type ScheduleBroadcastResult,
   type SendBroadcastInput,
   type SendBroadcastResult,
+  scheduleBroadcastAs,
   sendBroadcastAs,
 } from "./broadcast-send.js";
 export {

@@ -368,6 +368,8 @@ describe("broadcast drafts", () => {
         "listId",
         "name",
         "revision",
+        "scheduleApproved",
+        "scheduledFor",
         "segmentId",
         "senderId",
         "status",

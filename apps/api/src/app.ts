@@ -89,6 +89,7 @@ import type {
   RequestBroadcastSendResult,
   RotateKeyInput,
   RotateKeyResult,
+  ScheduleBroadcastResult,
   SearchEventsInput,
   SearchEventsResult,
   SendAsInput,
@@ -149,6 +150,10 @@ export type AppDeps = {
   ) => Promise<RequestBroadcastSendResult>;
   // Saves the emails of an approved broadcast. It never queues them (D-105).
   sendBroadcast: (caller: KeyCaller, input: SendBroadcastInput) => Promise<SendBroadcastResult>;
+  scheduleBroadcast: (
+    caller: KeyCaller,
+    input: SendBroadcastInput,
+  ) => Promise<ScheduleBroadcastResult>;
   cancelBroadcast: (
     caller: KeyCaller,
     input: { broadcastId: string },
@@ -327,6 +332,8 @@ export const createBroadcastSchema = z.strictObject({
   listId: z.string().nullable().optional(),
   // A segment of the account (D-126). The draft copies its rule.
   segmentId: z.string().nullable().optional(),
+  // When to send it (D-127), a time with a zone. Core checks the time.
+  scheduledFor: z.string().nullable().optional(),
   templateId: z.string().optional(),
 });
 
@@ -406,6 +413,7 @@ export const updateBroadcastSchema = z.strictObject({
   bodyHtml: z.string().nullable().optional(),
   listId: z.string().nullable().optional(),
   segmentId: z.string().nullable().optional(),
+  scheduledFor: z.string().nullable().optional(),
 });
 
 // The body of POST /v1/lists and PATCH /v1/lists/{id} (D-103). Core checks the name.
@@ -2150,6 +2158,7 @@ export function createApp(deps: AppDeps) {
       ...(body.data.bodyHtml === undefined ? {} : { bodyHtml: body.data.bodyHtml }),
       ...(body.data.listId === undefined ? {} : { listId: body.data.listId }),
       ...(body.data.segmentId === undefined ? {} : { segmentId: body.data.segmentId }),
+      ...(body.data.scheduledFor === undefined ? {} : { scheduledFor: body.data.scheduledFor }),
       ...(body.data.templateId === undefined ? {} : { templateId: body.data.templateId }),
       ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
     });
@@ -2229,6 +2238,7 @@ export function createApp(deps: AppDeps) {
       ...(body.data.bodyHtml === undefined ? {} : { bodyHtml: body.data.bodyHtml }),
       ...(body.data.listId === undefined ? {} : { listId: body.data.listId }),
       ...(body.data.segmentId === undefined ? {} : { segmentId: body.data.segmentId }),
+      ...(body.data.scheduledFor === undefined ? {} : { scheduledFor: body.data.scheduledFor }),
     });
     if (!changed.ok) return reply(c, changed.error);
     return c.json({ ...changed.broadcast, changed: changed.changed }, 200);
@@ -2299,6 +2309,28 @@ export function createApp(deps: AppDeps) {
         queued,
       },
       202,
+    );
+  });
+
+  // Arms a draft that has a send time (D-127). The approval of a person is used here, as in a
+  // send. Nothing is queued by this route: a timed job sends the draft when its time comes. Safe
+  // to repeat: a draft that is armed already answers 200 and changes nothing.
+  app.post("/v1/broadcasts/:id/schedule", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("broadcasts:send")) return reply(c, SEND_BROADCASTS_SCOPE);
+    const id = c.req.param("id");
+    if (!BROADCAST_ID.test(id)) return reply(c, BROADCAST_NOT_FOUND);
+    const armed = await deps.scheduleBroadcast(auth.caller, { broadcastId: id });
+    if (!armed.ok) return reply(c, armed.error);
+    return c.json(
+      {
+        id: armed.broadcastId,
+        revision: armed.revision,
+        scheduledFor: armed.scheduledFor,
+        changed: armed.changed,
+      },
+      armed.changed ? 202 : 200,
     );
   });
 

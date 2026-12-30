@@ -262,6 +262,8 @@ function coreResult(route: ContractRoute, status: number, body: AnswerBody): obj
         approvalId: approval?.id,
         approvalStatus: approval?.status,
       };
+    case "scheduleBroadcast":
+      return { ...body, broadcastId: id, changed: status === 202 };
     case "sendBroadcast":
     case "cancelBroadcast":
       return { ...body, broadcastId: id, messageIds: ["x"] };

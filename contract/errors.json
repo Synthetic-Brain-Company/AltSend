@@ -235,6 +235,12 @@
       "action": "Copy it into a new draft."
     },
     {
+      "code": "broadcast_scheduled",
+      "status": 409,
+      "meaning": "The draft has a send time, so a call cannot send it now, or a person approved it and it waits for its time.",
+      "action": "Use the schedule route, or edit the draft, or take the time away with scheduledFor null."
+    },
+    {
       "code": "broadcast_not_sending",
       "status": 409,
       "meaning": "The broadcast is not sending now.",

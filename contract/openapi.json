@@ -8285,6 +8285,9 @@
                   "segmentId": {
                     "type": ["string", "null"]
                   },
+                  "scheduledFor": {
+                    "type": ["string", "null"]
+                  },
                   "templateId": {
                     "type": "string"
                   }
@@ -8321,6 +8324,20 @@
                     "segmentId": {
                       "type": ["string", "null"]
                     },
+                    "scheduledFor": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "scheduleApproved": {
+                      "type": "boolean"
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -8353,6 +8370,8 @@
                     "subject",
                     "listId",
                     "segmentId",
+                    "scheduledFor",
+                    "scheduleApproved",
                     "status",
                     "revision",
                     "createdAt",
@@ -8390,6 +8409,20 @@
                     "segmentId": {
                       "type": ["string", "null"]
                     },
+                    "scheduledFor": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "scheduleApproved": {
+                      "type": "boolean"
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -8422,6 +8455,8 @@
                     "subject",
                     "listId",
                     "segmentId",
+                    "scheduledFor",
+                    "scheduleApproved",
                     "status",
                     "revision",
                     "createdAt",
@@ -8619,6 +8654,20 @@
                           "segmentId": {
                             "type": ["string", "null"]
                           },
+                          "scheduledFor": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "scheduleApproved": {
+                            "type": "boolean"
+                          },
                           "status": {
                             "type": "string",
                             "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -8642,6 +8691,8 @@
                           "subject",
                           "listId",
                           "segmentId",
+                          "scheduledFor",
+                          "scheduleApproved",
                           "status",
                           "revision",
                           "createdAt",
@@ -10445,6 +10496,20 @@
                     "segmentId": {
                       "type": ["string", "null"]
                     },
+                    "scheduledFor": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "scheduleApproved": {
+                      "type": "boolean"
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -10474,6 +10539,8 @@
                     "subject",
                     "listId",
                     "segmentId",
+                    "scheduledFor",
+                    "scheduleApproved",
                     "status",
                     "revision",
                     "createdAt",
@@ -10587,6 +10654,9 @@
                   },
                   "segmentId": {
                     "type": ["string", "null"]
+                  },
+                  "scheduledFor": {
+                    "type": ["string", "null"]
                   }
                 },
                 "additionalProperties": false
@@ -10620,6 +10690,20 @@
                     "segmentId": {
                       "type": ["string", "null"]
                     },
+                    "scheduledFor": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "scheduleApproved": {
+                      "type": "boolean"
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -10652,6 +10736,8 @@
                     "subject",
                     "listId",
                     "segmentId",
+                    "scheduledFor",
+                    "scheduleApproved",
                     "status",
                     "revision",
                     "createdAt",
@@ -10799,6 +10885,20 @@
                     "segmentId": {
                       "type": ["string", "null"]
                     },
+                    "scheduledFor": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "scheduleApproved": {
+                      "type": "boolean"
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -10831,6 +10931,8 @@
                     "subject",
                     "listId",
                     "segmentId",
+                    "scheduledFor",
+                    "scheduleApproved",
                     "status",
                     "revision",
                     "createdAt",
@@ -10925,6 +11027,8 @@
           "broadcast_not_draft",
           "sender_domain_not_verified",
           "broadcast_no_recipients",
+          "broadcast_scheduled",
+          "invalid_broadcast",
           "approval_required"
         ],
         "parameters": [
@@ -10977,6 +11081,16 @@
               }
             }
           },
+          "400": {
+            "description": "`invalid_broadcast`: A value of the broadcast is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "401": {
             "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
             "content": {
@@ -11008,7 +11122,7 @@
             }
           },
           "409": {
-            "description": "`broadcast_not_draft`: The broadcast is not a draft any more. `broadcast_no_recipients`: No contact can get this broadcast. `approval_required`: A person must approve this action first.",
+            "description": "`broadcast_not_draft`: The broadcast is not a draft any more. `broadcast_no_recipients`: No contact can get this broadcast. `broadcast_scheduled`: The draft has a send time, so a call cannot send it now, or a person approved it and it waits for its time. `approval_required`: A person must approve this action first.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11060,7 +11174,8 @@
           "approval_required",
           "sender_domain_not_verified",
           "stream_paused",
-          "broadcast_no_recipients"
+          "broadcast_no_recipients",
+          "broadcast_scheduled"
         ],
         "parameters": [
           {
@@ -11133,7 +11248,166 @@
             }
           },
           "409": {
-            "description": "`broadcast_not_draft`: The broadcast is not a draft any more. `approval_required`: A person must approve this action first. `stream_paused`: The stream is paused to protect your sending. `broadcast_no_recipients`: No contact can get this broadcast.",
+            "description": "`broadcast_not_draft`: The broadcast is not a draft any more. `approval_required`: A person must approve this action first. `stream_paused`: The stream is paused to protect your sending. `broadcast_no_recipients`: No contact can get this broadcast. `broadcast_scheduled`: The draft has a send time, so a call cannot send it now, or a person approved it and it waits for its time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`key_limit_reached`: The key used all of its changes for today.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/broadcasts/{id}/schedule": {
+      "post": {
+        "operationId": "scheduleBroadcast",
+        "summary": "Arm a draft that has a send time, with the approval of a person. A timed job sends it at that time.",
+        "tags": ["broadcasts"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": ["broadcasts:send"],
+        "x-altsend-errors": [
+          "invalid_key",
+          "key_expired",
+          "key_paused",
+          "missing_scope",
+          "internal_error",
+          "server_misconfigured",
+          "key_limit_reached",
+          "broadcast_not_found",
+          "broadcast_not_draft",
+          "invalid_broadcast",
+          "sender_domain_not_verified",
+          "approval_required"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It was armed already.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "scheduledFor": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "changed": {
+                      "type": "boolean",
+                      "const": false
+                    }
+                  },
+                  "required": ["id", "revision", "scheduledFor", "changed"]
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "It was armed now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "scheduledFor": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "changed": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": ["id", "revision", "scheduledFor", "changed"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_broadcast`: A value of the broadcast is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `sender_domain_not_verified`: The domain is not verified yet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`broadcast_not_found`: No broadcast with this ID in your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`broadcast_not_draft`: The broadcast is not a draft any more. `approval_required`: A person must approve this action first.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11337,6 +11611,20 @@
                     "segmentId": {
                       "type": ["string", "null"]
                     },
+                    "scheduledFor": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "scheduleApproved": {
+                      "type": "boolean"
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -11369,6 +11657,8 @@
                     "subject",
                     "listId",
                     "segmentId",
+                    "scheduledFor",
+                    "scheduleApproved",
                     "status",
                     "revision",
                     "createdAt",
@@ -11406,6 +11696,20 @@
                     "segmentId": {
                       "type": ["string", "null"]
                     },
+                    "scheduledFor": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "scheduleApproved": {
+                      "type": "boolean"
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -11438,6 +11742,8 @@
                     "subject",
                     "listId",
                     "segmentId",
+                    "scheduledFor",
+                    "scheduleApproved",
                     "status",
                     "revision",
                     "createdAt",

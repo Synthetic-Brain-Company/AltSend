@@ -2,6 +2,43 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-127: Scheduled broadcasts
+
+**Date:** 2026-12-30
+**Status:** Proposed. Fourth of five pieces (see D-124). It is stacked on D-126, because a scheduled send can use a segment.
+
+**Why.** A person who prepares a broadcast on Friday wants it to go out on Tuesday at nine. Today a key must be awake at that time to call `POST /v1/broadcasts/{id}/send`. A send time lets a person approve once, and the platform starts the send on time.
+
+**What it does**
+- A draft gets an optional **send time**, `scheduledFor`: a time with a zone, in the future (`POST` and `PATCH /v1/broadcasts`). It is part of the revision. A new time is a new revision, so the approval is for one text, one audience rule **and one time**. The text that the person reads in the approval names the time.
+- A draft with a time **cannot be sent by a call**. `POST /v1/broadcasts/{id}/send` answers `409 broadcast_scheduled` and uses nothing. This stops a key from sending earlier than the person agreed to.
+- A new route, `POST /v1/broadcasts/{id}/schedule` (scope `broadcasts:send`), **arms** the draft. It uses the approval of a person in the same way a send does (`useApproval`, in the same transaction, after all other checks). It saves no email and queues nothing. The draft stays a `draft`. It shows `scheduleApproved: true` and the ID of the used approval is saved on the draft. A repeat answers `200` and uses no second approval.
+- **Any change to an armed draft ends the arming** (`scheduleApproved` goes back to `false`, and the log gets `broadcast.schedule_ended`). The approval was for the old revision. A change that changes nothing keeps the arming. Setting `scheduledFor` to `null` is the way to stop a scheduled send. A broadcast that has started already is stopped with the cancel route (D-115).
+- **A timed job starts the send.** It runs in the pipeline Worker, in the same timer as the other jobs (every five minutes). For each armed draft whose time has come it locks the row and checks again that it is a draft, armed and due, that the domain is verified and that the marketing stream is not paused. Then it calls the same code that a send uses to save one queued marketing email for each person with a stored opt-in and no suppression, **as of that moment**. The Worker then puts those jobs on the marketing queue and marks them as queued, as the API door does for a send. The log gets `broadcast.send_started` with the actor `system`.
+- **Too late is not sent.** A draft that waited longer than `SCHEDULED_SEND_MAX_LATE_HOURS` after its time is not started. Its arming ends (the revision grows), the log gets `broadcast.schedule_lapsed`, and a person has to approve again. This stops a draft from going out days late when a pause or a setting held it.
+- **A domain that is not verified, a paused marketing stream, or nobody left to send to makes the job wait.** It tries again at the next run, until the draft is too late. A pause of the transactional stream does not matter.
+- The job is **off until `SCHEDULED_SEND_MAX_LATE_HOURS` is set**, and then `SCHEDULED_SEND_BATCH_SIZE` is required too. It follows the pattern of the other optional jobs, so a deploy never starts to send marketing mail by surprise.
+
+**The two promises**
+- *Agents prepare, people approve.* No key can start a send without a person: arming uses the approval of a person, for this draft, this revision and this time, once. The timed job has no key, uses no approval and cannot arm anything: it starts only a draft that was armed with a used approval, and it checks that again with the row locked. An edit after the approval ends the arming. No MCP tool is added. Scan tests check that the arming is set in one place, that the job never sets it, that the job never calls SES or a queue from core, and that the Worker does not touch the approval code.
+- *Transactional mail is never held.* A send time is read only by the broadcast code. The transactional send and the transactional delivery have no word of it (a scan test checks it). The job uses only the marketing queue. Transactional mail does not wait for a scheduled send, and a scheduled send does not wait for it.
+
+**Migration `0036`.** Two new columns on `broadcasts`: `scheduled_for` and `schedule_approval_id` (a foreign key to `approval_requests`), a check that an approval needs a time, and a partial index for the timed job. **The list of statuses is not changed**: a waiting draft is still a `draft`. Nothing is removed or renamed. It is additive.
+
+**Old tests changed on purpose.** None was skipped, removed or loosened. The old test of the broadcast routes (`tests/approval/broadcast-draft.test.ts`) lists the routes exactly, so it got the new route, with a comment. The old test of the keys of a broadcast summary got the two new fields. The broadcast sample objects in three route tests got the two new fields. The route tests got the new fake dependency. The contract test got a case for the new route.
+
+**Open questions for Mridu**
+1. **The approval is used when the draft is armed, not when the job starts it.** After that, nobody can stop the send except by changing the draft (or by the cancel route once it has started). The other choice is to check a "still approved" flag at send time, so a person can pull it back. That needs a new kind of approval change. Which do you want?
+2. **The status stays `draft` while the draft waits.** A new status `scheduled` would be clearer to read. It needs a change to the list of statuses and to two old tests. I chose to leave the list as it is. A client reads `scheduleApproved`.
+3. **How late is too late?** I suggest `24` hours for `SCHEDULED_SEND_MAX_LATE_HOURS`, and `20` for the batch size. A draft later than that is not sent, and a person must approve again.
+4. **The send can start up to five minutes after its time**, because the timer runs every five minutes.
+5. **The audience is made when the send starts**, not when the person approved. A person who unsubscribed in between is not reached. The count that the person saw can be different from the real number.
+6. **No limit on how far ahead** a time can be, and no way to list "all armed drafts" yet. `GET /v1/broadcasts` shows `scheduleApproved` on each one, and does not filter by it.
+7. **Nobody left to send to makes the job wait**, not fail. The draft is dropped from the wait only when it is too late.
+8. **A time zone is required in the text.** A time with no zone is refused, so nobody sends at nine in the wrong place.
+
+**Not done.** A "schedule" filter on the list. A status `scheduled`. Repeating sends. Sending in each contact's own time zone. The first-broadcast review and the free-plan card rule (still not built).
+
 ## D-126: Segments
 
 **Date:** 2026-12-30

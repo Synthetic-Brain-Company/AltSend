@@ -66,6 +66,7 @@ import {
   requestBroadcastSendAs,
   revokeKeyAs,
   rotateKeyAs,
+  scheduleBroadcastAs,
   searchEventsAs,
   sendBroadcastAs,
   sendTransactionalAs,
@@ -221,6 +222,7 @@ export default {
         return getUsageAs(db, caller, { ...input, limit });
       },
       sendBroadcast: (caller, input) => sendBroadcastAs(db, caller, input),
+      scheduleBroadcast: (caller, input) => scheduleBroadcastAs(db, caller, input),
       enqueueMarketing: async (jobs) => {
         // The queue takes at most 100 messages in one call.
         for (let start = 0; start < jobs.length; start += QUEUE_BATCH_LIMIT) {

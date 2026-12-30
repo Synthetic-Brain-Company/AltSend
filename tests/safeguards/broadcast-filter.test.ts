@@ -66,6 +66,8 @@ describe("the broadcastId filter stays a read inside the account", () => {
       // D-116: a copy is a new draft. It needs its own approval, like any draft.
       "POST /v1/broadcasts/:id/duplicate",
       "POST /v1/broadcasts/:id/request-send",
+      // D-127: arms a draft that has a send time, with the approval of a person.
+      "POST /v1/broadcasts/:id/schedule",
       "POST /v1/broadcasts/:id/send",
     ]);
   });
