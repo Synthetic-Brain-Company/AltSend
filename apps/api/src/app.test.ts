@@ -216,6 +216,9 @@ function makeFakes(overrides: Partial<AppDeps> = {}): Fakes {
     rotateKey: async () => {
       throw new Error("The route should not call rotateKey.");
     },
+    changeKey: async () => {
+      throw new Error("The route should not call changeKey.");
+    },
     listKeys: async () => {
       throw new Error("This test does not use the event search, and it must not list keys.");
     },

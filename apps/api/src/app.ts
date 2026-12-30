@@ -7,6 +7,7 @@ import type {
   CancelBroadcastResult,
   ChangeBroadcastResult,
   ChangeKeyResult,
+  ChangeKeySettingsInput,
   CreateApiKeyResult,
   CreateBroadcastDraftInput,
   CreateBroadcastDraftResult,
@@ -182,6 +183,8 @@ export type AppDeps = {
   pauseKey: (caller: KeyCaller, input: { keyId: string }) => Promise<ChangeKeyResult>;
   // Swaps a key for a new one with the same scopes and controls (D-117).
   rotateKey: (caller: KeyCaller, input: RotateKeyInput) => Promise<RotateKeyResult>;
+  // Renames a key, or sets an earlier time for it to stop (D-118).
+  changeKey: (caller: KeyCaller, input: ChangeKeySettingsInput) => Promise<ChangeKeyResult>;
   addDomain: (caller: KeyCaller, input: { name: string }) => Promise<AddDomainResult>;
   verifyDomain: (caller: KeyCaller, input: { domainId: string }) => Promise<VerifyDomainResult>;
   removeDomain: (caller: KeyCaller, input: { domainId: string }) => Promise<RemoveDomainResult>;
@@ -285,14 +288,6 @@ const listNameSchema = z.strictObject({ name: z.string() });
 // The body of POST /v1/lists/{id}/contacts. Core checks the count and the IDs.
 const addListContactsSchema = z.strictObject({ contactIds: z.array(z.string()) });
 
-// The body of POST /v1/keys (D-100). Core checks the values: the scopes, the mode and the limit.
-const createKeySchema = z.strictObject({
-  name: z.string(),
-  scopes: z.array(z.string()),
-  approvalMode: z.string().optional(),
-  dailyWriteLimit: z.number().nullable().optional(),
-});
-
 // The body of POST /v1/contacts/import (D-102). Core checks the count, the addresses and the note.
 const importContactsSchema = z.strictObject({
   contacts: z.array(z.strictObject({ email: z.string() })),
@@ -333,6 +328,23 @@ const queryTime = z
 
 // The body of POST /v1/keys/{id}/rotate (D-117). Send {} to stop the old key at once.
 const rotateKeySchema = z.strictObject({ oldKeyExpiresAt: queryTime.optional() });
+
+// The body of POST /v1/keys (D-100). Core checks the values: the scopes, the mode, the limit and
+// that the time to stop (D-118) is in the future.
+const createKeySchema = z.strictObject({
+  name: z.string(),
+  scopes: z.array(z.string()),
+  approvalMode: z.string().optional(),
+  dailyWriteLimit: z.number().nullable().optional(),
+  expiresAt: queryTime.optional(),
+});
+
+// The body of PATCH /v1/keys/{id} (D-118). At least one field. Core checks the name and the time.
+const changeKeySchema = z
+  .strictObject({ name: z.string().optional(), expiresAt: queryTime.optional() })
+  .refine((body) => body.name !== undefined || body.expiresAt !== undefined, {
+    message: "must have a name or an expiresAt",
+  });
 
 // The query of GET /v1/emails (D-058). Unknown names are refused, like unknown body fields. The
 // limit is digits only, so "2.5" and "1e1" are not read as numbers. Core checks the range and the
@@ -1665,9 +1677,34 @@ export function createApp(deps: AppDeps) {
       ...(body.data.dailyWriteLimit === undefined
         ? {}
         : { dailyWriteLimit: body.data.dailyWriteLimit }),
+      ...(body.data.expiresAt === undefined ? {} : { expiresAt: new Date(body.data.expiresAt) }),
     });
     if (!made.ok) return reply(c, made.error);
     return c.json(made.key, 201);
+  });
+
+  // Renames a key, or sets an earlier time for it to stop (D-118). It can only make a key safer:
+  // the stop time can move closer, never later. Safe to repeat.
+  app.patch("/v1/keys/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("keys:write")) return reply(c, WRITE_KEYS_SCOPE);
+    const id = c.req.param("id");
+    if (!KEY_ID.test(id)) return reply(c, KEY_NOT_FOUND);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      changeKeySchema,
+      "The request body is too big. Send a smaller request.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const changed = await deps.changeKey(auth.caller, {
+      keyId: id,
+      ...(body.data.name === undefined ? {} : { name: body.data.name }),
+      ...(body.data.expiresAt === undefined ? {} : { expiresAt: new Date(body.data.expiresAt) }),
+    });
+    if (!changed.ok) return reply(c, changed.error);
+    return c.json({ ...changed.key, changed: changed.changed }, 200);
   });
 
   // Revokes a key for good (D-100). Safe to repeat.

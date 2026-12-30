@@ -2,6 +2,41 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-118: Key settings: a time to stop, shown in reads, and a safe way to change a key
+
+**Date:** 2026-12-30
+**Status:** Proposed. First of five pieces that Mridu asked for with "Pick next five" (the second round of that kind after PR 119). It starts from `main`, after PRs 115 to 119.
+
+**Why.** D-117 gave a key a stop time, but only through a swap. A person could not see that time, could not give a new key a short life (for a contractor, or a test), and could not rename a key. A key has nothing to tell it apart from the others except its name and its last 4 characters. These are one piece because they all work on the same field and the same route.
+
+**What it does**
+- **`expiresAt` on `POST /v1/keys`.** A new key can stop working at a time. After it, every call gets `401 key_expired`.
+- **`expiresAt` in `GET /v1/keys` and `GET /v1/keys/{id}`** and in the answers of the key routes. It is `null` for a key that does not stop. This answers question 3 of D-117.
+- **`PATCH /v1/keys/{id}`** renames a key or sets an earlier time for it to stop. Scope `keys:write`. No migration: the column came with D-117.
+- **A key that stops can make only keys that stop no later.** The login check hands the stop time of the calling key to core (`caller.expiresAt`). `createKeyAs` refuses a new key with no time, or a later time, from such a caller. A swap by such a caller gives the new key the same time.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** The route can only make a key safer. The body takes only `name` and `expiresAt`, and a `null` is refused, so a key cannot clear a stop time. The stop time can be set and can move closer, never later (checked in the code, and again in the update, so two calls at the same moment give the earlier time). A key cannot change the scopes, the approval mode, the daily limit or the pause of any key: those stay a person's job (`updateKeyControlsAs`). A key cannot make a key that lives longer than itself. A scan test checks every one of these.
+- **Transactional mail is never held.** The route sends nothing. Changing a key does not touch a stream, a queue or a sending limit. The daily limit counts the two new log actions like other key changes, and it still never counts a send.
+- Tenant isolation: a key of another account is `404 key_not_found`, the same as a key that does not exist. Reading and writing are scoped by the account of the caller.
+- The log holds IDs and the action only. No secret and no hash.
+
+**Known limits**
+- A key can change itself and any other key of the account, as it can revoke and pause (D-100). A key with `keys:write` can therefore set a stop time on the key of a person that made it. That only makes a key safer, and the person can make a new one.
+- A swap by a caller that stops gives the new key the stop time of the caller, not the stop time of the old key. A key that was made with a stop time loses that time when it is swapped by a caller that does not stop.
+- A stop time cannot be removed or moved later by a key. A person can, once sign-in is built.
+- One guard has no test of its own: the update of a name also checks that the key is not revoked in the meantime. It only matters in a race, and it is also checked before.
+
+**Existing tests changed on purpose (several, all for the new field or the new route).**
+- The exact shape of a key read now has `expiresAt` in `packages/core/src/api-keys.db.test.ts`, `get-key.db.test.ts`, `list-keys.db.test.ts`, and the Workers tests `get-key`, `list-keys` and `key-control`, and the fixtures of the route tests. No check was weakened.
+- `tests/approval/key-control.test.ts`: the exact list of key routes now has `PATCH /v1/keys/:id`, and the title says five routes.
+- `apps/api/src/get-key-app.test.ts` and `key-control-app.test.ts`: each listed PATCH on `/v1/keys/{id}` among the methods that have no route. PATCH is a route now, so it is out of those two lists. The new route has its own tests.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should a key be able to set a stop time on any key of the account, or only on keys that it made? Default: any key. It only makes a key safer.
+2. Should a key be able to rename a paused key? Default: yes. A rename does not free the key.
+3. Should a swapped key keep a stop time that the old key had from its start? Default: no, it follows the caller. The swap is for a leaked key, and the new one should not stop at a time that was meant for the old one.
+
 ## D-117: Rotate an API key
 
 **Date:** 2026-12-29
@@ -25,7 +60,7 @@
 - The new key is made first and the old key stops after it, in two steps. If the call fails in between, both keys work. The answer to a repeat of the call would make a third key. The doc tells people to check `GET /v1/keys`.
 - It cannot be repeated safely, as for `POST /v1/keys`. A lost answer means a lost secret. Revoke the new key and swap again.
 - A swap with a stop time counts as two changes for the daily limit of the caller (a new key and a stop time).
-- The stop time does not show in `GET /v1/keys` yet. Adding a field to that answer changes many tests, so it is a separate piece.
+- The stop time does not show in `GET /v1/keys` yet. Adding a field to that answer changes many tests, so it is a separate piece. (Shown since D-118.)
 - One guard has no test: the update of the old key checks that it is not revoked in the meantime. It only matters in a race, and the answer is the same either way.
 
 **Existing tests changed on purpose (one).**
@@ -34,7 +69,7 @@
 **Open questions for Mridu** (the default is built; each is a small change)
 1. Should the old key stop at once when no time is given? Default: yes, so a leaked key never lives on by mistake.
 2. Should a swap also be possible for a key that is paused, after a person looked at it? Default: no. A person resumes it first.
-3. Should `GET /v1/keys` show when a key stops? Default: not yet. It is a separate piece.
+3. Should `GET /v1/keys` show when a key stops? Default: not yet. It is a separate piece. **Done in D-118: it shows `expiresAt`.**
 
 ## D-116: Broadcast tools: copy, preview, lists of a contact and two filters
 

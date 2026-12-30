@@ -208,6 +208,9 @@ function makeFakes(options: { caller?: KeyCaller; getSender?: AppDeps["getSender
     rotateKey: async () => {
       throw new Error("The route should not call rotateKey.");
     },
+    changeKey: async () => {
+      throw new Error("The route should not call changeKey.");
+    },
     listKeys: never("list keys"),
     getStreams: never("read streams"),
     listSuppressions: never("list suppressions"),

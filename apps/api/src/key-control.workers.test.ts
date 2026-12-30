@@ -149,6 +149,7 @@ describe("the key control routes in the Worker", () => {
     expect(Object.keys(made).sort()).toEqual([
       "approvalMode",
       "dailyWriteLimit",
+      "expiresAt",
       "id",
       "last4",
       "name",

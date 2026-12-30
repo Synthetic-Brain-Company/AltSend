@@ -919,7 +919,8 @@ A time is in UTC, to the second, with up to three digits after it: `2026-12-22T0
       "revokedAt": null,
       "pausedAt": null,
       "approvalMode": "pending_approval",
-      "dailyWriteLimit": null
+      "dailyWriteLimit": null,
+      "expiresAt": null
     }
   ],
   "nextCursor": null
@@ -930,6 +931,7 @@ A time is in UTC, to the second, with up to three digits after it: `2026-12-22T0
 - `revokedAt` is `null` while the key works.
 - `pausedAt` is `null` unless the key is paused (the kill switch, see `POST /v1/keys/{id}/pause`). A paused key is refused on every route.
 - `approvalMode` is `pending_approval` or `blocked`. `dailyWriteLimit` is the most changes the key may make in one UTC day, or `null` for no limit (D-100).
+- `expiresAt` is the time the key stops working, or `null` for a key that does not stop (D-118). After that time every call with the key gets `401 key_expired`. A key gets a time when it is made, when it is rotated with a time for the old key to stop (D-117), or from `PATCH /v1/keys/{id}`.
 - A revoked key stays in the list, so the activity log still points at a key that can be found.
 - `nextCursor` is `null` on the last page.
 - Reading is not written to the activity log.
@@ -1065,11 +1067,13 @@ Reads one API key of your account by its ID. Scope: `keys:read` (D-072), the sam
   "revokedAt": null,
   "pausedAt": null,
   "approvalMode": "pending_approval",
-  "dailyWriteLimit": null
+  "dailyWriteLimit": null,
+  "expiresAt": null
 }
 ```
 
 - `last4` is the last 4 characters of the secret.
+- `expiresAt` is the time the key stops working, or `null` (D-118).
 - A revoked key can be read. `revokedAt` says when it was revoked.
 - Reading is not written to the activity log.
 
@@ -1080,7 +1084,7 @@ Reads one API key of your account by its ID. Scope: `keys:read` (D-072), the sam
 | 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
 | 403 | `missing_scope` | The key has no `keys:read` scope. This is checked before the ID. |
 | 404 | `key_not_found` | No API key with this ID in your account. A key of another account, and an ID that cannot be one of ours, get the same answer. The `field` is `id`. |
-| 404 | `not_found` | Another method that is not `DELETE`. |
+| 404 | `not_found` | Another method that is not `DELETE` or `PATCH`. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `POST /v1/keys`
@@ -1094,7 +1098,8 @@ Makes a new API key in your account. Scope: `keys:write` (D-100). The secret is 
   "name": "Support agent",
   "scopes": ["emails:read", "contacts:write"],
   "approvalMode": "pending_approval",
-  "dailyWriteLimit": 200
+  "dailyWriteLimit": 200,
+  "expiresAt": "2027-01-05T10:00:00Z"
 }
 ```
 
@@ -1104,6 +1109,7 @@ Makes a new API key in your account. Scope: `keys:write` (D-100). The secret is 
 | `scopes` | Required. At least one scope. See "What a key can give" below. |
 | `approvalMode` | Optional. `pending_approval` (the default): when the key asks for something that needs a person, the request waits for one. `blocked`: the key may not ask at all, and the action is refused with `approval_required`. |
 | `dailyWriteLimit` | Optional. A whole number from 1 to 1,000,000, or `null` for no limit. The most changes the key may make in one UTC day. See "The daily limit" below. |
+| `expiresAt` | Optional. When the key stops working, as a UTC time such as `2027-01-05T10:00:00Z`. It must be in the future. After it, every call with the key gets `401 key_expired`. Leave it out for a key that does not stop (D-118). |
 
 **Answer: `201 Created`.**
 
@@ -1115,6 +1121,7 @@ Makes a new API key in your account. Scope: `keys:write` (D-100). The secret is 
   "last4": "z9Y8",
   "approvalMode": "pending_approval",
   "dailyWriteLimit": 200,
+  "expiresAt": "2027-01-05T10:00:00.000Z",
   "secret": "sk_..."
 }
 ```
@@ -1125,6 +1132,7 @@ Makes a new API key in your account. Scope: `keys:write` (D-100). The secret is 
 - It can never give `keys:write`. A person makes a key that can make keys.
 - A key whose `approvalMode` is `blocked` can make only keys that are `blocked`.
 - A key that has a daily limit can make only keys with a limit that is the same or lower. It must give one.
+- A key that stops working at a time can make only keys that stop then or sooner. It must give an `expiresAt` that is not later than its own (D-118).
 
 **Not safe to repeat.** This route does not read an `Idempotency-Key`, because the secret cannot be saved to be given again. If you do not get the answer, check `GET /v1/keys` and revoke a key that you did not get the secret of.
 
@@ -1140,6 +1148,7 @@ Makes a new API key in your account. Scope: `keys:write` (D-100). The secret is 
 | 400 | `invalid_scopes` | No scope, a scope that we do not know, a scope that the calling key does not have, or `keys:write`. The `field` is `scopes`. |
 | 400 | `invalid_approval_mode` | An `approvalMode` that we do not know, or `pending_approval` from a key that is `blocked`. |
 | 400 | `invalid_key_limit` | A limit that is not a whole number from 1 to 1,000,000, or a limit that is higher than the calling key's own, or no limit from a key that has one. |
+| 400 | `invalid_key_expiry` | An `expiresAt` that is not in the future, or no `expiresAt` or a later one from a key that itself stops working. The `field` is `expiresAt`. |
 | 429 | `key_limit_reached` | The calling key used its daily limit. |
 | 413 | `request_too_large` | The body is over the limit. |
 | 405 | `method_not_allowed` | Another method. The `Allow` header says `GET, POST`. |
@@ -1183,7 +1192,7 @@ Swaps an API key for a new one (D-117). Scope: `keys:write`. The new key has the
 |---|---|
 | `oldKeyExpiresAt` | When the old key stops, as a UTC time such as `2027-01-05T10:00:00Z`. It must be in the future. Until then the old key works as before. After that, every call with it gets `401 key_expired`. If the old key already had an earlier stop time, the earlier time stays: a time can only get closer. |
 
-**The new key is never stronger than the key that rotates it.** The same rules as for `POST /v1/keys` hold: the new key can have only the scopes that the caller has, never `keys:write`, and no more freedom than the caller (the approval mode and the daily limit). So **a key with `keys:write` cannot be swapped by a key**, not even itself. A person has to do that, from the dashboard (not built yet). A key that is **paused** cannot be swapped either, because the swap would free it: a person has to resume it or revoke it first.
+**The new key is never stronger than the key that rotates it.** The same rules as for `POST /v1/keys` hold: the new key can have only the scopes that the caller has, never `keys:write`, and no more freedom than the caller (the approval mode and the daily limit). So **a key with `keys:write` cannot be swapped by a key**, not even itself. A person has to do that, from the dashboard (not built yet). A key that is **paused** cannot be swapped either, because the swap would free it: a person has to resume it or revoke it first. A caller that itself stops working at a time makes a new key that stops at the same time (D-118). Otherwise the new key does not stop.
 
 **Answer: `201 Created`.**
 
@@ -1196,6 +1205,7 @@ Swaps an API key for a new one (D-117). Scope: `keys:write`. The new key has the
     "last4": "Ab3d",
     "approvalMode": "pending_approval",
     "dailyWriteLimit": null,
+    "expiresAt": null,
     "secret": "sk_..."
   },
   "replaced": { "id": "key_...", "status": "revoked", "expiresAt": null }
@@ -1221,6 +1231,61 @@ Swaps an API key for a new one (D-117). Scope: `keys:write`. The new key has the
 | 403 | `key_paused` | The calling key is paused. |
 | 404 | `key_not_found` | No API key with this ID in your account. A key of another account, and an ID that cannot be one of ours, get the same answer. The `field` is `id`. |
 | 409 | `key_not_active` | The old key is revoked, has expired or is paused. The `field` is `id`. |
+| 429 | `key_limit_reached` | The calling key used its daily limit (D-100). |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `PATCH /v1/keys/{id}`
+
+Renames an API key, or sets an earlier time for it to stop working (D-118). Scope: `keys:write`. A key can change itself or any other key of the account. This route can only make a key safer: the stop time can be set and can move closer, never later and never away. It cannot change the scopes, the approval mode, the daily limit or the pause. Only a person changes those, from the dashboard (not built yet).
+
+**Body.** A JSON object with at least one of these fields. A field that is not in this list, such as `scopes` or `dailyWriteLimit`, is refused. A `null` is refused too.
+
+```json
+{ "name": "Support agent", "expiresAt": "2027-01-05T10:00:00Z" }
+```
+
+| Field | Meaning |
+|---|---|
+| `name` | A new name, 1 to 100 characters. Spaces at the ends are cut off. |
+| `expiresAt` | When the key stops working, as a UTC time such as `2027-01-05T10:00:00Z`. It must be in the future. If the key already has a stop time, the new time must be the same or earlier. |
+
+**Answer: `200 OK`.** The key, as in `GET /v1/keys/{id}`, and `changed`.
+
+```json
+{
+  "id": "key_...",
+  "name": "Support agent",
+  "last4": "z9Y8",
+  "scopes": ["emails:read"],
+  "createdAt": "2026-12-22T09:00:00.000Z",
+  "revokedAt": null,
+  "pausedAt": null,
+  "approvalMode": "pending_approval",
+  "dailyWriteLimit": null,
+  "expiresAt": "2027-01-05T10:00:00.000Z",
+  "changed": true
+}
+```
+
+- `changed` is `false` when the name and the stop time were already as asked. Nothing is written and nothing is logged then. It is safe to repeat the call.
+- A revoked key, and a key whose time has passed, cannot be changed. Make a new key.
+- A paused key can be renamed and given a stop time. It stays paused.
+- The activity log gets `api_key.renamed` and `api_key.expiry_set`, with the calling key as the actor. Each counts as one change for the daily limit of the calling key.
+- To stop a key at once, revoke it with `DELETE /v1/keys/{id}`. It is not stopped by the daily limit.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `invalid_request` | The body is not a JSON object, has no field, has a field that is not known, has a `null`, or the time is not a real UTC time. |
+| 400 | `invalid_key_name` | The name is empty or longer than 100 characters. The `field` is `name`. |
+| 400 | `invalid_key_expiry` | The time is not in the future, or it is later than the stop time that the key already has. The `field` is `expiresAt`. |
+| 401 | `invalid_key`, `key_expired` | No key, an unknown key, a revoked key, or an expired key. |
+| 403 | `missing_scope` | The key has no `keys:write` scope. This is checked before the ID and the body. |
+| 403 | `key_paused` | The calling key is paused. |
+| 404 | `key_not_found` | No API key with this ID in your account. A key of another account, and an ID that cannot be one of ours, get the same answer. The `field` is `id`. |
+| 409 | `key_not_active` | The key is revoked or has expired. The `field` is `id`. |
+| 413 | `request_too_large` | The body is over the limit. |
 | 429 | `key_limit_reached` | The calling key used its daily limit (D-100). |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 

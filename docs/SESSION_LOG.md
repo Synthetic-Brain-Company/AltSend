@@ -4,6 +4,25 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 118: Key settings (branch `feat/key-settings`)
+
+**Date:** 2026-12-30
+**Scope:** The first of five pieces that Mridu asked for with "Pick next five" after PR 119 was merged. It starts from `main`. Merge them in order, each with a merge commit.
+**Done:**
+- `packages/core/src/key-control.ts`: `changeKeyAs` (rename a key, or set an earlier stop time) and the stop time in `createKeyAs`. A caller that stops can make only keys that stop no later. A swap by such a caller gives the new key the same time.
+- `packages/core/src/api-keys.ts`: the caller carries `expiresAt`. A new key can be saved with one. The answer of a new key has it.
+- `packages/core/src/list-keys.ts`: `expiresAt` in the key reads.
+- `apps/api`: `PATCH /v1/keys/{id}`, and `expiresAt` on `POST /v1/keys`.
+- Tests: core database tests (25), route tests (19), a Workers test (8), a source scan (14).
+- Docs: `docs/API.md` and D-118. D-117 has a note that its third question is done.
+
+**Test strength:** 56 deliberate bugs were put into the new code, one at a time. All 56 were caught.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none (the column came with D-117).
+**Existing tests changed on purpose:** the exact shape of a key read (six tests and the route fixtures), the exact list of key routes in `tests/approval/key-control.test.ts`, and two route tests that listed PATCH on `/v1/keys/{id}` as a method with no route. See D-118.
+**Decisions:** D-118 (Proposed). Three open questions.
+**Mridu must do:** nothing for deploy.
+
 ## Session 117: Rotate an API key (branch `feat/key-rotation`)
 
 **Date:** 2026-12-29
