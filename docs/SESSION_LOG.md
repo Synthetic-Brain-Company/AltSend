@@ -4,6 +4,25 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 124: First name, last name and custom fields on a contact (branch `feat/contact-details`)
+
+**Date:** 2026-12-30
+**Scope:** Piece 1 of "Pick next five. but make bigger commits." One bigger pull request for one feature.
+**Done:**
+- Migration `0033` (additive): `first_name`, `last_name` and `attributes` on `contacts`, and two checks.
+- `packages/core`: `contact-details.ts` (the checks and the merge), `contact-update.ts` (`changeContactDetailsAs` and the shared write), details in `upsertContactAs` and `importContactsAs` (and in the approval fingerprint), and the three fields on the contact reads.
+- `apps/api`: `PATCH /v1/contacts/{id}`, the three fields on `POST /v1/contacts` and on every import row, two new error codes, and the contract table, answers and text (67 routes).
+- Docs: `docs/API.md`, D-124.
+- Tests: unit tests for the checks, database tests for create, change, import, read, other accounts and the daily limit, route tests, a Workers test, and a scan test that reads the source.
+
+**Packages:** none. **Migrations:** `0033` (additive). **Workflow files:** none. **API changes:** additive (one route, three fields, two error codes).
+**Decisions:** D-124 (Proposed).
+**Not done:** filtering by a detail (D-126), using a name in an email (D-125).
+**Mridu must do:** answer the four open questions in D-124. Nothing else.
+**Status:** Complete
+
+---
+
 ## Session 123: A facts file about the API (branch `feat/api-contract`)
 
 **Date:** 2026-12-30

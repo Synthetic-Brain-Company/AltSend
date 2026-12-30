@@ -91,6 +91,7 @@ function makeFakes(
     getSuppression: never("getSuppression"),
     enqueue: never("enqueue"),
     upsertContact: never("upsertContact"),
+    changeContactDetails: never("changeContactDetails"),
     createList: never("createList"),
     listLists: never("listLists"),
     getList: never("getList"),

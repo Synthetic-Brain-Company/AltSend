@@ -1109,6 +1109,8 @@
           "key_limit_reached",
           "invalid_email",
           "invalid_note",
+          "invalid_name",
+          "invalid_attributes",
           "recipient_suppressed"
         ],
         "requestBody": {
@@ -1126,6 +1128,21 @@
                   },
                   "consentNote": {
                     "type": "string"
+                  },
+                  "firstName": {
+                    "type": ["string", "null"]
+                  },
+                  "lastName": {
+                    "type": ["string", "null"]
+                  },
+                  "attributes": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": ["string", "null"]
+                    }
                   }
                 },
                 "required": ["email"],
@@ -1188,7 +1205,7 @@
             }
           },
           "400": {
-            "description": "`invalid_request`: The request is not in the right shape. `invalid_email`: An email address is not valid. `invalid_note`: The consent note is missing or not valid.",
+            "description": "`invalid_request`: The request is not in the right shape. `invalid_email`: An email address is not valid. `invalid_note`: The consent note is missing or not valid. `invalid_name`: The first or last name is not valid. `invalid_attributes`: A custom field of the contact is not valid.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1364,12 +1381,35 @@
                             "type": "string",
                             "enum": ["never_subscribed", "subscribed", "unsubscribed"]
                           },
+                          "firstName": {
+                            "type": ["string", "null"]
+                          },
+                          "lastName": {
+                            "type": ["string", "null"]
+                          },
+                          "attributes": {
+                            "type": "object",
+                            "propertyNames": {
+                              "type": "string"
+                            },
+                            "additionalProperties": {
+                              "type": "string"
+                            }
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
                           }
                         },
-                        "required": ["id", "email", "subscriptionStatus", "createdAt"]
+                        "required": [
+                          "id",
+                          "email",
+                          "subscriptionStatus",
+                          "firstName",
+                          "lastName",
+                          "attributes",
+                          "createdAt"
+                        ]
                       }
                     },
                     "nextCursor": {
@@ -1468,12 +1508,35 @@
                       "type": "string",
                       "enum": ["never_subscribed", "subscribed", "unsubscribed"]
                     },
+                    "firstName": {
+                      "type": ["string", "null"]
+                    },
+                    "lastName": {
+                      "type": ["string", "null"]
+                    },
+                    "attributes": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time"
                     }
                   },
-                  "required": ["id", "email", "subscriptionStatus", "createdAt"]
+                  "required": [
+                    "id",
+                    "email",
+                    "subscriptionStatus",
+                    "firstName",
+                    "lastName",
+                    "attributes",
+                    "createdAt"
+                  ]
                 }
               }
             }
@@ -1500,6 +1563,191 @@
           },
           "404": {
             "description": "`contact_not_found`: No contact with this ID in your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "changeContactDetails",
+        "summary": "Change the first name, the last name or the custom fields of a contact.",
+        "tags": ["contacts"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": ["contacts:write"],
+        "x-altsend-errors": [
+          "invalid_key",
+          "key_expired",
+          "key_paused",
+          "missing_scope",
+          "internal_error",
+          "server_misconfigured",
+          "invalid_request",
+          "request_too_large",
+          "key_limit_reached",
+          "contact_not_found",
+          "invalid_name",
+          "invalid_attributes"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "firstName": {
+                    "type": ["string", "null"]
+                  },
+                  "lastName": {
+                    "type": ["string", "null"]
+                  },
+                  "attributes": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": ["string", "null"]
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    },
+                    "subscriptionStatus": {
+                      "type": "string",
+                      "enum": ["never_subscribed", "subscribed", "unsubscribed"]
+                    },
+                    "firstName": {
+                      "type": ["string", "null"]
+                    },
+                    "lastName": {
+                      "type": ["string", "null"]
+                    },
+                    "attributes": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "changed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "email",
+                    "subscriptionStatus",
+                    "firstName",
+                    "lastName",
+                    "attributes",
+                    "createdAt",
+                    "changed"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not in the right shape. `invalid_name`: The first or last name is not valid. `invalid_attributes`: A custom field of the contact is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`contact_not_found`: No contact with this ID in your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`request_too_large`: The request body is too big.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`key_limit_reached`: The key used all of its changes for today.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2002,6 +2250,8 @@
           "invalid_import",
           "invalid_email",
           "invalid_note",
+          "invalid_name",
+          "invalid_attributes",
           "approval_required"
         ],
         "requestBody": {
@@ -2018,6 +2268,21 @@
                       "properties": {
                         "email": {
                           "type": "string"
+                        },
+                        "firstName": {
+                          "type": ["string", "null"]
+                        },
+                        "lastName": {
+                          "type": ["string", "null"]
+                        },
+                        "attributes": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": ["string", "null"]
+                          }
                         }
                       },
                       "required": ["email"],
@@ -2118,7 +2383,7 @@
             }
           },
           "400": {
-            "description": "`invalid_request`: The request is not in the right shape. `invalid_import`: The number of entries is out of range. `invalid_email`: An email address is not valid. `invalid_note`: The consent note is missing or not valid.",
+            "description": "`invalid_request`: The request is not in the right shape. `invalid_import`: The number of entries is out of range. `invalid_email`: An email address is not valid. `invalid_note`: The consent note is missing or not valid. `invalid_name`: The first or last name is not valid. `invalid_attributes`: A custom field of the contact is not valid.",
             "content": {
               "application/json": {
                 "schema": {

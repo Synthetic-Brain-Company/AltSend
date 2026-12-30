@@ -6,6 +6,8 @@ import type {
   BulkAddressResult,
   CancelBroadcastResult,
   ChangeBroadcastResult,
+  ChangeContactInput,
+  ChangeContactResult,
   ChangeKeyResult,
   ChangeKeySettingsInput,
   CreateApiKeyResult,
@@ -232,6 +234,10 @@ export type AppDeps = {
   ) => Promise<GetSuppressionResult>;
   enqueue: (job: Job) => Promise<void>;
   upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
+  changeContactDetails: (
+    caller: KeyCaller,
+    input: ChangeContactInput,
+  ) => Promise<ChangeContactResult>;
   blockAddress: (caller: KeyCaller, input: { email: string }) => Promise<BlockAddressResult>;
   blockAddresses: (caller: KeyCaller, input: { emails: string[] }) => Promise<BulkAddressResult>;
   unsubscribeContacts: (
@@ -297,9 +303,16 @@ export const listNameSchema = z.strictObject({ name: z.string() });
 // The body of POST /v1/lists/{id}/contacts. Core checks the count and the IDs.
 export const addListContactsSchema = z.strictObject({ contactIds: z.array(z.string()) });
 
+// The details of a contact (D-124). `null` removes one. Core checks the lengths and the names.
+const contactDetailsShape = {
+  firstName: z.string().nullable().optional(),
+  lastName: z.string().nullable().optional(),
+  attributes: z.record(z.string(), z.string().nullable()).optional(),
+};
+
 // The body of POST /v1/contacts/import (D-102). Core checks the count, the addresses and the note.
 export const importContactsSchema = z.strictObject({
-  contacts: z.array(z.strictObject({ email: z.string() })),
+  contacts: z.array(z.strictObject({ email: z.string(), ...contactDetailsShape })),
   listId: z.string().optional(),
   subscribe: z.boolean().optional(),
   consentNote: z.string().optional(),
@@ -319,7 +332,17 @@ export const upsertContactSchema = z.strictObject({
   email: z.string(),
   subscribe: z.boolean().optional(),
   consentNote: z.string().optional(),
+  ...contactDetailsShape,
 });
+
+// The body of PATCH /v1/contacts/{id} (D-124). At least one field. Core checks the values.
+export const changeContactSchema = z
+  .strictObject(contactDetailsShape)
+  .refine(
+    (body) =>
+      body.firstName !== undefined || body.lastName !== undefined || body.attributes !== undefined,
+    { message: "must have a firstName, a lastName or attributes" },
+  );
 
 // A time in a query: UTC, to the second, with up to three digits after it. No other zone and no
 // other shape, so every program writes it the same way. The pattern checks the shape. The check
@@ -718,6 +741,20 @@ type BatchResult =
   | { index: number; id?: string; error: ApiError };
 const BEARER = /^Bearer ([^\s]+)$/i;
 
+// The details that a body has, and no others. With `exactOptionalPropertyTypes`, a field that is
+// left out must not be passed as `undefined`.
+function detailsOf(body: {
+  firstName?: string | null | undefined;
+  lastName?: string | null | undefined;
+  attributes?: Record<string, string | null> | undefined;
+}) {
+  return {
+    ...(body.firstName === undefined ? {} : { firstName: body.firstName }),
+    ...(body.lastName === undefined ? {} : { lastName: body.lastName }),
+    ...(body.attributes === undefined ? {} : { attributes: body.attributes }),
+  };
+}
+
 type ReadResult = { ok: true; text: string } | { ok: false };
 
 // Reads the body, and stops as soon as it passes the limit. A body that lies about its size is
@@ -945,6 +982,7 @@ export function createApp(deps: AppDeps) {
       email: body.data.email,
       ...(body.data.subscribe === undefined ? {} : { subscribe: body.data.subscribe }),
       ...(body.data.consentNote === undefined ? {} : { consentNote: body.data.consentNote }),
+      ...detailsOf(body.data),
     });
     if (!saved.ok) return reply(c, saved.error);
     return c.json({ ...saved.contact, created: saved.created }, saved.created ? 201 : 200);
@@ -979,7 +1017,7 @@ export function createApp(deps: AppDeps) {
     );
     if (!body.ok) return reply(c, body.error);
     const done = await deps.importContacts(auth.caller, {
-      contacts: body.data.contacts,
+      contacts: body.data.contacts.map((row) => ({ email: row.email, ...detailsOf(row) })),
       ...(body.data.listId === undefined ? {} : { listId: body.data.listId }),
       ...(body.data.subscribe === undefined ? {} : { subscribe: body.data.subscribe }),
       ...(body.data.consentNote === undefined ? {} : { consentNote: body.data.consentNote }),
@@ -1291,6 +1329,39 @@ export function createApp(deps: AppDeps) {
     const found = await deps.getContact(auth.caller, { contactId: id });
     if (!found.ok) return reply(c, found.error);
     return c.json(found.contact, 200);
+  });
+
+  // Changes the first name, the last name or the fields of one contact (D-124). Safe to repeat.
+  app.patch("/v1/contacts/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("contacts:write")) {
+      return reply(c, {
+        code: "missing_scope",
+        message: "This API key cannot write contacts. Use a key with the contacts:write scope.",
+      });
+    }
+    const id = c.req.param("id");
+    if (!CONTACT_ID.test(id)) {
+      return reply(c, {
+        code: "contact_not_found",
+        message: "No contact with this ID. Check the ID and try again.",
+        field: "id",
+      });
+    }
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      changeContactSchema,
+      "The request body is too big. Send a smaller request.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const changed = await deps.changeContactDetails(auth.caller, {
+      contactId: id,
+      ...detailsOf(body.data),
+    });
+    if (!changed.ok) return reply(c, changed.error);
+    return c.json({ ...changed.contact, changed: changed.changed }, 200);
   });
 
   // Lists the consent records of one contact, newest first, one page at a time (D-068).

@@ -30,6 +30,7 @@ const BODIES: Record<string, unknown> = {
     emails: [{ from: "a@example.com", to: "b@example.com", subject: "Hi", text: "Hi" }],
   },
   "POST /v1/contacts": { email: "a@example.com" },
+  "PATCH /v1/contacts/{id}": { firstName: "A" },
   "POST /v1/contacts/import": { contacts: [{ email: "a@example.com" }] },
   "POST /v1/contacts/unsubscribe": { contactIds: [`ctc_${UUID}`] },
   "POST /v1/suppressions": { email: "a@example.com" },
@@ -199,6 +200,7 @@ function coreResult(route: ContractRoute, status: number, body: AnswerBody): obj
     revokeKey: "key",
     pauseKey: "key",
     changeKey: "key",
+    changeContactDetails: "contact",
   };
   const thing = made[route.deps];
   if (thing) return { ...flags, [thing]: rest };

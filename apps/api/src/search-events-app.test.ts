@@ -54,6 +54,9 @@ function makeFakes(
     upsertContact: async () => {
       throw new Error("The event search must not write contacts.");
     },
+    changeContactDetails: async () => {
+      throw new Error("The event search must not call changeContactDetails.");
+    },
     get: async () => {
       throw new Error("The event search must not read an email.");
     },

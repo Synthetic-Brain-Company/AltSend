@@ -132,6 +132,9 @@ describe("GET /v1/contacts in the Worker", () => {
       id: middle.id,
       email: middle.email,
       subscriptionStatus: "subscribed",
+      firstName: null,
+      lastName: null,
+      attributes: {},
       createdAt: "2026-12-21T09:00:00.000Z",
     });
 
@@ -170,6 +173,9 @@ describe("GET /v1/contacts in the Worker", () => {
       id: contact.id,
       email: contact.email,
       subscriptionStatus: "subscribed",
+      firstName: null,
+      lastName: null,
+      attributes: {},
       createdAt: "2026-12-19T09:00:00.000Z",
     });
   });

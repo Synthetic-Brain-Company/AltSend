@@ -242,6 +242,9 @@ function makeFakes(
       fakes.calls.push({ caller, input });
       return options.result ?? { ok: true, contact, created: true };
     },
+    changeContactDetails: async () => {
+      throw new Error("The route should not call changeContactDetails.");
+    },
   };
   return fakes;
 }

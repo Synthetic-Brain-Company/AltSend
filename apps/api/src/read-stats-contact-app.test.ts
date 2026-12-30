@@ -65,6 +65,9 @@ function makeFakes(options: { caller?: KeyCaller; getStats?: AppDeps["getStats"]
     upsertContact: async () => {
       throw new Error("The stats route must not write contacts.");
     },
+    changeContactDetails: async () => {
+      throw new Error("The stats route must not call changeContactDetails.");
+    },
     get: async () => {
       throw new Error("The stats route must not read an email.");
     },

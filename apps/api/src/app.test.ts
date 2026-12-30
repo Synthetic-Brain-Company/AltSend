@@ -53,6 +53,9 @@ function makeFakes(overrides: Partial<AppDeps> = {}): Fakes {
     upsertContact: async () => {
       throw new Error("This test does not use the contacts route.");
     },
+    changeContactDetails: async () => {
+      throw new Error("The route should not call changeContactDetails.");
+    },
     list: async () => {
       throw new Error("This test does not use the list route.");
     },

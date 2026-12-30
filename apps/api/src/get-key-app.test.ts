@@ -77,6 +77,7 @@ function makeFakes(options: { caller?: KeyCaller; getKey?: AppDeps["getKey"] } =
     send: never("send"),
     enqueue: never("queue"),
     upsertContact: never("write contacts"),
+    changeContactDetails: never("change a contact"),
     get: never("read an email"),
     list: never("list emails"),
     listContacts: never("list contacts"),

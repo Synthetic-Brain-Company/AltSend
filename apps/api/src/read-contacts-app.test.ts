@@ -24,6 +24,9 @@ const contact: ContactRead = {
   id: GOOD_ID,
   email: "person@example.org",
   subscriptionStatus: "subscribed",
+  firstName: null,
+  lastName: null,
+  attributes: {},
   createdAt: new Date("2026-12-22T09:00:00.000Z"),
 };
 
@@ -64,6 +67,9 @@ function makeFakes(
     },
     upsertContact: async () => {
       throw new Error("The contact reads must not write contacts.");
+    },
+    changeContactDetails: async () => {
+      throw new Error("The contact reads must not call changeContactDetails.");
     },
     get: async () => {
       throw new Error("The contact reads must not read an email.");
@@ -277,6 +283,9 @@ const WIRE_CONTACT = {
   id: GOOD_ID,
   email: "person@example.org",
   subscriptionStatus: "subscribed",
+  firstName: null,
+  lastName: null,
+  attributes: {},
   createdAt: "2026-12-22T09:00:00.000Z",
 };
 

@@ -77,6 +77,9 @@ function makeFakes(
     upsertContact: async () => {
       throw new Error("The domain reads must not write contacts.");
     },
+    changeContactDetails: async () => {
+      throw new Error("The domain reads must not call changeContactDetails.");
+    },
     get: async () => {
       throw new Error("The domain reads must not read an email.");
     },

@@ -2,6 +2,35 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-124: First name, last name and custom fields on a contact
+
+**Date:** 2026-12-30
+**Status:** Proposed. First of five pieces that Mridu asked for with "Pick next five. but make bigger commits." Each piece is one bigger pull request. They are stacked, and Mridu merges them in order with merge commits.
+
+**Why.** A contact had only an address. A marketing email that says "Hi Ada" needs a name, and a segment or a template (next pieces) needs fields such as a plan or a city. The details must be on the contact before those pieces can use them.
+
+**What it does**
+- A contact has `firstName`, `lastName` and `attributes` (an object of your own fields). They start empty.
+- You can set them on `POST /v1/contacts`, on every row of `POST /v1/contacts/import`, and with the new `PATCH /v1/contacts/{id}`. Every read of a contact shows them.
+- `PATCH` changes only what you send. A field with the value `null` is removed. It never changes the address, the status or the consent. When nothing is different it says `changed: false` and writes and logs nothing.
+- The same checks run everywhere, in one place (`packages/core/src/contact-details.ts`): a name is 1 to 100 characters, a contact has at most 20 fields, a field name is 1 to 40 characters of lower case letters, digits and `_`, and a value is a string of 1 to 500 characters. Line breaks, control characters and characters that change the text direction are refused (the same rule as for sender names, D-045). The checks come before any write, so a refused call changes nothing.
+- **Personal data stays out of the logs.** An error never repeats a value. The activity entry `contact.updated` holds the contact ID only. A scan test reads the source to make sure of it.
+- Two calls at the same moment do not lose each other's fields: `PATCH` locks the row, merges, then writes.
+- **An import saves details only for new contacts.** A contact that exists is left as it is, as before. The details are part of the fingerprint of a big import, so a person who approved one list cannot be made to import the same addresses with other names.
+- Two new error codes, `invalid_name` and `invalid_attributes`, both `400`. A new route, `PATCH /v1/contacts/{id}`, scope `contacts:write`. No field was removed or renamed.
+
+**Migration `0033`.** Three new columns on `contacts` (`first_name`, `last_name`, `attributes`, with a default of `{}`) and two checks (the fields are an object, the names are at most 100 characters). Nothing is removed or renamed. It is additive.
+
+**Old tests changed on purpose.** The exact shape of a contact in the list and in one contact now has three more fields: `packages/core/src/read-contacts.db.test.ts`, `apps/api/src/read-contacts-app.test.ts`, and the sample contacts in `apps/api/src/list-contacts-time-app.test.ts` and `read-contacts-app.test.ts`. The test fixtures of the other route tests got one more fake dependency. No test was skipped, removed or loosened.
+
+**Open questions for Mridu**
+1. Are strings enough for custom fields? Numbers, true or false and dates would need more rules. I chose strings only, because they are simple and a segment can compare them.
+2. Are the limits right? 20 fields, 40 characters for a name, 500 for a value, 100 for a person's name.
+3. Should an import change the details of a contact that exists? I chose no, so a late import cannot undo what a person or an agent set by hand.
+4. Filtering the contact list by a detail waits for the segments piece (D-126), where a saved rule can use it.
+
+**Not done.** Filtering by details. Using a name in an email (D-125). A person's name in the dashboard (not built).
+
 ## D-123: A facts file about the API, for the docs site
 
 **Date:** 2026-12-30

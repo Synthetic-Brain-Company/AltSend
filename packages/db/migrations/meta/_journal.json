@@ -232,6 +232,13 @@
       "when": 1798563615088,
       "tag": "0032_closed_mattie_franklin",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798618924313,
+      "tag": "0033_fancy_harrier",
+      "breakpoints": true
     }
   ]
 }

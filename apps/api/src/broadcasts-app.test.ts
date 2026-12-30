@@ -118,6 +118,7 @@ function makeFakes(
     send: never("send"),
     enqueue: never("queue"),
     upsertContact: never("write contacts"),
+    changeContactDetails: never("change a contact"),
     importContacts: never("import contacts"),
     deleteContact: never("delete a contact"),
     createList: never("make a list"),
