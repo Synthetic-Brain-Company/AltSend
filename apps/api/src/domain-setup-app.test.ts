@@ -156,6 +156,7 @@ function makeFakes(
     revokeKey: never("revoke a key"),
     pauseKey: never("pause a key"),
     rotateKey: never("rotateKey"),
+    changeKey: never("changeKey"),
     addDomain:
       options.addDomain ??
       (async (who, input): Promise<AddDomainResult> => {

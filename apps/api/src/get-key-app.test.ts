@@ -32,6 +32,7 @@ const key: KeyRead = {
   pausedAt: null,
   approvalMode: "pending_approval",
   dailyWriteLimit: null,
+  expiresAt: null,
 };
 const keyJson = {
   id: KEY_ID,
@@ -43,6 +44,7 @@ const keyJson = {
   pausedAt: null,
   approvalMode: "pending_approval",
   dailyWriteLimit: null,
+  expiresAt: null,
 };
 const NOT_FOUND = {
   error: {
@@ -213,6 +215,9 @@ function makeFakes(options: { caller?: KeyCaller; getKey?: AppDeps["getKey"] } =
     rotateKey: async () => {
       throw new Error("The route should not call rotateKey.");
     },
+    changeKey: async () => {
+      throw new Error("The route should not call changeKey.");
+    },
     listKeys: never("list keys"),
     getStreams: never("read streams"),
     listSuppressions: never("list suppressions"),
@@ -323,7 +328,7 @@ describe("GET /v1/keys/{id}", () => {
     });
   });
 
-  it.each(["POST", "PUT", "PATCH"])(
+  it.each(["POST", "PUT"])(
     "gives the no-such-route answer for %s, as nothing else is on this path",
     async (method) => {
       const fakes = makeFakes();

@@ -43,6 +43,7 @@ const key: KeyRead = {
   pausedAt: null,
   approvalMode: "pending_approval",
   dailyWriteLimit: null,
+  expiresAt: null,
 };
 const keyJson = { ...key, createdAt: "2026-12-22T09:00:09.000Z" };
 const made = {
@@ -52,6 +53,7 @@ const made = {
   last4: "ab12",
   approvalMode: "pending_approval" as const,
   dailyWriteLimit: null,
+  expiresAt: null,
   secret: `sk_${"B".repeat(43)}`,
 };
 
@@ -179,6 +181,9 @@ function makeFakes(
       }),
     rotateKey: async () => {
       throw new Error("The route should not call rotateKey.");
+    },
+    changeKey: async () => {
+      throw new Error("The route should not call changeKey.");
     },
   };
   return fakes;
@@ -414,7 +419,6 @@ describe("POST /v1/keys/{id}/pause", () => {
       [`/v1/keys/${KEY_ID}/resume`, "POST"],
       [`/v1/keys/${KEY_ID}/pause`, "DELETE"],
       [`/v1/keys/${KEY_ID}/pause`, "PUT"],
-      [`/v1/keys/${KEY_ID}`, "PATCH"],
       [`/v1/keys/${KEY_ID}`, "PUT"],
     ] as const) {
       const response = await call(fakes, path, { method });

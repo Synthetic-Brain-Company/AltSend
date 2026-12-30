@@ -114,6 +114,7 @@ describe("GET /v1/keys/{id} in the Worker", () => {
       "approvalMode",
       "createdAt",
       "dailyWriteLimit",
+      "expiresAt",
       "id",
       "last4",
       "name",

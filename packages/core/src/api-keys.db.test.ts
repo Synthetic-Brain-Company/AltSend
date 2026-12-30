@@ -218,6 +218,7 @@ describe("API keys", () => {
           scopes: ["emails:send"],
           approvalMode: "pending_approval",
           dailyWriteLimit: null,
+          expiresAt: null,
         },
       });
     });

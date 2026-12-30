@@ -173,7 +173,9 @@ export { type ActiveStream, findActiveStreams } from "./find-active-streams.js";
 export { type GetMessageResult, getMessageAs, type MessageView } from "./get-message.js";
 export {
   type ChangeKeyResult,
+  type ChangeKeySettingsInput,
   type CreateKeyAsInput,
+  changeKeyAs,
   checkWriteLimit,
   createKeyAs,
   pauseKeyAs,
