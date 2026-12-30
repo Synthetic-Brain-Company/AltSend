@@ -12,6 +12,7 @@ import {
   markMessagesQueued,
   recheckPendingDomains,
   recordEmailEventByMessageId,
+  releaseDueBroadcasts,
 } from "@altsend/core";
 import { createDb } from "@altsend/db";
 import {
@@ -29,6 +30,7 @@ import {
   readBodyCleanupConfig,
   readDeliverConfig,
   readDomainCheckConfig,
+  readScheduledSendConfig,
   readSesBlockErrorTypes,
   readSesConfig,
   readSweepConfig,
@@ -362,6 +364,12 @@ export default {
         failures.push(error);
       }
     }
+    // The scheduled send runs last. It is not urgent, and it logs after every other job.
+    try {
+      await runScheduledSendJob(env);
+    } catch (error) {
+      failures.push(error);
+    }
     // One failure is thrown as it is. Two are joined, so neither is lost.
     if (failures.length === 1) throw failures[0];
     if (failures.length > 1) {
@@ -373,3 +381,50 @@ export default {
     }
   },
 };
+
+// Starts the sends that a person approved for a time that has now come (D-127). It is off, and
+// does not open the database, until `SCHEDULED_SEND_MAX_LATE_HOURS` is set. The emails are saved
+// first, in core, then put on the marketing line here. If the line fails, the emails stay saved
+// and the sweep puts them on it later. The log line holds counts only: no name, no account.
+async function runScheduledSendJob(env: PipelineEnv): Promise<void> {
+  const config = readScheduledSendConfig(env);
+  if (config === null) return;
+  const connectionString = env.HYPERDRIVE?.connectionString;
+  if (typeof connectionString !== "string" || connectionString === "") {
+    throw new Error("The HYPERDRIVE binding is not set. Add it in the Worker settings and retry.");
+  }
+  const { db, close } = createDb(connectionString);
+  try {
+    const summary = await releaseDueBroadcasts(db, {
+      now: new Date(),
+      maxLateMs: config.maxLateMs,
+      limit: config.batchSize,
+    });
+    let queueFailed = false;
+    // The line takes at most 100 jobs in one call.
+    for (let start = 0; start < summary.jobs.length; start += 100) {
+      const jobs = summary.jobs.slice(start, start + 100);
+      try {
+        await env.MARKETING_QUEUE.sendBatch(jobs.map((job) => ({ body: job })));
+        await markMessagesQueued(db, jobs, new Date());
+      } catch {
+        queueFailed = true;
+      }
+    }
+    console.log(
+      JSON.stringify({
+        event: "scheduled_send",
+        started: summary.started,
+        lapsed: summary.lapsed,
+        waiting: summary.waiting,
+        emails: summary.jobs.length,
+        queueFailed,
+      }),
+    );
+    if (queueFailed) {
+      throw new Error("Some scheduled emails could not be put on the line. The sweep will retry.");
+    }
+  } finally {
+    await close();
+  }
+}

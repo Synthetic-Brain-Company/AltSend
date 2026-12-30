@@ -29,6 +29,8 @@ const broadcast = {
   subject: "Hello",
   listId: LIST as string | null,
   segmentId: null,
+  scheduledFor: null,
+  scheduleApproved: false,
   status: "draft" as const,
   revision: 1,
   createdAt: new Date("2026-12-22T09:00:09.000Z"),

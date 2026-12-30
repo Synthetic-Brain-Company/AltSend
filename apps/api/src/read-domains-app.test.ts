@@ -104,6 +104,9 @@ function makeFakes(
     updateSegment: async () => {
       throw new Error("The route should not call updateSegment.");
     },
+    scheduleBroadcast: async () => {
+      throw new Error("The route should not call scheduleBroadcast.");
+    },
     countSegment: async () => {
       throw new Error("The route should not call countSegment.");
     },

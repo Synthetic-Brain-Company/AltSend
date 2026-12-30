@@ -211,6 +211,8 @@ const broadcastSummaryFields = {
   subject: z.string(),
   listId: z.string().nullable(),
   segmentId: z.string().nullable(),
+  scheduledFor: time.nullable(),
+  scheduleApproved: z.boolean(),
   status: broadcastStatus,
   revision: count,
   createdAt: time,

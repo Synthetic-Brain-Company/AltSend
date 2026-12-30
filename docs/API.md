@@ -2088,6 +2088,7 @@ Makes a broadcast draft: one marketing email that is prepared now and sent to ma
 | `bodyHtml` | Optional. The HTML version, 1 to 200,000 characters, or `null`. With a `templateId`, a value here replaces the HTML of the template, and `null` means no HTML. |
 | `templateId` | Optional. A template of your account (D-125). The draft gets a **copy** of the subject and the words of the template, for each one that you do not send. A later change to the template does not change the draft. |
 | `segmentId` | Optional. A segment of your account (`POST /v1/segments`), or `null` (D-126). The draft gets a **copy of the rule** of the segment. The broadcast then goes only to people who meet every condition of the rule, are on the list (if there is one), have a stored opt-in, and are not suppressed. A later change to the segment does not change the draft. |
+| `scheduledFor` | Optional. When to send the draft (D-127): a time **with a zone**, such as `2026-12-23T09:00:00Z` or `2026-12-23T14:30:00+05:30`, that has not come yet. A time with no zone, a day that does not exist and a time that has passed give `400 invalid_broadcast` with the field `scheduledFor`. A draft with a time is not sent by `POST /v1/broadcasts/{id}/send`. A person approves it, a key arms it with `POST /v1/broadcasts/{id}/schedule`, and a timed job sends it at that time. |
 | `listId` | Optional. A list of your account (`POST /v1/lists`), or `null`. The broadcast then goes only to the people on that list who have a stored opt-in and are not suppressed (D-103). Without a list, it goes to everyone with a stored opt-in. A list adds no consent. |
 
 A name or a subject cannot have a line break, another control character or a character that changes the text direction. A body can have line breaks and tabs, and no other control character. The unsubscribe link and headers are added when the broadcast is sent. Do not add your own.
@@ -2106,6 +2107,8 @@ A name or a subject cannot have a line break, another control character or a cha
   "subject": "What is new in December",
   "listId": "lst_...",
   "segmentId": "seg_...",
+  "scheduledFor": "2026-12-23T09:00:00.000Z",
+  "scheduleApproved": false,
   "status": "draft",
   "revision": 1,
   "createdAt": "2026-12-22T09:00:00.000Z",
@@ -2118,6 +2121,7 @@ A name or a subject cannot have a line break, another control character or a cha
 
 - `listId` is the list of the broadcast, or `null`. Every broadcast answer has it (D-103).
 - `segmentId` is the segment of the broadcast, or `null`. Every broadcast answer has it (D-126). The rule that the draft copied is not shown. Read the segment to see its newest rule.
+- `scheduledFor` is the send time of the draft in UTC, or `null`. `scheduleApproved` is `true` when a person approved this revision with its time and a key armed it (`POST /v1/broadcasts/{id}/schedule`). The draft then waits for its time, and its `status` is still `draft`. Every broadcast answer has both (D-127).
 - `status` is `draft`, or `discarded` for a draft that was dropped. A broadcast that was sent shows `sending`, `sent` or, when a key stopped it, `cancelled` (D-115).
 - `revision` starts at 1 and grows with every change. An approval is for one revision.
 
@@ -2155,7 +2159,7 @@ Lists the broadcasts of your account, newest first, one page at a time. Scope: `
 | `since` | Only broadcasts made at or after this time (UTC, `2026-12-22T09:00:00Z`). |
 | `until` | Only broadcasts made before this time. |
 
-**Answer: `200 OK`.** `{ "data": [ ... ], "nextCursor": null }`. Each entry has `id`, `name`, `senderId`, `subject`, `listId`, `segmentId`, `status`, `revision`, `createdAt` and `updatedAt`.
+**Answer: `200 OK`.** `{ "data": [ ... ], "nextCursor": null }`. Each entry has `id`, `name`, `senderId`, `subject`, `listId`, `segmentId`, `scheduledFor`, `scheduleApproved`, `status`, `revision`, `createdAt` and `updatedAt`.
 
 **Errors:** `401 invalid_key`, `403 key_paused`, `403 missing_scope` (no `broadcasts:read`), `400 invalid_request`, `400 invalid_limit`, `400 invalid_cursor`, `500 internal_error`.
 
@@ -2177,7 +2181,7 @@ Reads one broadcast of your account, with its words. Scope: `broadcasts:read` (D
 
 ## `PATCH /v1/broadcasts/{id}`
 
-Changes a draft. Scope: `broadcasts:write` (D-101). Send only the fields to change: `name`, `senderId`, `subject`, `bodyText`, `bodyHtml` (`null` takes the HTML away) `listId` (`null` takes the list away, so the broadcast goes to everyone with a stored opt-in again) and `segmentId` (`null` takes the segment away, and the same ID again takes the newest rule of that segment). A new list or a new segment rule makes a new revision, so a person has to approve again. The values follow the same rules as `POST /v1/broadcasts`.
+Changes a draft. Scope: `broadcasts:write` (D-101). Send only the fields to change: `name`, `senderId`, `subject`, `bodyText`, `bodyHtml` (`null` takes the HTML away) `listId` (`null` takes the list away, so the broadcast goes to everyone with a stored opt-in again) `segmentId` (`null` takes the segment away, and the same ID again takes the newest rule of that segment) and `scheduledFor` (`null` takes the send time away). A new list, a new segment rule or a new time makes a new revision, so a person has to approve again. **Any change to a draft that a key armed ends the arming** (`scheduleApproved` becomes `false`), because the approval was for the old revision. To stop a scheduled send, change the draft or send `scheduledFor: null`. The values follow the same rules as `POST /v1/broadcasts`.
 
 **Answer: `200 OK`.** The draft, as in `GET /v1/broadcasts/{id}`, plus `changed`. A change that makes a difference gives a new `revision` and `"changed": true`. A change that sets the same values writes nothing, keeps the revision and answers `"changed": false`.
 
@@ -2210,6 +2214,7 @@ Before it saves a request, it checks that a person could approve something real:
 - The broadcast is a draft.
 - The domain of its sender is `verified`.
 - At least one contact has a stored opt-in and is not suppressed. An unsubscribe, a bounce and a complaint all keep marketing away.
+- If the draft has a send time, it has not passed. The text that the person reads names the time, so they approve a time and not only a text (D-127). A draft that is armed already (`scheduleApproved`) gets `409 broadcast_scheduled`.
 
 **Answer: `202 Accepted`.**
 
@@ -2239,6 +2244,8 @@ A key whose `approvalMode` is `blocked` cannot ask (D-100): the answer is `409 a
 | 403 | `sender_domain_not_verified` | The domain of the sender is not verified. Finish the domain setup, or change the sender. The `field` is `senderId`. |
 | 409 | `broadcast_no_recipients` | Nobody has a stored opt-in and no suppression. |
 | 409 | `approval_required` | The key is in the mode `blocked` and may not ask a person. |
+| 409 | `broadcast_scheduled` | The draft is armed already: a person approved it and it waits for its time. |
+| 400 | `invalid_broadcast` | The send time of the draft has passed. The `field` is `scheduledFor`. |
 | 429 | `key_limit_reached` | The key used its daily limit (D-100). |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
@@ -2287,6 +2294,7 @@ If anything fails, nothing is kept and the approval is free again. After the tra
 | 403 | `sender_domain_not_verified` | The domain of the sender is not verified. The `field` is `senderId`. |
 | 409 | `stream_paused` | The marketing stream is paused. A person lifts the pause. |
 | 409 | `broadcast_no_recipients` | Nobody has a stored opt-in and no suppression now. The approval is not used. |
+| 409 | `broadcast_scheduled` | The draft has a send time (D-127). A person approved it for that time, so a call cannot send it now. Use `POST /v1/broadcasts/{id}/schedule`, or take the time away with `PATCH` and `scheduledFor: null`. The approval is not used. |
 | 429 | `key_limit_reached` | The key used its daily limit (D-100). |
 
 ## `POST /v1/broadcasts/{id}/duplicate`
@@ -2343,6 +2351,42 @@ Shows how a broadcast will read (D-116). Scope: `broadcasts:read`. It only reads
 - **The real unsubscribe link is not in the preview.** Every marketing email gets its own one-click unsubscribe link, the two `List-Unsubscribe` headers and the visible footer when it is sent. The link depends on the address of each reader, so no one link can stand for them.
 
 **Errors:** `401 invalid_key`, `403 missing_scope` (no `broadcasts:read`, checked before the ID), `404 broadcast_not_found` (the same rules as above), `500 internal_error`.
+
+## `POST /v1/broadcasts/{id}/schedule`
+
+Arms a draft that has a send time (D-127). Scope: `broadcasts:send`. The request has **no body**. A key in the mode `blocked` cannot call it.
+
+**A key can only arm what a person approved for exactly this draft, this revision and so this time.** First the key sets `scheduledFor` on the draft. Then it asks with `POST /v1/broadcasts/{id}/request-send`, and the request names the time. An owner or an admin approves it. Then the key calls this route, and the approval is **used here, once**, the same way `POST /v1/broadcasts/{id}/send` uses it. If the draft is edited after the approval, it has a new revision and needs a new approval.
+
+**What it does.** In one transaction it locks the draft, checks that it is a draft with a time that has not passed and that the domain of the sender is `verified`, uses the approval, and marks the draft as armed. **It saves no email, it queues nothing and it never calls SES.** The draft stays a `draft`, and `scheduleApproved` is `true`.
+
+**What happens at the time.** A timed job (it runs every five minutes, and it is off until `SCHEDULED_SEND_MAX_LATE_HOURS` is set) finds each armed draft whose time has come. It checks again that the draft is still a draft and still armed, that the domain is `verified` and that the marketing stream is not paused. Then it does what a send does: it saves one queued marketing email for each person who has a stored opt-in and no suppression **at that moment**, so a person who unsubscribed after the approval is not reached. The status becomes `sending`, and the activity log gets `broadcast.send_started` with the actor `system`. If the domain is not verified, marketing is paused, or nobody is left, the job waits and tries again at the next run. If the draft is later than the limit, it is **not sent**: the arming ends, the activity log gets `broadcast.schedule_lapsed`, and a person has to approve again. A pause of the transactional stream does not matter, and transactional mail never waits for a scheduled send.
+
+**Answer: `202 Accepted`** when it was armed now, `200 OK` when it was armed already (the call is safe to repeat and uses no second approval).
+
+```json
+{
+  "id": "bct_...",
+  "revision": 1,
+  "scheduledFor": "2026-12-23T09:00:00.000Z",
+  "changed": true
+}
+```
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `key_paused` | The key is paused. |
+| 403 | `missing_scope` | The key has no `broadcasts:send` scope. This is checked before the ID. |
+| 404 | `broadcast_not_found` | No broadcast with this ID in your account. The `field` is `id`. |
+| 409 | `broadcast_not_draft` | The broadcast was discarded, or it is already sending. |
+| 400 | `invalid_broadcast` | The draft has no send time, or its time has passed. The `field` is `scheduledFor`. The approval is not used. |
+| 403 | `sender_domain_not_verified` | The domain of the sender is not verified. The `field` is `senderId`. The approval is not used. |
+| 409 | `approval_required` | No person approved this draft and this revision (so this time), the approval is still pending, it was rejected, or it was used. A key in the mode `blocked` also gets this. |
+| 429 | `key_limit_reached` | The key used its daily limit (D-100). |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
 ## `POST /v1/broadcasts/{id}/cancel`
 

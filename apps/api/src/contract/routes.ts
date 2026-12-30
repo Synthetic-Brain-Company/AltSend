@@ -892,6 +892,8 @@ export const ROUTES: readonly ContractRoute[] = [
       "broadcast_not_draft",
       "sender_domain_not_verified",
       "broadcast_no_recipients",
+      "broadcast_scheduled",
+      "invalid_broadcast",
       "approval_required",
     ],
   },
@@ -921,6 +923,45 @@ export const ROUTES: readonly ContractRoute[] = [
       "sender_domain_not_verified",
       "stream_paused",
       "broadcast_no_recipients",
+      "broadcast_scheduled",
+    ],
+  },
+  {
+    method: "post",
+    path: "/v1/broadcasts/{id}/schedule",
+    summary:
+      "Arm a draft that has a send time, with the approval of a person. A timed job sends it at that time.",
+    deps: "scheduleBroadcast",
+    scopes: ["broadcasts:send"],
+    dailyLimit: true,
+    answers: [
+      {
+        status: 202,
+        body: made({
+          id,
+          revision: z.int(),
+          scheduledFor: z.iso.datetime(),
+          changed: z.literal(true),
+        }),
+        when: "It was armed now.",
+      },
+      {
+        status: 200,
+        body: made({
+          id,
+          revision: z.int(),
+          scheduledFor: z.iso.datetime(),
+          changed: z.literal(false),
+        }),
+        when: "It was armed already.",
+      },
+    ],
+    errors: [
+      "broadcast_not_found",
+      "broadcast_not_draft",
+      "invalid_broadcast",
+      "sender_domain_not_verified",
+      "approval_required",
     ],
   },
   {

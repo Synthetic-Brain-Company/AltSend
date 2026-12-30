@@ -590,6 +590,13 @@ export const broadcasts = pgTable(
     // person approved. Both are empty, or both are set.
     segmentId: text("segment_id"),
     audienceRule: jsonb("audience_rule").$type<{ conditions: unknown[] }>(),
+    // When the draft is to be sent (D-127). It is part of the revision, so an approval is for one
+    // time. Empty means "send when a key sends it".
+    scheduledFor: timestamp("scheduled_for", { withTimezone: true }),
+    // The approval of a person that was used to arm the schedule. Only the send code sets it, and
+    // only after the approval gate said yes. While it is set, the draft cannot change, and the
+    // timed job sends it when the time comes. The status stays `draft` until then.
+    scheduleApprovalId: text("schedule_approval_id").references(() => approvalRequests.id),
     status: broadcastStatus("status").notNull().default("draft"),
     revision: integer("revision").notNull().default(1),
     // So a repeat of the same create call gives the same draft.
@@ -620,8 +627,14 @@ export const broadcasts = pgTable(
       "broadcasts_segment_rule_together",
       sql`(${t.segmentId} is null) = (${t.audienceRule} is null)`,
     ),
+    check(
+      "broadcasts_schedule_needs_time",
+      sql`${t.scheduleApprovalId} is null or ${t.scheduledFor} is not null`,
+    ),
     unique("broadcasts_account_id_idempotency_key_key").on(t.accountId, t.idempotencyKey),
     check("broadcasts_revision_positive", sql`${t.revision} >= 1`),
+    // For the timed job: the drafts that wait for their time.
+    index("broadcasts_due_idx").on(t.scheduledFor).where(sql`${t.scheduleApprovalId} is not null`),
     // For the broadcast list, newest first.
     index("broadcasts_account_id_created_at_idx").on(t.accountId, t.createdAt, t.id),
   ],

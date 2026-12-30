@@ -109,6 +109,10 @@ export const ERROR_TEXT: Record<ApiErrorCode, readonly [string, string]> = {
   invalid_broadcast: ["A value of the broadcast is not valid.", "Fix the part that `field` names."],
   broadcast_not_found: ["No broadcast with this ID in your account.", "Check the ID."],
   broadcast_not_draft: ["The broadcast is not a draft any more.", "Copy it into a new draft."],
+  broadcast_scheduled: [
+    "The draft has a send time, so a call cannot send it now, or a person approved it and it waits for its time.",
+    "Use the schedule route, or edit the draft, or take the time away with scheduledFor null.",
+  ],
   broadcast_not_sending: ["The broadcast is not sending now.", "There is nothing to cancel."],
   broadcast_no_recipients: [
     "No contact can get this broadcast.",

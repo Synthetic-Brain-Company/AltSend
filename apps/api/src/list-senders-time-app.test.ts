@@ -59,6 +59,7 @@ function makeFakes(
     listSegments: never("use segments"),
     getSegment: never("use segments"),
     updateSegment: never("use segments"),
+    scheduleBroadcast: never("schedule a broadcast"),
     countSegment: never("use segments"),
     get: never("read an email"),
     list: never("list emails"),
