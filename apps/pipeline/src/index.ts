@@ -3,6 +3,7 @@ import {
   createR2BodyEraser,
   createR2BodyStore,
   deleteOldBodies,
+  deleteOldBroadcastWords,
   deliverMarketingMessage,
   deliverMessage,
   expireApprovals,
@@ -34,6 +35,7 @@ import {
   readSesBlockErrorTypes,
   readSesConfig,
   readSweepConfig,
+  readWordsCleanupConfig,
 } from "./pipeline-settings.js";
 import { handleBatch } from "./queue-handler.js";
 import { SEND_LIMITER_NAME } from "./send-limiter.js";
@@ -364,11 +366,13 @@ export default {
         failures.push(error);
       }
     }
-    // The scheduled send runs last. It is not urgent, and it logs after every other job.
-    try {
-      await runScheduledSendJob(env);
-    } catch (error) {
-      failures.push(error);
+    // These run last. They are not urgent, and they log after every job above.
+    for (const job of LATER_JOBS) {
+      try {
+        await job(env);
+      } catch (error) {
+        failures.push(error);
+      }
     }
     // One failure is thrown as it is. Two are joined, so neither is lost.
     if (failures.length === 1) throw failures[0];
@@ -428,3 +432,26 @@ async function runScheduledSendJob(env: PipelineEnv): Promise<void> {
     await close();
   }
 }
+
+// Wipes the words of marketing sends that ended and are older than the retention time (D-128). It
+// is off, and does not open the database, until `MARKETING_WORDS_RETENTION_DAYS` is set. Core
+// decides what may go: a send that ended, with no email still waiting. The log line holds counts
+// only. Nothing here names an account or holds a word of a text.
+async function runWordsCleanupJob(env: PipelineEnv): Promise<void> {
+  const config = readWordsCleanupConfig(env);
+  if (config === null) return;
+  const connectionString = env.HYPERDRIVE?.connectionString;
+  if (typeof connectionString !== "string" || connectionString === "") {
+    throw new Error("The HYPERDRIVE binding is not set. Add it in the Worker settings and retry.");
+  }
+  const { db, close } = createDb(connectionString);
+  try {
+    const summary = await deleteOldBroadcastWords(db, { now: () => new Date() }, config);
+    console.log(JSON.stringify({ event: "words_cleanup", ...summary }));
+  } finally {
+    await close();
+  }
+}
+
+// The jobs that the timer runs after the domain check, in this order. A new job goes at the end.
+const LATER_JOBS = [runScheduledSendJob, runWordsCleanupJob];

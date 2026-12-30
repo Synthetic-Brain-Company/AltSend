@@ -32,6 +32,12 @@ export async function getStreamsAs(db: Db, caller: KeyCaller): Promise<GetStream
       },
     };
   }
+  return { ok: true, streams: await readStreamStatuses(db, caller.accountId) };
+}
+
+// Both streams of one account, with the pause that is active, if any. The read of the account
+// (D-128) uses it too, after it checked its own scope.
+export async function readStreamStatuses(db: Db, accountId: string): Promise<StreamStatus[]> {
   const active = await db
     .select({
       id: streamPauses.id,
@@ -41,19 +47,15 @@ export async function getStreamsAs(db: Db, caller: KeyCaller): Promise<GetStream
     })
     .from(streamPauses)
     // A pause that was lifted stays as history, and does not count here.
-    .where(and(eq(streamPauses.accountId, caller.accountId), isNull(streamPauses.liftedAt)));
-
-  return {
-    ok: true,
-    streams: STREAMS.map((stream): StreamStatus => {
-      const pause = active.find((row) => row.stream === stream);
-      return pause === undefined
-        ? { stream, status: "running", pause: null }
-        : {
-            stream,
-            status: "paused",
-            pause: { id: pause.id, reason: pause.reason, pausedAt: pause.pausedAt },
-          };
-    }),
-  };
+    .where(and(eq(streamPauses.accountId, accountId), isNull(streamPauses.liftedAt)));
+  return STREAMS.map((stream): StreamStatus => {
+    const pause = active.find((row) => row.stream === stream);
+    return pause === undefined
+      ? { stream, status: "running", pause: null }
+      : {
+          stream,
+          status: "paused",
+          pause: { id: pause.id, reason: pause.reason, pausedAt: pause.pausedAt },
+        };
+  });
 }

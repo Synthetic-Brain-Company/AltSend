@@ -21,6 +21,7 @@ import {
   discardBroadcastAs,
   duplicateBroadcastAs,
   findUnsubscribeTarget,
+  getAccountAs,
   getActivityEntryAs,
   getApprovalAs,
   getBroadcastAs,
@@ -30,11 +31,13 @@ import {
   getDomainRecordsAs,
   getEventAs,
   getKeyAs,
+  getLimitsAs,
   getListAs,
   getMessageAs,
   getPauseAs,
   getSegmentAs,
   getSenderAs,
+  getSendingAs,
   getStatsAs,
   getStreamsAs,
   getSuppressionAs,
@@ -220,6 +223,33 @@ export default {
           };
         }
         return getUsageAs(db, caller, { ...input, limit });
+      },
+      getAccount: (caller) => getAccountAs(db, caller),
+      getSending: (caller) => getSendingAs(db, caller),
+      getLimits: async (caller) => {
+        // As for usage: the scope first, and only the read of the setting in the try.
+        if (!caller.scopes.includes("account:read")) {
+          return getLimitsAs(db, caller, { activeContactsLimit: null });
+        }
+        let activeContactsLimit: number | null;
+        try {
+          activeContactsLimit = readUsageSettings(env).activeContactsLimit;
+        } catch (error) {
+          console.error(
+            JSON.stringify({ event: "api_not_set_up", reason: "ACTIVE_CONTACTS_LIMIT" }),
+          );
+          return {
+            ok: false,
+            error: {
+              code: "server_misconfigured",
+              message:
+                error instanceof Error
+                  ? error.message
+                  : "The setting ACTIVE_CONTACTS_LIMIT is bad.",
+            },
+          };
+        }
+        return getLimitsAs(db, caller, { activeContactsLimit });
       },
       sendBroadcast: (caller, input) => sendBroadcastAs(db, caller, input),
       scheduleBroadcast: (caller, input) => scheduleBroadcastAs(db, caller, input),

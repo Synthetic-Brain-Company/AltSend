@@ -113,6 +113,10 @@ export const ERROR_TEXT: Record<ApiErrorCode, readonly [string, string]> = {
     "The draft has a send time, so a call cannot send it now, or a person approved it and it waits for its time.",
     "Use the schedule route, or edit the draft, or take the time away with scheduledFor null.",
   ],
+  broadcast_words_deleted: [
+    "The words of this broadcast were deleted after the retention time, so it cannot be copied or previewed.",
+    "Write a new draft.",
+  ],
   broadcast_not_sending: ["The broadcast is not sending now.", "There is nothing to cancel."],
   broadcast_no_recipients: [
     "No contact can get this broadcast.",
@@ -205,6 +209,7 @@ export const SCOPE_TEXT: Record<ApiKeyScope, string> = {
   "templates:write": "Save and change templates.",
   "segments:read": "Read segments and count who is in them.",
   "segments:write": "Save and change segments.",
+  "account:read": "Read your account, its limits and its sending status.",
 };
 
 // The terms a customer needs. Each one is a term of docs/GLOSSARY.md, told without the parts of the

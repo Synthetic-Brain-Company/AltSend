@@ -241,6 +241,12 @@
       "action": "Use the schedule route, or edit the draft, or take the time away with scheduledFor null."
     },
     {
+      "code": "broadcast_words_deleted",
+      "status": 409,
+      "meaning": "The words of this broadcast were deleted after the retention time, so it cannot be copied or previewed.",
+      "action": "Write a new draft."
+    },
+    {
       "code": "broadcast_not_sending",
       "status": 409,
       "meaning": "The broadcast is not sending now.",

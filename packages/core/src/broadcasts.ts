@@ -71,6 +71,9 @@ export type BroadcastSummary = {
   // True when a person approved this revision with its time and a key armed it. The draft then
   // waits for its time. Any change to the draft makes it false again.
   scheduleApproved: boolean;
+  // True when the retention job wiped the words (D-128). The text is then empty and the HTML is
+  // null. Only a broadcast that ended can have lost its words.
+  wordsDeleted: boolean;
   status: BroadcastStatus;
   // Grows with every edit. An approval is for one revision.
   revision: number;
@@ -142,6 +145,7 @@ const summaryColumns = {
   segmentId: broadcasts.segmentId,
   scheduledFor: broadcasts.scheduledFor,
   scheduleApproved: sql<boolean>`${broadcasts.scheduleApprovalId} is not null`,
+  wordsDeleted: sql<boolean>`${broadcasts.wordsDeletedAt} is not null`,
   status: broadcasts.status,
   revision: broadcasts.revision,
   createdAt: broadcasts.createdAt,

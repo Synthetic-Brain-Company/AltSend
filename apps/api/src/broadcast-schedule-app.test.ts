@@ -37,6 +37,7 @@ function makeApp(options: Options = {}) {
     segmentId: null,
     scheduledFor: TIME,
     scheduleApproved: false,
+    wordsDeleted: false,
     status: "draft" as const,
     revision: 1,
     createdAt: TIME,

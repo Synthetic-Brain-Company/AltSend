@@ -94,6 +94,21 @@ export async function checkWriteLimit(
 ): Promise<ServiceError | null> {
   const limit = caller.dailyWriteLimit;
   if (limit === undefined || limit === null) return null;
+  if ((await countChangesToday(db, caller, now)) < limit) return null;
+  return {
+    code: "key_limit_reached",
+    message:
+      "This API key reached its limit of changes for today. Try again tomorrow (UTC), or ask a person to raise the limit.",
+  };
+}
+
+// How many changes this key made today, in UTC, from the activity log. The daily limit and the
+// read of the limits (D-128) both use this one count, so they cannot disagree.
+export async function countChangesToday(
+  db: Reader,
+  caller: KeyCaller,
+  now: Date = new Date(),
+): Promise<number> {
   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const [row] = await db
     .select({ made: count() })
@@ -107,12 +122,7 @@ export async function checkWriteLimit(
         NOT_COUNTED,
       ),
     );
-  if ((row?.made ?? 0) < limit) return null;
-  return {
-    code: "key_limit_reached",
-    message:
-      "This API key reached its limit of changes for today. Try again tomorrow (UTC), or ask a person to raise the limit.",
-  };
+  return row?.made ?? 0;
 }
 
 export type CreateKeyAsInput = {

@@ -37,8 +37,12 @@ export type PipelineSettings = {
   // is optional: when it is not set, no body is ever deleted. When it is set, the batch size below
   // is required too.
   BODY_RETENTION_DAYS?: string;
-  // The most bodies one cleanup run deletes.
+  // The most bodies one cleanup run deletes. The words cleanup below uses it too.
   BODY_CLEANUP_BATCH_SIZE?: string;
+  // The words cleanup job (D-128). The days that Alt Send keeps the words of a marketing send that
+  // ended. It is optional: when it is not set, no words are ever deleted. When it is set,
+  // `BODY_CLEANUP_BATCH_SIZE` is required too.
+  MARKETING_WORDS_RETENTION_DAYS?: string;
   // The approval expiry job (D-114). The hours that a request may wait for a decision, or stay
   // approved and unused, before it ends as `expired`. It is optional: when it is not set, no
   // request ever expires.
@@ -203,6 +207,28 @@ export function readBodyCleanupConfig(settings: PipelineSettings): BodyCleanupCo
   const retentionMs = count * MS_PER_DAY;
   if (!Number.isSafeInteger(retentionMs)) {
     throw new Error("The setting BODY_RETENTION_DAYS is too big. Use a smaller number of days.");
+  }
+  return { retentionMs, batchSize: wholeNumber(settings, "BODY_CLEANUP_BATCH_SIZE") };
+}
+
+// The words cleanup (D-128) is off until `MARKETING_WORDS_RETENTION_DAYS` is set, so a deploy never
+// deletes anything by surprise. It follows the rules of the body cleanup: a whole number of days
+// above 0, and the batch size must be set too. A bad value throws before the database is opened.
+// An error names the setting and never shows a value.
+export function readWordsCleanupConfig(settings: PipelineSettings): BodyCleanupConfig | null {
+  const days = settings.MARKETING_WORDS_RETENTION_DAYS;
+  if (days === undefined || days === "") return null;
+  const count = Number(days);
+  if (!WHOLE_NUMBER.test(days) || !Number.isSafeInteger(count) || count <= 0) {
+    throw new Error(
+      "The setting MARKETING_WORDS_RETENTION_DAYS must be a whole number of days above 0, such as 90. Fix it, or remove it to keep every word.",
+    );
+  }
+  const retentionMs = count * MS_PER_DAY;
+  if (!Number.isSafeInteger(retentionMs)) {
+    throw new Error(
+      "The setting MARKETING_WORDS_RETENTION_DAYS is too big. Use a smaller number of days.",
+    );
   }
   return { retentionMs, batchSize: wholeNumber(settings, "BODY_CLEANUP_BATCH_SIZE") };
 }

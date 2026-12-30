@@ -550,6 +550,72 @@ Counts the **active contacts** and the emails of your account in one calendar mo
 | 500 | `server_misconfigured` | The setting `ACTIVE_CONTACTS_LIMIT` is not a whole number. The message names the setting and shows no value. |
 | 500 | `internal_error` | Our fault. |
 
+## `GET /v1/account`
+
+Says who the account of your key is (D-128). Scope: `account:read`. A key without it gets `403 missing_scope`, before the query is read. The account always comes from the key, so there is no ID to send and no other account to see. The query has no fields. A name we do not know is refused.
+
+**Answer: `200 OK`.**
+
+```json
+{ "id": "acc_...", "name": "Example Studio", "createdAt": "2026-12-01T08:00:00.000Z" }
+```
+
+It only reads, and it is not written to the activity log.
+
+**Errors:** `401 invalid_key`, `403 key_paused`, `403 missing_scope`, `400 invalid_request`, `405 method_not_allowed` (the `Allow` header says `GET`), `500 internal_error`.
+
+## `GET /v1/account/limits`
+
+Shows the limits that apply to you and to the key that makes the call (D-128). Scope: `account:read`. The query has no fields.
+
+**Answer: `200 OK`.**
+
+```json
+{
+  "activeContacts": { "limit": 1000 },
+  "key": {
+    "approvalMode": "pending_approval",
+    "dailyWriteLimit": 50,
+    "usedToday": 3,
+    "remainingToday": 47,
+    "expiresAt": "2027-01-01T00:00:00.000Z"
+  }
+}
+```
+
+- `activeContacts.limit` is the limit of active contacts that is set for the service, or `null`. It is the same number that `GET /v1/usage` shows. Plans are not built yet, so it is one setting for all accounts (`ACTIVE_CONTACTS_LIMIT`). **A limit never holds, delays or blocks an email.**
+- `key.approvalMode` is what the key does when an action needs a person (D-100). `key.dailyWriteLimit` is the most changes the key may make in one UTC day, or `null`.
+- `key.usedToday` counts the changes that this key made today (UTC), the same way the limit check counts them. Sending mail and the two ways to make a key safer (revoke and pause) do not count. `key.remainingToday` is the limit minus `usedToday`, never below 0, or `null` for a key with no limit.
+- `key.expiresAt` is the time the key stops working, or `null` (D-118).
+
+**Errors:** the same as `GET /v1/account`, and `500 server_misconfigured` when the setting `ACTIVE_CONTACTS_LIMIT` is not a whole number. The message names the setting and shows no value.
+
+## `GET /v1/account/sending`
+
+Shows whether the account is set up to send (D-128). Scope: `account:read`. The query has no fields.
+
+**Answer: `200 OK`.**
+
+```json
+{
+  "domains": { "verified": 1, "pending": 0, "failed": 0 },
+  "streams": [
+    { "stream": "transactional", "status": "running", "pause": null },
+    {
+      "stream": "marketing",
+      "status": "paused",
+      "pause": { "id": "pau_...", "reason": "bounce_rate", "pausedAt": "2026-12-20T10:00:00.000Z" }
+    }
+  ]
+}
+```
+
+- `domains` counts the sending domains of the account by where they stand. A domain that was removed is not counted.
+- `streams` are the same two entries as `GET /v1/streams`, always in the order transactional, then marketing. A pause of marketing never touches transactional mail.
+- **It decides nothing.** It is a view. The checks that really stop an email (a suppressed address, an unverified domain, a paused stream) live in the send code, and this route changes none of them.
+
+**Errors:** the same as `GET /v1/account`.
+
 ## `GET /v1/suppressions`
 
 Lists the addresses that we will not send to for your account, newest first, one page at a time. Scope: `contacts:read` (D-063). It is the same kind of data as the contact list, so it uses the same scope. A key without it gets `403 missing_scope`.
@@ -2109,6 +2175,7 @@ A name or a subject cannot have a line break, another control character or a cha
   "segmentId": "seg_...",
   "scheduledFor": "2026-12-23T09:00:00.000Z",
   "scheduleApproved": false,
+  "wordsDeleted": false,
   "status": "draft",
   "revision": 1,
   "createdAt": "2026-12-22T09:00:00.000Z",
@@ -2122,6 +2189,7 @@ A name or a subject cannot have a line break, another control character or a cha
 - `listId` is the list of the broadcast, or `null`. Every broadcast answer has it (D-103).
 - `segmentId` is the segment of the broadcast, or `null`. Every broadcast answer has it (D-126). The rule that the draft copied is not shown. Read the segment to see its newest rule.
 - `scheduledFor` is the send time of the draft in UTC, or `null`. `scheduleApproved` is `true` when a person approved this revision with its time and a key armed it (`POST /v1/broadcasts/{id}/schedule`). The draft then waits for its time, and its `status` is still `draft`. Every broadcast answer has both (D-127).
+- `wordsDeleted` is `true` when the retention job wiped the words of a broadcast that ended (D-128). `bodyText` is then an empty text and `bodyHtml` is `null`. The name, the subject, the audience and the numbers stay. Only a broadcast that was sent, cancelled or discarded can lose its words, and never while one of its emails is still queued. Such a broadcast cannot be copied or previewed (`409 broadcast_words_deleted`). Every broadcast answer has this field.
 - `status` is `draft`, or `discarded` for a draft that was dropped. A broadcast that was sent shows `sending`, `sent` or, when a key stopped it, `cancelled` (D-115).
 - `revision` starts at 1 and grows with every change. An approval is for one revision.
 
@@ -2159,7 +2227,7 @@ Lists the broadcasts of your account, newest first, one page at a time. Scope: `
 | `since` | Only broadcasts made at or after this time (UTC, `2026-12-22T09:00:00Z`). |
 | `until` | Only broadcasts made before this time. |
 
-**Answer: `200 OK`.** `{ "data": [ ... ], "nextCursor": null }`. Each entry has `id`, `name`, `senderId`, `subject`, `listId`, `segmentId`, `scheduledFor`, `scheduleApproved`, `status`, `revision`, `createdAt` and `updatedAt`.
+**Answer: `200 OK`.** `{ "data": [ ... ], "nextCursor": null }`. Each entry has `id`, `name`, `senderId`, `subject`, `listId`, `segmentId`, `scheduledFor`, `scheduleApproved`, `wordsDeleted`, `status`, `revision`, `createdAt` and `updatedAt`.
 
 **Errors:** `401 invalid_key`, `403 key_paused`, `403 missing_scope` (no `broadcasts:read`), `400 invalid_request`, `400 invalid_limit`, `400 invalid_cursor`, `500 internal_error`.
 
@@ -2317,6 +2385,7 @@ Copies a broadcast into a new draft (D-116). Scope: `broadcasts:write`. There is
 | 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
 | 403 | `missing_scope` | The key has no `broadcasts:write` scope. This is checked before the ID. |
 | 404 | `broadcast_not_found` | No broadcast with this ID in your account. A broadcast of another account, and an ID that cannot be one of ours, get the same answer. The `field` is `id`. |
+| 409 | `broadcast_words_deleted` | The retention job wiped the words of the source (D-128), so there is nothing to copy. Write a new draft. The `field` is `id`. |
 | 429 | `key_limit_reached` | The key used its daily limit (D-100). |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
@@ -2350,7 +2419,7 @@ Shows how a broadcast will read (D-116). Scope: `broadcasts:read`. It only reads
 - `problems` is empty when the email can be built. If not, each entry has a `code` (for example `invalid_subject`), a `field` and a fixed `message`. The message never holds a word of the email. Fix the field and read the preview again.
 - **The real unsubscribe link is not in the preview.** Every marketing email gets its own one-click unsubscribe link, the two `List-Unsubscribe` headers and the visible footer when it is sent. The link depends on the address of each reader, so no one link can stand for them.
 
-**Errors:** `401 invalid_key`, `403 missing_scope` (no `broadcasts:read`, checked before the ID), `404 broadcast_not_found` (the same rules as above), `500 internal_error`.
+**Errors:** `401 invalid_key`, `403 missing_scope` (no `broadcasts:read`, checked before the ID), `404 broadcast_not_found` (the same rules as above), `409 broadcast_words_deleted` (the words of the broadcast were wiped by the retention job, D-128), `500 internal_error`.
 
 ## `POST /v1/broadcasts/{id}/schedule`
 

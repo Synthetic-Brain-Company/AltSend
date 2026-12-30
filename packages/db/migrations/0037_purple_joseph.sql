@@ -1,0 +1,1 @@
+ALTER TABLE "broadcasts" ADD COLUMN "words_deleted_at" timestamp with time zone;
