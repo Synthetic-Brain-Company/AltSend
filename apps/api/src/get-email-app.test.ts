@@ -24,6 +24,7 @@ const view: MessageView = {
   createdAt: new Date("2026-12-22T09:00:00.000Z"),
   sentAt: new Date("2026-12-22T09:00:05.000Z"),
   failureCode: null,
+  broadcastId: null,
   events: [{ type: "delivered", occurredAt: new Date("2026-12-22T09:00:09.000Z") }],
 };
 
@@ -277,6 +278,7 @@ describe("GET /v1/emails/{id}", () => {
       createdAt: "2026-12-22T09:00:00.000Z",
       sentAt: "2026-12-22T09:00:05.000Z",
       failureCode: null,
+      broadcastId: null,
       events: [{ type: "delivered", occurredAt: "2026-12-22T09:00:09.000Z" }],
     });
   });

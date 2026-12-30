@@ -134,6 +134,7 @@ describe("getMessageAs", () => {
         createdAt: message.createdAt,
         sentAt: null,
         failureCode: null,
+        broadcastId: null,
         events: [],
       },
     });
@@ -171,6 +172,7 @@ describe("getMessageAs", () => {
     expect(text).not.toContain("ses-example-secret-id");
     expect(result.ok && Object.keys(result.message).sort()).toEqual(
       [
+        "broadcastId",
         "createdAt",
         "events",
         "failureCode",

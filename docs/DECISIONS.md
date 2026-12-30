@@ -2,6 +2,40 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-119: Send many emails in one call, and a broadcast link on every email
+
+**Date:** 2026-12-30
+**Status:** Proposed. Second of five pieces that Mridu asked for with "Pick next five" (the second round of that kind after PR 119). It starts from the branch of piece 1 (D-118).
+
+**Why.** A program that sends receipts, or a nightly list of alerts, today makes one call for each email. For 100 emails that is 100 calls, each with its own login check and each at risk of a timeout. Also, a person who reads an email (`GET /v1/emails/{id}`) could not tell which broadcast it belonged to, though the filters on lists, events and stats already take a `broadcastId` (D-110). This was question 1 of D-110.
+
+**What it does**
+- **`POST /v1/emails/batch`** takes 1 to 100 emails and gives one answer for each, in order. Scope `emails:send`. Each email goes through the same core send as `POST /v1/emails` and is queued on the transactional queue. No migration, no new package, no new setting for the code (the number 100 is one constant in `app.ts`).
+- **Every email is checked before the first is saved.** One bad field answers `400` with the position (`emails.2.to`), and nothing is saved.
+- **One email with an error never stops the others.** A suppressed address, a sender that is not allowed or a paused stream is an error on that one entry. The call still answers `202`.
+- **A key for the whole batch.** An `Idempotency-Key` makes the whole batch safe to repeat: the email at position N gets the key `<key>:N`. A batch key is at most 250 characters so that the longer key still fits the 255 of one email.
+- **`broadcastId` on `GET /v1/emails/{id}` and on each email of `GET /v1/emails`.** It is the broadcast ID for a broadcast email and `null` for a transactional one. It reads the column that was added in D-105.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** The route can only send transactional emails: it calls the same function as one email and nothing else. It has no way to name a broadcast, a list or an approval. A scan test checks that the route and its helper never mention a broadcast, an approval, the marketing queue or SES. A key that has only `emails:send` could already send one email at a time, so this gives it no new power, only fewer calls. The daily write limit of a key (D-100) does not count sends, so a batch is not stopped by it.
+- **Transactional mail is never held.** The route has no limit, plan, ceiling or review check. A scan test checks that those words are not in it. An email that is refused is refused by the same rules as one email: a suppressed address, an unverified domain, a paused stream.
+- Tenant isolation: the account comes from the key. The queue job carries the account and the message ID, as for one email.
+- No address and no error text from a failure goes into an answer. A queue failure and an unknown failure give a fixed message.
+
+**Known limits**
+- The emails are saved one after the other (up to 100 database round trips in one request). It is simple and keeps the order. A faster way (one transaction for all) would change how a failure in the middle looks, and is not built.
+- A batch is not all-or-nothing after the check of the fields. If the call is cut off (a timeout) in the middle, the first emails are saved and queued, and a repeat with the same `Idempotency-Key` finishes the rest without sending twice.
+- The body limit (`MAX_REQUEST_BYTES`) still applies to the whole batch. A batch of 100 long HTML emails may be too big. The answer says to send fewer.
+- `GET /v1/emails/batch` gives `405`, as the path is a route of its own. An email ID can never be `batch`, so nothing is lost.
+
+**Existing tests changed on purpose (all for the new field).**
+- The exact shape of an email read or list now has `broadcastId: null` in `packages/core/src/get-message.db.test.ts` (two tests), `packages/core/src/list-messages.db.test.ts`, `apps/api/src/get-email-app.test.ts` and `apps/api/src/list-emails-app.test.ts`, and the fixtures of the route tests for emails. No check was weakened.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should the batch be all-or-nothing, so one refused email refuses all of them? Default: no. Transactional mail is never held, and a receipt to a good address should not wait for a bad one.
+2. Is 100 emails the right size? Default: 100. It is the same as the size of one queue call, and keeps one request short.
+3. Should the answer be `207`-style (a different status when some emails failed)? Default: always `202`, with `queued` and `failed` counts. It is simpler for a program to read.
+
 ## D-118: Key settings: a time to stop, shown in reads, and a safe way to change a key
 
 **Date:** 2026-12-30

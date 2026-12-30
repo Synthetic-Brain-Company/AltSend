@@ -257,6 +257,15 @@ const sendEmailSchema = z.strictObject({
   html: z.string().optional(),
 });
 
+// The most emails in one call of POST /v1/emails/batch (D-119).
+export const MAX_BATCH_EMAILS = 100;
+// The body of POST /v1/emails/batch: 1 to MAX_BATCH_EMAILS emails, each as in POST /v1/emails. The
+// route checks each email with `sendEmailSchema` before the first one is saved, so a typo in the
+// last one saves nothing, and the error names the email by its position.
+const sendBatchSchema = z.strictObject({
+  emails: z.array(z.unknown()).min(1).max(MAX_BATCH_EMAILS),
+});
+
 // The body of POST /v1/contacts (D-056). Unknown fields are refused. Core checks the address, the
 // note and the scopes.
 const addDomainSchema = z.strictObject({ name: z.string() });
@@ -677,6 +686,10 @@ const WRITE_KEYS_SCOPE: ApiError = {
   code: "missing_scope",
   message: "This API key cannot change API keys. Use a key with the keys:write scope.",
 };
+const SEND_EMAILS_SCOPE: ApiError = {
+  code: "missing_scope",
+  message: "This API key cannot send email. Use a key with the emails:send scope.",
+};
 const KEY_NOT_FOUND: ApiError = {
   code: "key_not_found",
   message: "No API key with this ID. Check the ID and try again.",
@@ -692,6 +705,14 @@ const DOMAIN_NOT_FOUND: ApiError = {
   field: "id",
 };
 const IDEMPOTENCY_KEY = /^[\x21-\x7E]{1,255}$/;
+// For a batch the key is made longer by ":" and the position of the email (at most 3 characters),
+// so it is shorter, to stay inside the 255 characters of one email's key (D-119).
+const BATCH_KEY_MAX_LENGTH = 250;
+// What a batch says about one email (D-119): it is queued, or it has an error. An email that was
+// saved but could not be queued has both its ID and an error.
+type BatchResult =
+  | { index: number; id: string; status: "queued"; duplicate: boolean }
+  | { index: number; id?: string; error: ApiError };
 const BEARER = /^Bearer ([^\s]+)$/i;
 
 type ReadResult = { ok: true; text: string } | { ok: false };
@@ -999,6 +1020,115 @@ export function createApp(deps: AppDeps) {
       };
     }
     return deps.authenticate(secret);
+  };
+
+  // Sends up to MAX_BATCH_EMAILS transactional emails in one call (D-119). Each email is the same
+  // as in POST /v1/emails and gets its own answer, in the order they were sent. One email that is
+  // refused (a suppressed address, a bad sender) never holds up the others: transactional mail is
+  // never held (CLAUDE.md, rule 3). Every email is checked before the first is saved, so a typo
+  // in the last one saves nothing. An Idempotency-Key makes the whole batch safe to repeat: the
+  // email at position N uses the key "<key>:N", so a repeat gives the same emails.
+  app.post("/v1/emails/batch", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("emails:send")) return reply(c, SEND_EMAILS_SCOPE);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      sendBatchSchema,
+      "The request body is too big. Send fewer emails in one batch.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    // Every email is checked before the first is saved. The first problem is named with the
+    // position of its email, such as `emails.3.to`.
+    const emails: z.infer<typeof sendEmailSchema>[] = [];
+    for (const [index, item] of body.data.emails.entries()) {
+      const parsed = sendEmailSchema.safeParse(item);
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        const name =
+          issue?.code === "unrecognized_keys"
+            ? String(issue.keys[0] ?? "")
+            : (issue?.path ?? []).join(".");
+        const field = name === "" ? `emails.${index}` : `emails.${index}.${name}`;
+        return reply(
+          c,
+          invalidRequest(
+            `The field ${field} is not valid: ${issue?.message ?? "wrong value"}. Fix it and try again.`,
+            field,
+          ),
+        );
+      }
+      emails.push(parsed.data);
+    }
+    const idempotencyKey = c.req.header("idempotency-key");
+    if (
+      idempotencyKey !== undefined &&
+      (!IDEMPOTENCY_KEY.test(idempotencyKey) || idempotencyKey.length > BATCH_KEY_MAX_LENGTH)
+    ) {
+      return reply(
+        c,
+        invalidRequest(
+          `For a batch, the Idempotency-Key must be 1 to ${BATCH_KEY_MAX_LENGTH} visible characters, with no spaces.`,
+          "Idempotency-Key",
+        ),
+      );
+    }
+
+    const results: BatchResult[] = [];
+    for (const [index, email] of emails.entries()) {
+      results.push(await sendBatchEmail(auth.caller, index, email, idempotencyKey));
+    }
+    const queued = results.filter((result) => "status" in result).length;
+    return c.json({ results, queued, failed: results.length - queued }, 202);
+  });
+
+  app.all("/v1/emails/batch", (c) => {
+    c.header("Allow", "POST");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use POST for this route.",
+    });
+  });
+
+  // One email of a batch (D-119): save it, queue it and say what happened. It never throws, so one
+  // email that fails cannot hide the answers of the others.
+  const sendBatchEmail = async (
+    caller: KeyCaller,
+    index: number,
+    email: z.infer<typeof sendEmailSchema>,
+    key: string | undefined,
+  ): Promise<BatchResult> => {
+    try {
+      const saved = await deps.send(caller, {
+        ...email,
+        ...(key === undefined ? {} : { idempotencyKey: `${key}:${index}` }),
+      });
+      if (!saved.ok) return { index, error: saved.error };
+      try {
+        await deps.enqueue({ accountId: caller.accountId, messageId: saved.messageId });
+      } catch {
+        return {
+          index,
+          id: saved.messageId,
+          error: {
+            code: "queue_unavailable",
+            message:
+              "We saved this email but could not queue it. Send the batch again with the same Idempotency-Key.",
+          },
+        };
+      }
+      return { index, id: saved.messageId, status: "queued", duplicate: saved.duplicate };
+    } catch {
+      return {
+        index,
+        error: {
+          code: "internal_error",
+          message:
+            "Something went wrong on our side. Send the batch again with the same Idempotency-Key.",
+        },
+      };
+    }
   };
 
   // Lists the account's emails, newest first, one page at a time (D-058).

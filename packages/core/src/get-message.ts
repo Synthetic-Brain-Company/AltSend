@@ -22,6 +22,8 @@ export type MessageView = {
   sentAt: Date | null;
   // A short code for why the email failed, such as `recipient_suppressed`. Null when it did not.
   failureCode: string | null;
+  // The broadcast that this email belongs to (D-119), or null for a transactional email.
+  broadcastId: string | null;
   // What SES told us about it, oldest first.
   events: { type: string; occurredAt: Date }[];
 };
@@ -61,6 +63,7 @@ export async function getMessageAs(
       createdAt: messages.createdAt,
       sentAt: messages.sentAt,
       failureCode: messages.failureCode,
+      broadcastId: messages.broadcastId,
     })
     .from(messages)
     .innerJoin(

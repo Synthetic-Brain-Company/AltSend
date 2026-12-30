@@ -29,6 +29,7 @@ const item: MessageListItem = {
   createdAt: new Date("2026-12-22T09:00:00.000Z"),
   sentAt: new Date("2026-12-22T09:00:05.000Z"),
   failureCode: null,
+  broadcastId: null,
 };
 
 type Fakes = {
