@@ -2,6 +2,29 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-123: A facts file about the API, for the docs site
+
+**Date:** 2026-12-30
+**Status:** Proposed. Mridu asked for it: "Make the API facts file". It was written before D-118 to D-122 were merged. The branch was then brought up to date with them, and their routes were added to the table.
+
+**Why.** The docs live in their own repo, `altsend-docs` (a Fumadocs site, decided on 2026-12-29). `apps/site` stays the marketing site. The docs must never say something the app does not do, and never miss something that it does. So the facts are built from the code.
+
+**What it is**
+- `contract/` holds `openapi.json`, `errors.json`, `scopes.json`, `mcp-tools.json`, `limits.json` and `glossary.json`. `pnpm contract:build` writes them. Nobody edits them by hand.
+- `apps/api/src/contract/routes.ts` has one entry per route: summary, scopes, request rules, answers and error codes. The request rules are the same objects that the route uses. The answer shapes are checked against the core types by `pnpm typecheck`.
+- `pnpm test` fails when a route is missing from the table, when a scope, status, answer field or daily limit does not match the real code, when `docs/API.md` names an error code that the table does not, or when `contract/` is old. `pnpm contract:check` runs only these tests. No workflow file changed.
+- `docs/API.md` stays the contract that people read.
+- `pnpm contract:copy <folder>` copies the files and writes `SOURCE.json` (commit, time, hashes). `SOURCE.json` is not kept here, because a file cannot hold the ID of its own commit.
+- No new package.
+
+**What the files do not say.** They name no company or part that the service runs on. Three values of the API still carry a short name of one (`ses_block`, `ses_rejected`, `ses_reject_event`). They are in the contract, so a rename is a separate decision.
+
+**Every route is marked `live`,** because each one is on `main` and deployed. A route that is built but must not be shown needs a way to say `planned`. It is not written yet.
+
+**A new route now needs one more step:** add it to `routes.ts`, then run `pnpm contract:build`.
+
+**Not done.** The job that opens a pull request in the docs repo after a deploy. It needs a token that Mridu makes. MCP tools: `packages/mcp` is empty, so the list is empty.
+
 ## D-122: A background check of pending sending domains
 
 **Date:** 2026-12-30

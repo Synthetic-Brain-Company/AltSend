@@ -1,0 +1,80 @@
+{
+  "terms": [
+    {
+      "term": "Account",
+      "meaning": "Your workspace. Your data is kept apart from the data of other accounts."
+    },
+    {
+      "term": "Active contact",
+      "meaning": "An address that you emailed in the calendar month. Stored contacts are free."
+    },
+    {
+      "term": "Agent",
+      "meaning": "An AI that prepares work. It never sends a broadcast or releases a held send."
+    },
+    {
+      "term": "Agent key",
+      "meaning": "An API key for an agent. It has scopes, limits, an approval mode and a kill switch."
+    },
+    {
+      "term": "API key",
+      "meaning": "A secret that lets a program use the API for one account. It is shown once."
+    },
+    {
+      "term": "Approval request",
+      "meaning": "A question that asks a person to approve one action. It is used once."
+    },
+    {
+      "term": "Auto-pause",
+      "meaning": "An automatic stop of one stream when its bounce or complaint rate is too high."
+    },
+    {
+      "term": "Broadcast",
+      "meaning": "One marketing email sent to many contacts. A person approves it."
+    },
+    {
+      "term": "Cursor",
+      "meaning": "Where one page of a list ended. Send it back to get the next page."
+    },
+    {
+      "term": "List",
+      "meaning": "A name for a group of contacts. Being on a list is not consent."
+    },
+    {
+      "term": "Message",
+      "meaning": "One email to one address."
+    },
+    {
+      "term": "Scope",
+      "meaning": "One thing that an API key may do."
+    },
+    {
+      "term": "Sender identity",
+      "meaning": "Who an email comes from: an address on your domain and a name."
+    },
+    {
+      "term": "Sending domain",
+      "meaning": "A domain that you send from. It must be verified before you send."
+    },
+    {
+      "term": "Stream",
+      "meaning": "A separate path for one kind of mail: transactional or marketing."
+    },
+    {
+      "term": "Stream pause",
+      "meaning": "A stop on one stream. Only an owner or an admin can lift it."
+    },
+    {
+      "term": "Suppression",
+      "meaning": "A block on one address after an unsubscribe, a bounce or a complaint."
+    },
+    {
+      "term": "Transactional",
+      "meaning": "Mail that a person's own action starts, such as a password reset."
+    },
+    {
+      "term": "Marketing ceiling",
+      "meaning": "The cap on marketing emails for each contact. It never applies to transactional mail."
+    }
+  ]
+}

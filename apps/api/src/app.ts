@@ -248,7 +248,7 @@ export type AppDeps = {
 
 // The body of POST /v1/emails. Unknown fields are refused, so a typo is not ignored in silence.
 // Core checks the rest: the addresses, the subject, the body, the sender.
-const sendEmailSchema = z.strictObject({
+export const sendEmailSchema = z.strictObject({
   from: z.string().optional(),
   senderId: z.string().optional(),
   to: z.string(),
@@ -262,17 +262,17 @@ export const MAX_BATCH_EMAILS = 100;
 // The body of POST /v1/emails/batch: 1 to MAX_BATCH_EMAILS emails, each as in POST /v1/emails. The
 // route checks each email with `sendEmailSchema` before the first one is saved, so a typo in the
 // last one saves nothing, and the error names the email by its position.
-const sendBatchSchema = z.strictObject({
+export const sendBatchSchema = z.strictObject({
   emails: z.array(z.unknown()).min(1).max(MAX_BATCH_EMAILS),
 });
 
 // The body of POST /v1/contacts (D-056). Unknown fields are refused. Core checks the address, the
 // note and the scopes.
-const addDomainSchema = z.strictObject({ name: z.string() });
+export const addDomainSchema = z.strictObject({ name: z.string() });
 
 // The body of POST /v1/broadcasts (D-101). Core checks the values: lengths and characters. An
 // unknown field is refused, so a typo does not go unseen.
-const createBroadcastSchema = z.strictObject({
+export const createBroadcastSchema = z.strictObject({
   name: z.string(),
   senderId: z.string(),
   subject: z.string(),
@@ -282,7 +282,7 @@ const createBroadcastSchema = z.strictObject({
 });
 
 // The body of PATCH /v1/broadcasts/{id}. Only the fields that are sent change.
-const updateBroadcastSchema = z.strictObject({
+export const updateBroadcastSchema = z.strictObject({
   name: z.string().optional(),
   senderId: z.string().optional(),
   subject: z.string().optional(),
@@ -292,30 +292,30 @@ const updateBroadcastSchema = z.strictObject({
 });
 
 // The body of POST /v1/lists and PATCH /v1/lists/{id} (D-103). Core checks the name.
-const listNameSchema = z.strictObject({ name: z.string() });
+export const listNameSchema = z.strictObject({ name: z.string() });
 
 // The body of POST /v1/lists/{id}/contacts. Core checks the count and the IDs.
-const addListContactsSchema = z.strictObject({ contactIds: z.array(z.string()) });
+export const addListContactsSchema = z.strictObject({ contactIds: z.array(z.string()) });
 
 // The body of POST /v1/contacts/import (D-102). Core checks the count, the addresses and the note.
-const importContactsSchema = z.strictObject({
+export const importContactsSchema = z.strictObject({
   contacts: z.array(z.strictObject({ email: z.string() })),
   listId: z.string().optional(),
   subscribe: z.boolean().optional(),
   consentNote: z.string().optional(),
 });
 
-const blockAddressSchema = z.strictObject({ email: z.string() });
-const createSenderSchema = z.strictObject({
+export const blockAddressSchema = z.strictObject({ email: z.string() });
+export const createSenderSchema = z.strictObject({
   domainId: z.string(),
   fromEmail: z.string(),
   fromName: z.string(),
 });
-const renameSenderSchema = z.strictObject({ fromName: z.string() });
-const blockAddressesSchema = z.strictObject({ emails: z.array(z.string()) });
-const unsubscribeContactsSchema = z.strictObject({ contactIds: z.array(z.string()) });
+export const renameSenderSchema = z.strictObject({ fromName: z.string() });
+export const blockAddressesSchema = z.strictObject({ emails: z.array(z.string()) });
+export const unsubscribeContactsSchema = z.strictObject({ contactIds: z.array(z.string()) });
 
-const upsertContactSchema = z.strictObject({
+export const upsertContactSchema = z.strictObject({
   email: z.string(),
   subscribe: z.boolean().optional(),
   consentNote: z.string().optional(),
@@ -326,7 +326,7 @@ const upsertContactSchema = z.strictObject({
 // below it makes sure that the time is a real one: a time that JavaScript would move (30
 // February, 24:00:00) or cannot read (month 13, minute 60) is refused.
 const QUERY_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
-const queryTime = z
+export const queryTime = z
   .string()
   .regex(QUERY_TIME, "must be a UTC time such as 2026-12-22T09:00:00Z")
   // Date.parse moves 30 February to 2 March. A time that moves is not a real time.
@@ -336,11 +336,11 @@ const queryTime = z
   }, "must be a real time");
 
 // The body of POST /v1/keys/{id}/rotate (D-117). Send {} to stop the old key at once.
-const rotateKeySchema = z.strictObject({ oldKeyExpiresAt: queryTime.optional() });
+export const rotateKeySchema = z.strictObject({ oldKeyExpiresAt: queryTime.optional() });
 
 // The body of POST /v1/keys (D-100). Core checks the values: the scopes, the mode, the limit and
 // that the time to stop (D-118) is in the future.
-const createKeySchema = z.strictObject({
+export const createKeySchema = z.strictObject({
   name: z.string(),
   scopes: z.array(z.string()),
   approvalMode: z.string().optional(),
@@ -349,7 +349,7 @@ const createKeySchema = z.strictObject({
 });
 
 // The body of PATCH /v1/keys/{id} (D-118). At least one field. Core checks the name and the time.
-const changeKeySchema = z
+export const changeKeySchema = z
   .strictObject({ name: z.string().optional(), expiresAt: queryTime.optional() })
   .refine((body) => body.name !== undefined || body.expiresAt !== undefined, {
     message: "must have a name or an expiresAt",
@@ -358,7 +358,7 @@ const changeKeySchema = z
 // The query of GET /v1/emails (D-058). Unknown names are refused, like unknown body fields. The
 // limit is digits only, so "2.5" and "1e1" are not read as numbers. Core checks the range and the
 // cursor.
-const listEmailsQuery = z.strictObject({
+export const listEmailsQuery = z.strictObject({
   limit: z
     .string()
     .regex(/^\d{1,4}$/, "must be a whole number")
@@ -387,7 +387,7 @@ const listEmailsQuery = z.strictObject({
 });
 
 // The query of GET /v1/contacts (D-059). The same rules as the email list.
-const listContactsQuery = z.strictObject({
+export const listContactsQuery = z.strictObject({
   limit: z
     .string()
     .regex(/^\d{1,4}$/, "must be a whole number")
@@ -404,7 +404,7 @@ const listContactsQuery = z.strictObject({
 });
 
 // The query of GET /v1/streams/pauses (D-069). The same rules as the other lists.
-const listPausesQuery = z.strictObject({
+export const listPausesQuery = z.strictObject({
   limit: z
     .string()
     .regex(/^\d{1,4}$/, "must be a whole number")
@@ -420,7 +420,7 @@ const listPausesQuery = z.strictObject({
 });
 
 // The query of GET /v1/contacts/{id}/consents (D-068). The same rules as the other lists.
-const listConsentsQuery = z.strictObject({
+export const listConsentsQuery = z.strictObject({
   limit: z
     .string()
     .regex(/^\d{1,4}$/, "must be a whole number")
@@ -432,7 +432,7 @@ const listConsentsQuery = z.strictObject({
 });
 
 // The query of GET /v1/keys (D-067). The same rules as the other lists.
-const listKeysQuery = z.strictObject({
+export const listKeysQuery = z.strictObject({
   limit: z
     .string()
     .regex(/^\d{1,4}$/, "must be a whole number")
@@ -444,7 +444,7 @@ const listKeysQuery = z.strictObject({
 });
 
 // The query of GET /v1/broadcasts (D-101). The same rules as the other lists.
-const listBroadcastsQuery = z.strictObject({
+export const listBroadcastsQuery = z.strictObject({
   limit: z
     .string()
     .regex(/^\d{1,4}$/, "must be a whole number")
@@ -464,7 +464,7 @@ const listBroadcastsQuery = z.strictObject({
 });
 
 // The query of GET /v1/lists (D-103). The same rules as the other lists.
-const listListsQuery = z.strictObject({
+export const listListsQuery = z.strictObject({
   limit: z
     .string()
     .regex(/^\d{1,4}$/, "must be a whole number")
@@ -475,7 +475,7 @@ const listListsQuery = z.strictObject({
 });
 
 // The query of GET /v1/lists/{id}/contacts.
-const listListContactsQuery = z.strictObject({
+export const listListContactsQuery = z.strictObject({
   limit: z
     .string()
     .regex(/^\d{1,4}$/, "must be a whole number")
@@ -484,10 +484,10 @@ const listListContactsQuery = z.strictObject({
 });
 
 // The query of GET /v1/contacts/{id}/lists (D-116).
-const listContactListsQuery = listListContactsQuery;
+export const listContactListsQuery = listListContactsQuery;
 
 // The query of GET /v1/approvals (D-098). The same rules as the other lists.
-const listApprovalsQuery = z.strictObject({
+export const listApprovalsQuery = z.strictObject({
   limit: z
     .string()
     .regex(/^\d{1,4}$/, "must be a whole number")
@@ -513,7 +513,7 @@ const listApprovalsQuery = z.strictObject({
 const ACTIVITY_TEXT = /^[A-Za-z0-9_.-]{1,100}$/;
 
 // The query of GET /v1/activity (D-066). The same rules as the other lists.
-const readActivityQuery = z.strictObject({
+export const readActivityQuery = z.strictObject({
   limit: z
     .string()
     .regex(/^\d{1,4}$/, "must be a whole number")
@@ -529,7 +529,7 @@ const readActivityQuery = z.strictObject({
 });
 
 // The query of GET /v1/senders (D-065). The same rules as the other lists.
-const listSendersQuery = z.strictObject({
+export const listSendersQuery = z.strictObject({
   limit: z
     .string()
     .regex(/^\d{1,4}$/, "must be a whole number")
@@ -544,10 +544,10 @@ const listSendersQuery = z.strictObject({
 });
 
 // GET /v1/streams (D-064) takes no query. Any name is refused, as for the other routes.
-const getStreamsQuery = z.strictObject({});
+export const getStreamsQuery = z.strictObject({});
 
 // The query of GET /v1/suppressions (D-063). The same rules as the other lists.
-const listSuppressionsQuery = z.strictObject({
+export const listSuppressionsQuery = z.strictObject({
   limit: z
     .string()
     .regex(/^\d{1,4}$/, "must be a whole number")
@@ -561,7 +561,7 @@ const listSuppressionsQuery = z.strictObject({
 
 // The query of GET /v1/stats (D-062). Both times are needed: there is no default time, so an
 // answer never depends on the day that the question was asked.
-const getStatsQuery = z.strictObject({
+export const getStatsQuery = z.strictObject({
   since: queryTime,
   until: queryTime,
   domainId: z
@@ -584,12 +584,12 @@ const getStatsQuery = z.strictObject({
 
 // The query of GET /v1/usage (D-104). The month is "2026-12", in UTC. Core checks that it is a real
 // month. Without it, the answer is for the month that is running now.
-const getUsageQuery = z.strictObject({
+export const getUsageQuery = z.strictObject({
   month: z.string().optional(),
 });
 
 // The query of GET /v1/domains (D-061). The same rules as the other lists.
-const listDomainsQuery = z.strictObject({
+export const listDomainsQuery = z.strictObject({
   limit: z
     .string()
     .regex(/^\d{1,4}$/, "must be a whole number")
@@ -601,7 +601,7 @@ const listDomainsQuery = z.strictObject({
 });
 
 // The query of GET /v1/events (D-060). The same rules as the email list.
-const searchEventsQuery = z.strictObject({
+export const searchEventsQuery = z.strictObject({
   limit: z
     .string()
     .regex(/^\d{1,4}$/, "must be a whole number")
@@ -707,7 +707,7 @@ const DOMAIN_NOT_FOUND: ApiError = {
   message: "No domain with this ID. Check the ID and try again.",
   field: "id",
 };
-const IDEMPOTENCY_KEY = /^[\x21-\x7E]{1,255}$/;
+export const IDEMPOTENCY_KEY = /^[\x21-\x7E]{1,255}$/;
 // For a batch the key is made longer by ":" and the position of the email (at most 3 characters),
 // so it is shorter, to stay inside the 255 characters of one email's key (D-119).
 const BATCH_KEY_MAX_LENGTH = 250;

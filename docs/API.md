@@ -4,6 +4,8 @@
 
 ## Rules for every route
 
+The same facts in a form that programs read are in `contract/` (D-120). A new route goes into `apps/api/src/contract/routes.ts` too, then `pnpm contract:build`.
+
 - **Sign in.** Send the API key in the header `Authorization: Bearer <key>`. A key belongs to one account and has scopes (D-034). The account always comes from the key. A request can never name an account.
 - **One error shape.** Every error answer is JSON: `{ "error": { "code": "...", "message": "...", "field": "..." } }`. The `field` is left out when no single field is to blame. The `code` is stable and in `snake_case`. The `message` says what went wrong and what to do next.
 - **Another account's resource is `404`,** never `403`.

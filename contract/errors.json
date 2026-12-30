@@ -1,0 +1,400 @@
+{
+  "errors": [
+    {
+      "code": "invalid_key",
+      "status": 401,
+      "meaning": "The API key is missing, wrong or revoked.",
+      "action": "Send a working key in the Authorization header."
+    },
+    {
+      "code": "missing_scope",
+      "status": 403,
+      "meaning": "The key does not have a scope that this action needs.",
+      "action": "Use a key that has the scope."
+    },
+    {
+      "code": "missing_role",
+      "status": 403,
+      "meaning": "Your role may not do this.",
+      "action": "Ask an owner or an admin of the account."
+    },
+    {
+      "code": "invalid_request",
+      "status": 400,
+      "meaning": "The request is not in the right shape.",
+      "action": "Fix the part that `field` names."
+    },
+    {
+      "code": "request_too_large",
+      "status": 413,
+      "meaning": "The request body is too big.",
+      "action": "Send a smaller request."
+    },
+    {
+      "code": "invalid_email",
+      "status": 400,
+      "meaning": "An email address is not valid.",
+      "action": "Fix the address."
+    },
+    {
+      "code": "invalid_subject",
+      "status": 400,
+      "meaning": "The subject is not valid.",
+      "action": "Fix the subject."
+    },
+    {
+      "code": "invalid_body",
+      "status": 400,
+      "meaning": "The text or HTML of the email is not valid.",
+      "action": "Send `text`, `html` or both."
+    },
+    {
+      "code": "invalid_sender",
+      "status": 400,
+      "meaning": "The sender is not given in a valid way.",
+      "action": "Give `from` or `senderId`, not both."
+    },
+    {
+      "code": "invalid_note",
+      "status": 400,
+      "meaning": "The consent note is missing or not valid.",
+      "action": "Say where the person agreed to get your mail."
+    },
+    {
+      "code": "invalid_event",
+      "status": 400,
+      "meaning": "The event is not valid.",
+      "action": "Fix the event."
+    },
+    {
+      "code": "invalid_from_name",
+      "status": 400,
+      "meaning": "The sender name is not valid.",
+      "action": "Use a shorter name with no `<`, `>` or `@`."
+    },
+    {
+      "code": "invalid_cursor",
+      "status": 400,
+      "meaning": "The cursor is not one that we gave you.",
+      "action": "Send the `nextCursor` of the last page, as it is."
+    },
+    {
+      "code": "invalid_limit",
+      "status": 400,
+      "meaning": "The page size is out of range.",
+      "action": "Use a limit in the allowed range."
+    },
+    {
+      "code": "invalid_window",
+      "status": 400,
+      "meaning": "The time range is not valid.",
+      "action": "Put `since` before `until` and use a shorter range."
+    },
+    {
+      "code": "invalid_month",
+      "status": 400,
+      "meaning": "The month is not valid.",
+      "action": "Write the month as `YYYY-MM`."
+    },
+    {
+      "code": "invalid_key_name",
+      "status": 400,
+      "meaning": "The key name is empty or too long.",
+      "action": "Use a shorter name that is not empty."
+    },
+    {
+      "code": "invalid_scopes",
+      "status": 400,
+      "meaning": "The list of scopes is not allowed.",
+      "action": "Give scopes that exist and that your own key has."
+    },
+    {
+      "code": "invalid_approval_mode",
+      "status": 400,
+      "meaning": "The approval mode is not allowed.",
+      "action": "Use a mode that your own key may give."
+    },
+    {
+      "code": "invalid_key_limit",
+      "status": 400,
+      "meaning": "The daily limit is not allowed.",
+      "action": "Use a number in range, no higher than your own."
+    },
+    {
+      "code": "key_paused",
+      "status": 403,
+      "meaning": "A person paused this key.",
+      "action": "Ask an owner to resume it, or use another key."
+    },
+    {
+      "code": "key_limit_reached",
+      "status": 429,
+      "meaning": "The key used all of its changes for today.",
+      "action": "Try again after midnight UTC."
+    },
+    {
+      "code": "invalid_list",
+      "status": 400,
+      "meaning": "The list name is not valid.",
+      "action": "Use a shorter name that is not empty."
+    },
+    {
+      "code": "list_not_found",
+      "status": 404,
+      "meaning": "No list with this ID in your account.",
+      "action": "Check the ID."
+    },
+    {
+      "code": "list_name_taken",
+      "status": 409,
+      "meaning": "Another list has this name.",
+      "action": "Use another name."
+    },
+    {
+      "code": "list_in_use",
+      "status": 409,
+      "meaning": "A broadcast still needs this list.",
+      "action": "Change or finish that broadcast first."
+    },
+    {
+      "code": "invalid_list_members",
+      "status": 400,
+      "meaning": "The list of contact IDs is empty or too long.",
+      "action": "Send fewer IDs, and at least one."
+    },
+    {
+      "code": "invalid_import",
+      "status": 400,
+      "meaning": "The number of entries is out of range.",
+      "action": "Send fewer entries, and at least one."
+    },
+    {
+      "code": "contact_has_history",
+      "status": 409,
+      "meaning": "This contact has history that must be kept.",
+      "action": "Keep the contact. Unsubscribe it if needed."
+    },
+    {
+      "code": "invalid_broadcast",
+      "status": 400,
+      "meaning": "A value of the broadcast is not valid.",
+      "action": "Fix the part that `field` names."
+    },
+    {
+      "code": "broadcast_not_found",
+      "status": 404,
+      "meaning": "No broadcast with this ID in your account.",
+      "action": "Check the ID."
+    },
+    {
+      "code": "broadcast_not_draft",
+      "status": 409,
+      "meaning": "The broadcast is not a draft any more.",
+      "action": "Copy it into a new draft."
+    },
+    {
+      "code": "broadcast_not_sending",
+      "status": 409,
+      "meaning": "The broadcast is not sending now.",
+      "action": "There is nothing to cancel."
+    },
+    {
+      "code": "broadcast_no_recipients",
+      "status": 409,
+      "meaning": "No contact can get this broadcast.",
+      "action": "Add contacts who agreed to get your mail."
+    },
+    {
+      "code": "invalid_approval",
+      "status": 400,
+      "meaning": "The approval request is not valid.",
+      "action": "Fix the request."
+    },
+    {
+      "code": "invalid_domain",
+      "status": 400,
+      "meaning": "The domain name is not valid.",
+      "action": "Send a domain that you own."
+    },
+    {
+      "code": "domain_taken",
+      "status": 409,
+      "meaning": "This domain is in use already.",
+      "action": "Use another domain."
+    },
+    {
+      "code": "domain_service_unavailable",
+      "status": 503,
+      "meaning": "We could not reach the domain checker.",
+      "action": "Try again in a moment."
+    },
+    {
+      "code": "approval_not_found",
+      "status": 404,
+      "meaning": "No approval request with this ID in your account.",
+      "action": "Check the ID."
+    },
+    {
+      "code": "approval_already_decided",
+      "status": 409,
+      "meaning": "The request was decided already.",
+      "action": "Nothing to do. Ask again if you still need it."
+    },
+    {
+      "code": "approval_required",
+      "status": 409,
+      "meaning": "A person must approve this action first.",
+      "action": "Ask a person to approve it."
+    },
+    {
+      "code": "sender_not_found",
+      "status": 404,
+      "meaning": "No sender with this ID in your account.",
+      "action": "Check the ID."
+    },
+    {
+      "code": "sender_domain_not_found",
+      "status": 404,
+      "meaning": "The domain of the sender is not in your account.",
+      "action": "Add the domain first."
+    },
+    {
+      "code": "message_not_found",
+      "status": 404,
+      "meaning": "No email with this ID in your account.",
+      "action": "Check the ID."
+    },
+    {
+      "code": "suppression_not_found",
+      "status": 404,
+      "meaning": "No suppressed address with this ID in your account.",
+      "action": "Check the ID."
+    },
+    {
+      "code": "activity_not_found",
+      "status": 404,
+      "meaning": "No log entry with this ID in your account.",
+      "action": "Check the ID."
+    },
+    {
+      "code": "event_not_found",
+      "status": 404,
+      "meaning": "No event with this ID in your account.",
+      "action": "Check the ID."
+    },
+    {
+      "code": "pause_not_found",
+      "status": 404,
+      "meaning": "No pause with this ID in your account.",
+      "action": "Check the ID."
+    },
+    {
+      "code": "contact_not_found",
+      "status": 404,
+      "meaning": "No contact with this ID in your account.",
+      "action": "Check the ID."
+    },
+    {
+      "code": "domain_not_found",
+      "status": 404,
+      "meaning": "No domain with this ID in your account.",
+      "action": "Check the ID."
+    },
+    {
+      "code": "key_not_found",
+      "status": 404,
+      "meaning": "No API key with this ID in your account.",
+      "action": "Check the ID."
+    },
+    {
+      "code": "key_expired",
+      "status": 401,
+      "meaning": "The key was swapped and its time is over.",
+      "action": "Use the new key."
+    },
+    {
+      "code": "key_not_active",
+      "status": 409,
+      "meaning": "The key is revoked or expired already.",
+      "action": "Use a key that is active."
+    },
+    {
+      "code": "invalid_key_expiry",
+      "status": 400,
+      "meaning": "The stop time for the old key is not allowed.",
+      "action": "Give a time in the future, in range."
+    },
+    {
+      "code": "not_found",
+      "status": 404,
+      "meaning": "No such route.",
+      "action": "Check the URL."
+    },
+    {
+      "code": "method_not_allowed",
+      "status": 405,
+      "meaning": "The route does not take this method.",
+      "action": "Use a method from the `Allow` header."
+    },
+    {
+      "code": "sender_domain_not_allowed",
+      "status": 403,
+      "meaning": "You may not send from this domain.",
+      "action": "Send from a domain that you own."
+    },
+    {
+      "code": "sender_domain_not_verified",
+      "status": 403,
+      "meaning": "The domain is not verified yet.",
+      "action": "Add the DNS records and verify the domain."
+    },
+    {
+      "code": "sender_not_on_domain",
+      "status": 422,
+      "meaning": "The sender address is not on its domain.",
+      "action": "Use an address on that domain."
+    },
+    {
+      "code": "sender_exists",
+      "status": 409,
+      "meaning": "A sender with this address exists already.",
+      "action": "Use that sender, or change its name."
+    },
+    {
+      "code": "sender_in_use",
+      "status": 409,
+      "meaning": "A broadcast still needs this sender.",
+      "action": "Change or finish that broadcast first."
+    },
+    {
+      "code": "recipient_suppressed",
+      "status": 422,
+      "meaning": "This address gets no mail from you.",
+      "action": "Do not send to it."
+    },
+    {
+      "code": "stream_paused",
+      "status": 409,
+      "meaning": "The stream is paused to protect your sending.",
+      "action": "See the pauses of your streams."
+    },
+    {
+      "code": "queue_unavailable",
+      "status": 503,
+      "meaning": "The email was saved but not queued.",
+      "action": "Send the same request with the same Idempotency-Key."
+    },
+    {
+      "code": "server_misconfigured",
+      "status": 500,
+      "meaning": "The service is not set up right.",
+      "action": "Try again later."
+    },
+    {
+      "code": "internal_error",
+      "status": 500,
+      "meaning": "Something went wrong on our side.",
+      "action": "Try again in a moment."
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 // A small shape check. It is not full RFC 5322. Real delivery checks come from SES.
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
-const MAX_EMAIL_LENGTH = 254;
+export const MAX_EMAIL_LENGTH = 254;
 
 // Returns the address in one spelling (trimmed, lower case), or null if it is not an address.
 export function normalizeEmail(input: string): string | null {
