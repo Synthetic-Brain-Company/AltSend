@@ -21,6 +21,7 @@ const ROTATED: Extract<RotateKeyResult, { ok: true }> = {
     last4: "BBBB",
     approvalMode: "pending_approval",
     dailyWriteLimit: null,
+    expiresAt: null,
     secret: NEW_SECRET,
   },
   replaced: { id: KEY_ID, status: "revoked", expiresAt: null },

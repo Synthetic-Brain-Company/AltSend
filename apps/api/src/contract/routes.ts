@@ -6,6 +6,7 @@ import {
   addListContactsSchema,
   blockAddressesSchema,
   blockAddressSchema,
+  changeKeySchema,
   createBroadcastSchema,
   createKeySchema,
   createSenderSchema,
@@ -31,6 +32,7 @@ import {
   renameSenderSchema,
   rotateKeySchema,
   searchEventsQuery,
+  sendBatchSchema,
   sendEmailSchema,
   unsubscribeContactsSchema,
   updateBroadcastSchema,
@@ -110,6 +112,40 @@ export const ROUTES: readonly ContractRoute[] = [
       "stream_paused",
       "queue_unavailable",
     ],
+  },
+  {
+    method: "post",
+    path: "/v1/emails/batch",
+    summary: "Send up to 100 transactional emails in one call.",
+    deps: "send",
+    scopes: ["emails:send"],
+    body: sendBatchSchema,
+    idempotencyKey: true,
+    answers: [
+      {
+        status: 202,
+        body: made({
+          results: z.array(
+            z.union([
+              made({ index: z.int(), id, status: z.literal("queued"), duplicate: z.boolean() }),
+              made({
+                index: z.int(),
+                id: id.optional(),
+                error: made({
+                  code: z.string(),
+                  message: z.string(),
+                  field: z.string().optional(),
+                }),
+              }),
+            ]),
+          ),
+          queued: z.int(),
+          failed: z.int(),
+        }),
+        when: "The body was good. Some emails can still have an error. Look at each entry.",
+      },
+    ],
+    errors: [],
   },
   {
     method: "get",
@@ -550,7 +586,24 @@ export const ROUTES: readonly ContractRoute[] = [
     body: createKeySchema,
     dailyLimit: true,
     answers: [{ status: 201, body: answers.newKey }],
-    errors: ["invalid_key_name", "invalid_scopes", "invalid_approval_mode", "invalid_key_limit"],
+    errors: [
+      "invalid_key_name",
+      "invalid_scopes",
+      "invalid_approval_mode",
+      "invalid_key_limit",
+      "invalid_key_expiry",
+    ],
+  },
+  {
+    method: "patch",
+    path: "/v1/keys/{id}",
+    summary: "Rename an API key, or give it an earlier time to stop.",
+    deps: "changeKey",
+    scopes: ["keys:write"],
+    body: changeKeySchema,
+    dailyLimit: true,
+    answers: ok(withChanged(answers.key.shape)),
+    errors: ["invalid_key_name", "invalid_key_expiry", "key_not_found", "key_not_active"],
   },
   {
     method: "delete",

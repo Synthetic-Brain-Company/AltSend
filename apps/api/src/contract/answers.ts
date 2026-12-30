@@ -62,6 +62,7 @@ const messageItem = {
   createdAt: time,
   sentAt: time.nullable(),
   failureCode: z.string().nullable(),
+  broadcastId: z.string().nullable(),
 };
 export const messageListItem = z.strictObject(messageItem);
 export const message = z.strictObject({
@@ -144,6 +145,7 @@ export const key = z.strictObject({
   pausedAt: time.nullable(),
   approvalMode,
   dailyWriteLimit: count.nullable(),
+  expiresAt: time.nullable(),
 });
 
 export const newKey = z.strictObject({
@@ -153,6 +155,7 @@ export const newKey = z.strictObject({
   last4: z.string(),
   approvalMode,
   dailyWriteLimit: count.nullable(),
+  expiresAt: time.nullable(),
   secret: z.string(),
 });
 
@@ -228,6 +231,7 @@ export const broadcastPreview = z.strictObject({
   text: z.string(),
   html: z.string().nullable(),
   senderDomainVerified: z.boolean(),
+  footer: z.strictObject({ text: z.string(), html: z.string().nullable() }),
   problems: z.array(z.strictObject({ code: z.string(), field: z.string(), message: z.string() })),
 });
 
@@ -239,11 +243,20 @@ export const list = z.strictObject({
   updatedAt: time,
 });
 
+const statsCounts = {
+  emails: z.strictObject({ total: count, byStatus: z.record(messageStatus, count) }),
+  events: z.strictObject({ total: count, byType: z.record(eventType, count) }),
+};
+const statsGroup = z.strictObject(statsCounts);
+
 export const stats = z.strictObject({
   since: time,
   until: time,
-  emails: z.strictObject({ total: count, byStatus: z.record(messageStatus, count) }),
-  events: z.strictObject({ total: count, byType: z.record(eventType, count) }),
+  ...statsCounts,
+  // Only with `interval=day` (D-121).
+  days: z.array(z.strictObject({ day: z.string(), ...statsCounts })).optional(),
+  // Only with `groupBy=stream` (D-121).
+  byStream: z.strictObject({ transactional: statsGroup, marketing: statsGroup }).optional(),
 });
 
 export const usage = z.strictObject({
@@ -258,13 +271,15 @@ export const usage = z.strictObject({
 });
 
 // ---- The check against core. Core holds times as dates, and JSON writes them as text. ----
+// A field that may be left out reads `X | undefined` in a Zod shape, and `X` in a core type. The
+// check ignores that one difference, and still checks the name, the type and the `?`.
 
 type Wire<T> = T extends Date
   ? string
   : T extends readonly (infer Item)[]
     ? Wire<Item>[]
     : T extends object
-      ? { [Name in keyof T]: Wire<T[Name]> }
+      ? { [Name in keyof T]: Wire<Exclude<T[Name], undefined>> }
       : T;
 type Exact<A, B> =
   (<G>() => G extends A ? 1 : 2) extends <G>() => G extends B ? 1 : 2 ? true : false;

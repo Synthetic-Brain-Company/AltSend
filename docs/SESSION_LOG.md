@@ -4,26 +4,124 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
-## Session 120: A facts file about the API (branch `feat/api-contract`)
+## Session 123: A facts file about the API (branch `feat/api-contract`)
 
 **Date:** 2026-12-30
-**Scope:** "Make the API facts file", for the docs repo `altsend-docs`. Sessions 118 and 119 are on two branches that are still open.
+**Scope:** "Make the API facts file", for the docs repo `altsend-docs`. It was written before sessions 118 to 122 were merged. The branch was then brought up to date with them.
 **Done:**
-- `apps/api/src/contract/`: a table of the 64 `/v1` routes, the answer shapes, the customer text, and the builder.
+- `apps/api/src/contract/`: a table of the 66 `/v1` routes (64 when it was first written), the answer shapes, the customer text, and the builder.
 - `contract/`: six built files. `pnpm contract:build`, `contract:check` and `contract:copy`.
 - `apps/api/src/app.ts`: the request rules are now exported. No route changed.
 - `packages/core`: two numbers and the auto-pause numbers are now exported. No behavior changed.
 - Tests: `apps/api/src/contract-app.test.ts` and `tests/contract/bundle.test.ts`.
+- After sessions 118 to 122 were merged: the branch was brought up to date with `main`, the table got `POST /v1/emails/batch` and `PATCH /v1/keys/{id}`, and the answer shapes got `broadcastId`, `expiresAt`, the preview `footer`, and the stats `days` and `byStream`. The number of this session and of D-123 were changed from 120, because 120 was taken.
 - Docs: D-120, one line in `docs/API.md`, the repo map in `CLAUDE.md`.
 
 **Checked:** `pnpm typecheck` 15 of 15 tasks. `pnpm lint` clean. `pnpm test` 3089 of 3089. `pnpm test:workers` 723 of 723. `pnpm test:db` 1664 of 1664. `wrangler deploy --dry-run` builds. I broke the table on purpose in seven ways (scope, second scope, error code, answer field, status, daily limit, path) and the tests caught each one.
 **Packages:** none. **Migrations:** none. **Workflow files:** none. **API changes:** none.
-**Decisions:** D-120 (Proposed).
+**Decisions:** D-123 (Proposed).
 **Not done:** the job that sends the files to the docs repo after a deploy. The `planned` status for a route that must not be shown yet.
-**Mridu must do:** decide the merge order with the two open pull requests. Whichever goes in after this one must add its new routes to the table.
+**Mridu must do:** nothing more. The routes of sessions 118 to 122 are in the table.
 **Status:** Complete
 
 ---
+
+## Session 122: A background check of pending sending domains (branch `feat/domain-check`)
+
+**Date:** 2026-12-30
+**Scope:** The fifth of five pieces that Mridu asked for with "Pick next five" after PR 119 was merged. It starts from the branch of piece 4 (`feat/stats-over-time`). Merge them in order, each with a merge commit.
+**Done:**
+- `packages/core/src/recheck-domains.ts`: `recheckPendingDomains`. Asks SES (with `get` only) about pending domains and saves the answer.
+- `packages/email`: `identityState`, the one rule for `verified`, `pending` or `failed`. `apps/api/src/domain-identity.ts` uses it.
+- `apps/pipeline`: the job `runDomainCheckJob` as the fifth job of the timer, and the settings `DOMAIN_CHECK_MAX_AGE_HOURS` and `DOMAIN_CHECK_BATCH_SIZE`. It is off until they are set.
+- Tests: core database tests (16), settings tests (20), Workers tests (8), a source scan (9).
+- Docs: D-122, `docs/DEPLOYMENT.md`, `docs/GLOSSARY.md`, `docs/ROADMAP.md`.
+
+**Test strength:** 48 deliberate bugs were put into the new code, one at a time. All 48 were caught (42 by the plain tests, 6 only by the Workers tests).
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests changed on purpose:** none.
+**Decisions:** D-122 (Proposed). Three open questions.
+**Mridu must do:** nothing for deploy. To turn the check on, set `DOMAIN_CHECK_MAX_AGE_HOURS` (I suggest `168`) and `DOMAIN_CHECK_BATCH_SIZE` (I suggest `50`) on `altsend-pipeline`. The SES settings that the queue already needs must be there too.
+
+---
+
+## Session 121: Stats by day and by stream (branch `feat/stats-over-time`)
+
+**Date:** 2026-12-30
+**Scope:** The fourth of five pieces that Mridu asked for with "Pick next five" after PR 119 was merged. It starts from the branch of piece 3 (`feat/unsubscribe-footer`). Merge them in order, each with a merge commit.
+**Done:**
+- `packages/core/src/read-stats.ts`: `interval: "day"` and `groupBy: "stream"`. One shared filter function for emails.
+- `apps/api`: the two query options on `GET /v1/stats`.
+- `packages/db`: exports the `SQL` type.
+- Tests: core database tests (18), route tests (8), a Workers test (4), a source scan (8).
+- Docs: `docs/API.md` and D-121.
+
+**Test strength:** 38 deliberate bugs were put into the new code, one at a time. All 38 were caught (35 by the plain tests, 3 only by the Workers tests).
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests changed on purpose:** none.
+**Decisions:** D-121 (Proposed). Three open questions.
+**Mridu must do:** nothing for deploy.
+
+---
+
+## Session 120: A visible unsubscribe link in every marketing email (branch `feat/unsubscribe-footer`)
+
+**Date:** 2026-12-30
+**Scope:** The third of five pieces that Mridu asked for with "Pick next five" after PR 119 was merged. It starts from the branch of piece 2 (`feat/batch-send`). Merge them in order, each with a merge commit.
+**Done:**
+- `packages/email/src/footer.ts`: the footer (text and HTML), and `mime.ts` adds it whenever it adds the `List-Unsubscribe` headers.
+- `packages/core/src/broadcast-tools.ts`: the preview has a `footer` field, with a placeholder for the link.
+- Tests: footer unit tests (17), a database test for the HTML part, a preview test, a source scan (7).
+- Docs: `docs/API.md` and D-120.
+
+**Test strength:** 34 deliberate bugs were put into the new code, one at a time. All 34 were caught (all by the plain tests).
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests changed on purpose:** the exact words of a sent marketing email (`deliver-marketing.db.test.ts`, `marketing-queue.workers.test.ts`) and the exact shape of a preview (three tests). `tests/safeguards/marketing-delivery.test.ts` was not changed. See D-120.
+**Decisions:** D-120 (Proposed). Three open questions.
+**Mridu must do:** nothing for deploy.
+
+---
+
+## Session 119: Batch send and a broadcast link on emails (branch `feat/batch-send`)
+
+**Date:** 2026-12-30
+**Scope:** The second of five pieces that Mridu asked for with "Pick next five" after PR 119 was merged. It starts from the branch of piece 1 (`feat/key-settings`). Merge them in order, each with a merge commit.
+**Done:**
+- `apps/api/src/app.ts`: `POST /v1/emails/batch` (up to 100 emails, one answer for each, one `Idempotency-Key` for the batch).
+- `packages/core`: `broadcastId` in the email read and in the email list.
+- Tests: route tests (19), a Workers test (8), a source scan (10), database tests for the broadcast link (6).
+- Docs: `docs/API.md` and D-119.
+
+**Test strength:** 44 deliberate bugs were put into the new code, one at a time. All 44 were caught (all by the plain tests).
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests changed on purpose:** the exact shape of an email read or list, in `get-message.db.test.ts` (two tests), `list-messages.db.test.ts`, `get-email-app.test.ts` and `list-emails-app.test.ts`, and the fixtures of five list route tests. See D-119.
+**Decisions:** D-119 (Proposed). Three open questions.
+**Mridu must do:** nothing for deploy.
+
+---
+
+## Session 118: Key settings (branch `feat/key-settings`)
+
+**Date:** 2026-12-30
+**Scope:** The first of five pieces that Mridu asked for with "Pick next five" after PR 119 was merged. It starts from `main`. Merge them in order, each with a merge commit.
+**Done:**
+- `packages/core/src/key-control.ts`: `changeKeyAs` (rename a key, or set an earlier stop time) and the stop time in `createKeyAs`. A caller that stops can make only keys that stop no later. A swap by such a caller gives the new key the same time.
+- `packages/core/src/api-keys.ts`: the caller carries `expiresAt`. A new key can be saved with one. The answer of a new key has it.
+- `packages/core/src/list-keys.ts`: `expiresAt` in the key reads.
+- `apps/api`: `PATCH /v1/keys/{id}`, and `expiresAt` on `POST /v1/keys`.
+- Tests: core database tests (25), route tests (19), a Workers test (8), a source scan (14).
+- Docs: `docs/API.md` and D-118. D-117 has a note that its third question is done.
+
+**Test strength:** 56 deliberate bugs were put into the new code, one at a time. All 56 were caught.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none (the column came with D-117).
+**Existing tests changed on purpose:** the exact shape of a key read (six tests and the route fixtures), the exact list of key routes in `tests/approval/key-control.test.ts`, and two route tests that listed PATCH on `/v1/keys/{id}` as a method with no route. See D-118.
+**Decisions:** D-118 (Proposed). Three open questions.
+**Mridu must do:** nothing for deploy.
 
 ## Session 117: Rotate an API key (branch `feat/key-rotation`)
 

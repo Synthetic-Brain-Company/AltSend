@@ -1,3 +1,4 @@
+export { type Footer, previewFooter, unsubscribeFooter } from "./footer.js";
 export { buildRawMime, type MimeError, type MimeInput, type MimeResult } from "./mime.js";
 export {
   type FetchLike,
@@ -19,6 +20,7 @@ export {
   type IdentityErrorCode,
   type IdentityInfo,
   type IdentityResult,
+  identityState,
 } from "./ses-identity.js";
 export {
   buildUnsubscribeLink,

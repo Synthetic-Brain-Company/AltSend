@@ -213,6 +213,9 @@ function makeFakes(
     rotateKey: async () => {
       throw new Error("The route should not call rotateKey.");
     },
+    changeKey: async () => {
+      throw new Error("The route should not call changeKey.");
+    },
     listKeys: async () => {
       throw new Error("The event search must not list keys.");
     },

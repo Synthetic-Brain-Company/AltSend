@@ -224,6 +224,9 @@ function makeFakes(options: { caller?: KeyCaller; getStats?: AppDeps["getStats"]
     rotateKey: async () => {
       throw new Error("The route should not call rotateKey.");
     },
+    changeKey: async () => {
+      throw new Error("The route should not call changeKey.");
+    },
     listKeys: async () => {
       throw new Error("The stats route must not list keys.");
     },

@@ -40,6 +40,9 @@ export type KeyCaller = {
   // give, and then the key has no limit and may ask for approval.
   approvalMode?: ApiKeyApprovalMode;
   dailyWriteLimit?: number | null;
+  // The time the key stops working (D-118), or null for a key that does not expire. A key that
+  // expires can make only keys that expire no later than it does.
+  expiresAt?: Date | null;
 };
 
 // What a key does when its action needs a person to approve it (D-100).
@@ -123,6 +126,9 @@ export type CreateApiKeyInput = {
   scopes: readonly string[];
   approvalMode?: string | undefined;
   dailyWriteLimit?: number | null | undefined;
+  // The time the key stops working (D-118). Leave it out for a key that does not expire. Core
+  // checks that it is in the future before it gets here.
+  expiresAt?: Date | undefined;
 };
 
 export type CreateApiKeyResult =
@@ -135,6 +141,8 @@ export type CreateApiKeyResult =
         last4: string;
         approvalMode: ApiKeyApprovalMode;
         dailyWriteLimit: number | null;
+        // The time the key stops working, or null (D-118).
+        expiresAt: Date | null;
         // Shown once. It is not saved, and it is never logged.
         secret: string;
       };
@@ -171,11 +179,12 @@ export async function createApiKey(db: Db, input: CreateApiKeyInput): Promise<Cr
   const keyHash = await hashKeySecret(secret);
   const last4 = secret.slice(-4);
   const { accountId, actor } = input;
+  const expiresAt = input.expiresAt ?? null;
 
   const id = await db.transaction(async (tx) => {
     const [row] = await tx
       .insert(apiKeys)
-      .values({ accountId, name, keyHash, last4, scopes, approvalMode, dailyWriteLimit })
+      .values({ accountId, name, keyHash, last4, scopes, approvalMode, dailyWriteLimit, expiresAt })
       .returning({ id: apiKeys.id });
     if (!row) throw new Error("The key was not saved.");
     await tx.insert(activityLogEntries).values({
@@ -190,7 +199,7 @@ export async function createApiKey(db: Db, input: CreateApiKeyInput): Promise<Cr
   });
   return {
     ok: true,
-    key: { id, name, scopes, last4, approvalMode, dailyWriteLimit, secret },
+    key: { id, name, scopes, last4, approvalMode, dailyWriteLimit, expiresAt, secret },
   };
 }
 
@@ -243,6 +252,7 @@ export async function authenticateApiKey(db: Db, secret: string): Promise<Authen
       scopes: row.scopes.filter(isScope),
       approvalMode: row.approvalMode,
       dailyWriteLimit: row.dailyWriteLimit,
+      expiresAt: row.expiresAt,
     },
   };
 }

@@ -369,6 +369,9 @@
                           },
                           "failureCode": {
                             "type": ["string", "null"]
+                          },
+                          "broadcastId": {
+                            "type": ["string", "null"]
                           }
                         },
                         "required": [
@@ -381,7 +384,8 @@
                           "subject",
                           "createdAt",
                           "sentAt",
-                          "failureCode"
+                          "failureCode",
+                          "broadcastId"
                         ]
                       }
                     },
@@ -416,6 +420,182 @@
           },
           "403": {
             "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/emails/batch": {
+      "post": {
+        "operationId": "sendEmail",
+        "summary": "Send up to 100 transactional emails in one call.",
+        "tags": ["emails"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": ["emails:send"],
+        "x-altsend-errors": [
+          "invalid_key",
+          "key_expired",
+          "key_paused",
+          "missing_scope",
+          "internal_error",
+          "server_misconfigured",
+          "invalid_request",
+          "request_too_large"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Send the same key again to make a safe retry. Visible characters, no spaces.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "emails": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {}
+                  }
+                },
+                "required": ["emails"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "The body was good. Some emails can still have an error. Look at each entry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "results": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "index": {
+                                "type": "integer"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string",
+                                "const": "queued"
+                              },
+                              "duplicate": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": ["index", "id", "status", "duplicate"]
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "index": {
+                                "type": "integer"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "error": {
+                                "type": "object",
+                                "properties": {
+                                  "code": {
+                                    "type": "string"
+                                  },
+                                  "message": {
+                                    "type": "string"
+                                  },
+                                  "field": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["code", "message"]
+                              }
+                            },
+                            "required": ["index", "error"]
+                          }
+                        ]
+                      }
+                    },
+                    "queued": {
+                      "type": "integer"
+                    },
+                    "failed": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": ["results", "queued", "failed"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not in the right shape.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`request_too_large`: The request body is too big.",
             "content": {
               "application/json": {
                 "schema": {
@@ -512,6 +692,9 @@
                     "failureCode": {
                       "type": ["string", "null"]
                     },
+                    "broadcastId": {
+                      "type": ["string", "null"]
+                    },
                     "events": {
                       "type": "array",
                       "items": {
@@ -540,6 +723,7 @@
                     "createdAt",
                     "sentAt",
                     "failureCode",
+                    "broadcastId",
                     "events"
                   ]
                 }
@@ -3333,6 +3517,24 @@
               "type": "string",
               "pattern": "^bct_[0-9A-Za-z]{24}$"
             }
+          },
+          {
+            "name": "interval",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["day"]
+            }
+          },
+          {
+            "name": "groupBy",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["stream"]
+            }
           }
         ],
         "responses": {
@@ -3418,6 +3620,240 @@
                         }
                       },
                       "required": ["total", "byType"]
+                    },
+                    "days": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "day": {
+                            "type": "string"
+                          },
+                          "emails": {
+                            "type": "object",
+                            "properties": {
+                              "total": {
+                                "type": "integer"
+                              },
+                              "byStatus": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string",
+                                  "enum": [
+                                    "queued",
+                                    "sent",
+                                    "delivered",
+                                    "bounced",
+                                    "complained",
+                                    "failed"
+                                  ]
+                                },
+                                "additionalProperties": {
+                                  "type": "integer"
+                                },
+                                "required": [
+                                  "queued",
+                                  "sent",
+                                  "delivered",
+                                  "bounced",
+                                  "complained",
+                                  "failed"
+                                ]
+                              }
+                            },
+                            "required": ["total", "byStatus"]
+                          },
+                          "events": {
+                            "type": "object",
+                            "properties": {
+                              "total": {
+                                "type": "integer"
+                              },
+                              "byType": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string",
+                                  "enum": [
+                                    "delivered",
+                                    "hard_bounce",
+                                    "soft_bounce",
+                                    "complaint",
+                                    "reject",
+                                    "delivery_delay"
+                                  ]
+                                },
+                                "additionalProperties": {
+                                  "type": "integer"
+                                },
+                                "required": [
+                                  "delivered",
+                                  "hard_bounce",
+                                  "soft_bounce",
+                                  "complaint",
+                                  "reject",
+                                  "delivery_delay"
+                                ]
+                              }
+                            },
+                            "required": ["total", "byType"]
+                          }
+                        },
+                        "required": ["day", "emails", "events"]
+                      }
+                    },
+                    "byStream": {
+                      "type": "object",
+                      "properties": {
+                        "transactional": {
+                          "type": "object",
+                          "properties": {
+                            "emails": {
+                              "type": "object",
+                              "properties": {
+                                "total": {
+                                  "type": "integer"
+                                },
+                                "byStatus": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string",
+                                    "enum": [
+                                      "queued",
+                                      "sent",
+                                      "delivered",
+                                      "bounced",
+                                      "complained",
+                                      "failed"
+                                    ]
+                                  },
+                                  "additionalProperties": {
+                                    "type": "integer"
+                                  },
+                                  "required": [
+                                    "queued",
+                                    "sent",
+                                    "delivered",
+                                    "bounced",
+                                    "complained",
+                                    "failed"
+                                  ]
+                                }
+                              },
+                              "required": ["total", "byStatus"]
+                            },
+                            "events": {
+                              "type": "object",
+                              "properties": {
+                                "total": {
+                                  "type": "integer"
+                                },
+                                "byType": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string",
+                                    "enum": [
+                                      "delivered",
+                                      "hard_bounce",
+                                      "soft_bounce",
+                                      "complaint",
+                                      "reject",
+                                      "delivery_delay"
+                                    ]
+                                  },
+                                  "additionalProperties": {
+                                    "type": "integer"
+                                  },
+                                  "required": [
+                                    "delivered",
+                                    "hard_bounce",
+                                    "soft_bounce",
+                                    "complaint",
+                                    "reject",
+                                    "delivery_delay"
+                                  ]
+                                }
+                              },
+                              "required": ["total", "byType"]
+                            }
+                          },
+                          "required": ["emails", "events"]
+                        },
+                        "marketing": {
+                          "type": "object",
+                          "properties": {
+                            "emails": {
+                              "type": "object",
+                              "properties": {
+                                "total": {
+                                  "type": "integer"
+                                },
+                                "byStatus": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string",
+                                    "enum": [
+                                      "queued",
+                                      "sent",
+                                      "delivered",
+                                      "bounced",
+                                      "complained",
+                                      "failed"
+                                    ]
+                                  },
+                                  "additionalProperties": {
+                                    "type": "integer"
+                                  },
+                                  "required": [
+                                    "queued",
+                                    "sent",
+                                    "delivered",
+                                    "bounced",
+                                    "complained",
+                                    "failed"
+                                  ]
+                                }
+                              },
+                              "required": ["total", "byStatus"]
+                            },
+                            "events": {
+                              "type": "object",
+                              "properties": {
+                                "total": {
+                                  "type": "integer"
+                                },
+                                "byType": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string",
+                                    "enum": [
+                                      "delivered",
+                                      "hard_bounce",
+                                      "soft_bounce",
+                                      "complaint",
+                                      "reject",
+                                      "delivery_delay"
+                                    ]
+                                  },
+                                  "additionalProperties": {
+                                    "type": "integer"
+                                  },
+                                  "required": [
+                                    "delivered",
+                                    "hard_bounce",
+                                    "soft_bounce",
+                                    "complaint",
+                                    "reject",
+                                    "delivery_delay"
+                                  ]
+                                }
+                              },
+                              "required": ["total", "byType"]
+                            }
+                          },
+                          "required": ["emails", "events"]
+                        }
+                      },
+                      "required": ["transactional", "marketing"]
                     }
                   },
                   "required": ["since", "until", "emails", "events"]
@@ -5735,6 +6171,17 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "expiresAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -5746,7 +6193,8 @@
                           "revokedAt",
                           "pausedAt",
                           "approvalMode",
-                          "dailyWriteLimit"
+                          "dailyWriteLimit",
+                          "expiresAt"
                         ]
                       }
                     },
@@ -5820,7 +6268,8 @@
           "invalid_key_name",
           "invalid_scopes",
           "invalid_approval_mode",
-          "invalid_key_limit"
+          "invalid_key_limit",
+          "invalid_key_expiry"
         ],
         "requestBody": {
           "required": true,
@@ -5843,6 +6292,10 @@
                   },
                   "dailyWriteLimit": {
                     "type": ["number", "null"]
+                  },
+                  "expiresAt": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
                   }
                 },
                 "required": ["name", "scopes"],
@@ -5908,6 +6361,17 @@
                         }
                       ]
                     },
+                    "expiresAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "secret": {
                       "type": "string"
                     }
@@ -5919,6 +6383,7 @@
                     "last4",
                     "approvalMode",
                     "dailyWriteLimit",
+                    "expiresAt",
                     "secret"
                   ]
                 }
@@ -5926,7 +6391,7 @@
             }
           },
           "400": {
-            "description": "`invalid_request`: The request is not in the right shape. `invalid_key_name`: The key name is empty or too long. `invalid_scopes`: The list of scopes is not allowed. `invalid_approval_mode`: The approval mode is not allowed. `invalid_key_limit`: The daily limit is not allowed.",
+            "description": "`invalid_request`: The request is not in the right shape. `invalid_key_name`: The key name is empty or too long. `invalid_scopes`: The list of scopes is not allowed. `invalid_approval_mode`: The approval mode is not allowed. `invalid_key_limit`: The daily limit is not allowed. `invalid_key_expiry`: The stop time for the old key is not allowed.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6076,6 +6541,17 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "expiresAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -6087,7 +6563,8 @@
                     "revokedAt",
                     "pausedAt",
                     "approvalMode",
-                    "dailyWriteLimit"
+                    "dailyWriteLimit",
+                    "expiresAt"
                   ]
                 }
               }
@@ -6115,6 +6592,234 @@
           },
           "404": {
             "description": "`key_not_found`: No API key with this ID in your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "changeKey",
+        "summary": "Rename an API key, or give it an earlier time to stop.",
+        "tags": ["keys"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": ["keys:write"],
+        "x-altsend-errors": [
+          "invalid_key",
+          "key_expired",
+          "key_paused",
+          "missing_scope",
+          "internal_error",
+          "server_misconfigured",
+          "invalid_request",
+          "request_too_large",
+          "key_limit_reached",
+          "invalid_key_name",
+          "invalid_key_expiry",
+          "key_not_found",
+          "key_not_active"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "expiresAt": {
+                    "type": "string",
+                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "last4": {
+                      "type": "string"
+                    },
+                    "scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "revokedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "pausedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "approvalMode": {
+                      "type": "string",
+                      "enum": ["pending_approval", "blocked"]
+                    },
+                    "dailyWriteLimit": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "expiresAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "changed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "last4",
+                    "scopes",
+                    "createdAt",
+                    "revokedAt",
+                    "pausedAt",
+                    "approvalMode",
+                    "dailyWriteLimit",
+                    "expiresAt",
+                    "changed"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not in the right shape. `invalid_key_name`: The key name is empty or too long. `invalid_key_expiry`: The stop time for the old key is not allowed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`key_not_found`: No API key with this ID in your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`key_not_active`: The key is revoked or expired already.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`request_too_large`: The request body is too big.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`key_limit_reached`: The key used all of its changes for today.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6223,6 +6928,17 @@
                         }
                       ]
                     },
+                    "expiresAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "changed": {
                       "type": "boolean"
                     }
@@ -6237,6 +6953,7 @@
                     "pausedAt",
                     "approvalMode",
                     "dailyWriteLimit",
+                    "expiresAt",
                     "changed"
                   ]
                 }
@@ -6375,6 +7092,17 @@
                         }
                       ]
                     },
+                    "expiresAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "changed": {
                       "type": "boolean"
                     }
@@ -6389,6 +7117,7 @@
                     "pausedAt",
                     "approvalMode",
                     "dailyWriteLimit",
+                    "expiresAt",
                     "changed"
                   ]
                 }
@@ -6549,6 +7278,17 @@
                             }
                           ]
                         },
+                        "expiresAt": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "format": "date-time"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "secret": {
                           "type": "string"
                         }
@@ -6560,6 +7300,7 @@
                         "last4",
                         "approvalMode",
                         "dailyWriteLimit",
+                        "expiresAt",
                         "secret"
                       ]
                     },
@@ -8797,6 +9538,18 @@
                     "senderDomainVerified": {
                       "type": "boolean"
                     },
+                    "footer": {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string"
+                        },
+                        "html": {
+                          "type": ["string", "null"]
+                        }
+                      },
+                      "required": ["text", "html"]
+                    },
                     "problems": {
                       "type": "array",
                       "items": {
@@ -8825,6 +9578,7 @@
                     "text",
                     "html",
                     "senderDomainVerified",
+                    "footer",
                     "problems"
                   ]
                 }

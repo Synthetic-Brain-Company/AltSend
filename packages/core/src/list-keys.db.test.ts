@@ -128,6 +128,7 @@ describe("listKeysAs", () => {
           pausedAt: null,
           approvalMode: "pending_approval",
           dailyWriteLimit: null,
+          expiresAt: null,
         },
       ],
       nextCursor: null,

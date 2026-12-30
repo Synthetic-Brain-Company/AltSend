@@ -7,7 +7,7 @@ import {
   eq,
   senderIdentities,
 } from "@altsend/db";
-import { buildRawMime } from "@altsend/email";
+import { buildRawMime, previewFooter } from "@altsend/email";
 import type { KeyCaller } from "./api-keys.js";
 import {
   type BroadcastRead,
@@ -148,6 +148,10 @@ export type BroadcastPreview = {
   subject: string;
   text: string;
   html: string | null;
+  // What every email of the send gets at its end (D-120): a line about why the person gets the
+  // email, and the unsubscribe link. The link is shown as a placeholder here, because each email
+  // gets its own. `html` is null when the broadcast has no HTML.
+  footer: { text: string; html: string | null };
   // False when the domain of the sender is not verified. A send needs it to be.
   senderDomainVerified: boolean;
   // Empty when the email can be built. The real email gets its own unsubscribe link and the two
@@ -228,6 +232,10 @@ export async function previewBroadcastAs(
       subject: row.subject,
       text: row.bodyText,
       html: row.bodyHtml,
+      footer: {
+        text: previewFooter().text,
+        html: row.bodyHtml === null ? null : previewFooter().html,
+      },
       senderDomainVerified: row.domainStatus === "verified",
       problems: built.ok
         ? []

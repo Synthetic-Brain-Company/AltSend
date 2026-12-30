@@ -202,6 +202,9 @@ function makeFakes(
     rotateKey: async () => {
       throw new Error("The route should not call rotateKey.");
     },
+    changeKey: async () => {
+      throw new Error("The route should not call changeKey.");
+    },
     listKeys: never("list keys"),
     getSender: never("read a sender"),
     getSuppression: never("read a suppression"),

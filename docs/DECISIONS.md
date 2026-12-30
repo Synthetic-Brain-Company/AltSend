@@ -2,10 +2,10 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
-## D-120: A facts file about the API, for the docs site
+## D-123: A facts file about the API, for the docs site
 
 **Date:** 2026-12-30
-**Status:** Proposed. Mridu asked for it: "Make the API facts file". D-118 and D-119 are on two branches that are still open.
+**Status:** Proposed. Mridu asked for it: "Make the API facts file". It was written before D-118 to D-122 were merged. The branch was then brought up to date with them, and their routes were added to the table.
 
 **Why.** The docs live in their own repo, `altsend-docs` (a Fumadocs site, decided on 2026-12-29). `apps/site` stays the marketing site. The docs must never say something the app does not do, and never miss something that it does. So the facts are built from the code.
 
@@ -24,6 +24,182 @@
 **A new route now needs one more step:** add it to `routes.ts`, then run `pnpm contract:build`.
 
 **Not done.** The job that opens a pull request in the docs repo after a deploy. It needs a token that Mridu makes. MCP tools: `packages/mcp` is empty, so the list is empty.
+
+## D-122: A background check of pending sending domains
+
+**Date:** 2026-12-30
+**Status:** Proposed. Fifth of five pieces that Mridu asked for with "Pick next five" (the second round of that kind after PR 119). It starts from the branch of piece 4 (D-121).
+
+**Why.** A customer adds a domain, puts the three DNS records in place, and then has to call `POST /v1/domains/{id}/verify` to learn that SES saw them (D-099). Until that call the domain stays `pending`, and it cannot send. A person who forgets the call, or an agent that stopped, waits for nothing. SES checks the records by itself, so we can just ask SES again from time to time.
+
+**What it does**
+- A new job on the pipeline timer (the fifth, after the approval expiry). It asks SES about every domain that is still `pending` and saves the answer: `verified`, `failed` (SES gave up, or does not know the domain), or `pending` again.
+- **It is off until `DOMAIN_CHECK_MAX_AGE_HOURS` is set**, so a deploy never starts to call SES by surprise. When it is set, `DOMAIN_CHECK_BATCH_SIZE` is required too. A bad value fails the run before the database is opened and names the setting.
+- **It checks only a pending domain that is not older than the age limit.** A domain that never passes is left alone after that time (I suggest `168` hours, one week). The owner can still call verify by hand at any time.
+- **Never-checked domains go first, then the ones checked longest ago.** At most `DOMAIN_CHECK_BATCH_SIZE` domains in one run, so a large backlog never means a flood of SES calls.
+- **SES not working stops the run.** One outage is one call, not one call for each domain. The next run starts again. The run does not fail, because the next one will try again.
+- **It uses the same rule as the verify route.** The rule that turns an SES answer into `verified`, `pending` or `failed` moved to `@altsend/email` (`identityState`), and the API now uses it from there. A test of the old function still passes unchanged.
+- **Core function:** `recheckPendingDomains` in `packages/core`. It takes only a client that has `get`.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** It adds, removes and changes nothing about a sending domain's name or account. It only moves a `pending` domain to what SES already says. Removing a domain still goes through the approval gate. A scan test checks that the job never calls `create` or `remove` in SES and never uses an approval.
+- **Transactional mail is never held.** A domain that becomes `verified` can send sooner. A domain that SES fails is a domain SES would not let send. The job touches no queue, no limit and no send.
+- **A removal at the same moment is never undone.** The update changes a row only while it is still `pending`, in its own account. A test removes a domain while SES is being asked, and the domain stays removed.
+- **Logging.** One entry for each domain that changed (`domain.verified` or `domain.failed`), by the system, with the domain ID, in the account of the domain. No name, token or record. The run writes one line with counts only (`checked`, `verified`, `failed`, `unavailable`).
+- No migration, no new package, no new route. The API does not change.
+
+**Known limits**
+- The owner is not told when the domain passes or fails. Owner notices are not built.
+- A domain that `failed` is not checked again by the job. The owner fixes DNS and calls verify (as before), which moves it on.
+- The job reads `pending` domains of every account in one query. A large number of accounts would need a better order, for example by account. Not needed in the beta.
+- The setting names are new: `DOMAIN_CHECK_MAX_AGE_HOURS` and `DOMAIN_CHECK_BATCH_SIZE`.
+
+**Existing tests changed on purpose:** none.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should the job check a domain that is older than the age limit once a day, so a late DNS change still passes by itself? Default: no. The owner calls verify.
+2. Should a `failed` domain be checked again? Default: no. SES says `failed` only when it gave up.
+3. What number of hours do you want? I suggest `168` (one week) and a batch of `50`. The job stays off until you set them.
+
+## D-121: Stats by day and by stream
+
+**Date:** 2026-12-30
+**Status:** Proposed. Fourth of five pieces that Mridu asked for with "Pick next five" (the second round of that kind after PR 119). It starts from the branch of piece 3 (D-120).
+
+**Why.** `GET /v1/stats` gives one set of numbers for a time. A person who wants to see how the last month went (a chart, or a check of a bad day) had to make up to 92 calls, one for each day, or one call for each stream. The auto-pause rules judge each stream on its own, so a person also needs the two streams apart.
+
+**What it does**
+- **`interval=day`** adds `days` to the answer: one entry for each UTC day that the time touches, with the same `emails` and `events` counts as the whole. A day with no mail has zeros. The days add up to the whole.
+- **`groupBy=stream`** adds `byStream`: the same counts for `transactional` and `marketing`. Both are always there.
+- **They work together and with every filter.** Without them the answer is exactly as before: no `days`, no `byStream`.
+- **Core reads from the same rows.** The counts still come from the stored emails and events each time, never from a counter. One shared function now builds the filters on an email (domain, stream, contact, broadcast), and it always starts with the account of the caller. The old queries use it too.
+- No migration, no new package, no new setting. The `SQL` type is now also exported from `@altsend/db`.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** It is a read. It writes nothing, not even to the activity log (D-054). A scan test checks that the file has no insert, update or delete.
+- **Transactional mail is never held.** It touches no send, queue or limit.
+- Tenant isolation: every query is in the account of the key. The query for streams joins events to emails and checks the account of the event and of the email. A database test and a Workers test check that another account's events never appear in a day or a stream.
+- The only raw SQL is the name of a day, made from a column. No part of it comes from the caller.
+
+**Known limits**
+- Only UTC days. A customer in another time zone sees their evening in the next day. A `timezone` option would be a new decision.
+- A day entry is made for every day of the time, so a call for 92 days gives 93 entries even with no mail. That is 93 small objects.
+- `interval` has one value (`day`) and `groupBy` has one value (`stream`). Other values (`hour`, `domain`) can be added later without breaking anyone.
+- The counts of an email are by when we accepted it, and its status is where it stands **now**, as before. A day does not show where the email stood on that day.
+
+**Existing tests changed on purpose:** none. The old stats tests pass as they were.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should days be in another time zone, chosen by the caller? Default: UTC only.
+2. Should an hourly breakdown be possible for a short time (for example one day)? Default: not now.
+3. Should a bounce rate and a complaint rate be in the answer? Default: no. The auto-pause rules use their own windows (the last 500 emails, 30 days), and a rate for another window could look like the same number and not be.
+
+## D-120: A visible unsubscribe link in every marketing email
+
+**Date:** 2026-12-30
+**Status:** Proposed. Third of five pieces that Mridu asked for with "Pick next five" (the second round of that kind after PR 119). It starts from the branch of piece 2 (D-119).
+
+**Why.** Every marketing email has the one-click headers (`List-Unsubscribe`, `List-Unsubscribe-Post`). Gmail and Apple Mail show an "Unsubscribe" button from them. Other mail apps do not, and a person who cannot find a way out presses "spam" instead. A complaint blocks all mail from that sender and pushes the complaint rate toward the auto-pause line (0.08%). Until now the words of a broadcast were sent as the maker wrote them, so a maker who forgot a link had no link in the words. This was question 1 of D-106.
+
+**What it does**
+- **A footer is added to every marketing email**, to the text part and to the HTML part. It says why the person gets the email and gives the same unsubscribe link as the header. The text is: "You get this email because you agreed to hear from the sender." then "Unsubscribe: <link>".
+- **It is added in the mail builder**, in the same place as the two headers. So an email with the headers always has the footer, and no door can have one without the other. The delivery job is unchanged: it gives the builder the words as saved.
+- **It is never saved.** The broadcast keeps only what its maker wrote. The footer is built for each email when it is sent. A retry builds the same email.
+- **`GET /v1/broadcasts/{id}/preview` has a new field, `footer`**, so a person who is asked to approve a send can read all of it. The link in the preview is the placeholder `[unsubscribe link]`. `text` and `html` of the preview are unchanged: they are the words as saved.
+- A transactional email gets no footer, because the builder adds it only when a link is given and transactional mail passes none.
+- No migration, no new package, no new setting.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** Nothing here sends. The preview only reads. The footer cannot be changed or removed by a key: it has no field in any route. The person who approves can read it in the preview.
+- **Transactional mail is never held.** The footer touches only the marketing path. A scan test checks that the transactional builder call passes no link, so it has no footer.
+- The link in the HTML is escaped, so a link cannot close the attribute or add a tag. A unit test and a scan test check it.
+- The preview never holds a real link, and the delivery job never builds a footer itself (a scan test).
+
+**Known limits**
+- The footer is in English and has fixed words and style. A maker cannot change its words, its place or its look, and cannot add the link in another place of the words. That would be a new setting.
+- A broadcast that already has its own "unsubscribe" link in the words gets two links. Both work.
+- The footer is added after the maker's HTML, before the last `</body>`. For a layout that sets a fixed width or a dark background, the footer may not match. It has its own grey (#666666 on white, 5.7 to 1) and does not change with a dark mode.
+- The text footer adds about 130 characters. It does not change how long the email can be (there is no length limit on a broadcast yet).
+
+**Existing tests changed on purpose (all for the footer, no check weakened).**
+- `packages/core/src/deliver-marketing.db.test.ts`: the words of a sent email were exactly the saved text. They are now exactly the saved text, a blank line, and the footer with the real link. It also has a new test for the HTML part.
+- `apps/pipeline/src/marketing-queue.workers.test.ts`: the same exact check, with the link read back from the header.
+- `packages/core/src/broadcast-tools.db.test.ts` and `apps/api/src/broadcast-tools.workers.test.ts` and `broadcast-tools-app.test.ts`: the exact shape of a preview now has `footer`.
+- `tests/safeguards/marketing-delivery.test.ts` was **not** changed. The delivery job still builds the email with `unsubscribe: { url: await deps.unsubscribeUrl(messageId) }`, and nothing else builds a marketing email.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should a maker be able to turn the footer off or write their own words for it? Default: no. A link in the words is part of the safeguards, not a style choice.
+2. Should the footer also name the sender (for example "from Example News")? Default: no, the sender is already in the From line.
+3. Should the words of the footer be a setting (for other languages)? Default: English, fixed, until there is a customer who needs another.
+
+## D-119: Send many emails in one call, and a broadcast link on every email
+
+**Date:** 2026-12-30
+**Status:** Proposed. Second of five pieces that Mridu asked for with "Pick next five" (the second round of that kind after PR 119). It starts from the branch of piece 1 (D-118).
+
+**Why.** A program that sends receipts, or a nightly list of alerts, today makes one call for each email. For 100 emails that is 100 calls, each with its own login check and each at risk of a timeout. Also, a person who reads an email (`GET /v1/emails/{id}`) could not tell which broadcast it belonged to, though the filters on lists, events and stats already take a `broadcastId` (D-110). This was question 1 of D-110.
+
+**What it does**
+- **`POST /v1/emails/batch`** takes 1 to 100 emails and gives one answer for each, in order. Scope `emails:send`. Each email goes through the same core send as `POST /v1/emails` and is queued on the transactional queue. No migration, no new package, no new setting for the code (the number 100 is one constant in `app.ts`).
+- **Every email is checked before the first is saved.** One bad field answers `400` with the position (`emails.2.to`), and nothing is saved.
+- **One email with an error never stops the others.** A suppressed address, a sender that is not allowed or a paused stream is an error on that one entry. The call still answers `202`.
+- **A key for the whole batch.** An `Idempotency-Key` makes the whole batch safe to repeat: the email at position N gets the key `<key>:N`. A batch key is at most 250 characters so that the longer key still fits the 255 of one email.
+- **`broadcastId` on `GET /v1/emails/{id}` and on each email of `GET /v1/emails`.** It is the broadcast ID for a broadcast email and `null` for a transactional one. It reads the column that was added in D-105.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** The route can only send transactional emails: it calls the same function as one email and nothing else. It has no way to name a broadcast, a list or an approval. A scan test checks that the route and its helper never mention a broadcast, an approval, the marketing queue or SES. A key that has only `emails:send` could already send one email at a time, so this gives it no new power, only fewer calls. The daily write limit of a key (D-100) does not count sends, so a batch is not stopped by it.
+- **Transactional mail is never held.** The route has no limit, plan, ceiling or review check. A scan test checks that those words are not in it. An email that is refused is refused by the same rules as one email: a suppressed address, an unverified domain, a paused stream.
+- Tenant isolation: the account comes from the key. The queue job carries the account and the message ID, as for one email.
+- No address and no error text from a failure goes into an answer. A queue failure and an unknown failure give a fixed message.
+
+**Known limits**
+- The emails are saved one after the other (up to 100 database round trips in one request). It is simple and keeps the order. A faster way (one transaction for all) would change how a failure in the middle looks, and is not built.
+- A batch is not all-or-nothing after the check of the fields. If the call is cut off (a timeout) in the middle, the first emails are saved and queued, and a repeat with the same `Idempotency-Key` finishes the rest without sending twice.
+- The body limit (`MAX_REQUEST_BYTES`) still applies to the whole batch. A batch of 100 long HTML emails may be too big. The answer says to send fewer.
+- `GET /v1/emails/batch` gives `405`, as the path is a route of its own. An email ID can never be `batch`, so nothing is lost.
+
+**Existing tests changed on purpose (all for the new field).**
+- The exact shape of an email read or list now has `broadcastId: null` in `packages/core/src/get-message.db.test.ts` (two tests), `packages/core/src/list-messages.db.test.ts`, `apps/api/src/get-email-app.test.ts` and `apps/api/src/list-emails-app.test.ts`, and the fixtures of the route tests for emails. No check was weakened.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should the batch be all-or-nothing, so one refused email refuses all of them? Default: no. Transactional mail is never held, and a receipt to a good address should not wait for a bad one.
+2. Is 100 emails the right size? Default: 100. It is the same as the size of one queue call, and keeps one request short.
+3. Should the answer be `207`-style (a different status when some emails failed)? Default: always `202`, with `queued` and `failed` counts. It is simpler for a program to read.
+
+## D-118: Key settings: a time to stop, shown in reads, and a safe way to change a key
+
+**Date:** 2026-12-30
+**Status:** Proposed. First of five pieces that Mridu asked for with "Pick next five" (the second round of that kind after PR 119). It starts from `main`, after PRs 115 to 119.
+
+**Why.** D-117 gave a key a stop time, but only through a swap. A person could not see that time, could not give a new key a short life (for a contractor, or a test), and could not rename a key. A key has nothing to tell it apart from the others except its name and its last 4 characters. These are one piece because they all work on the same field and the same route.
+
+**What it does**
+- **`expiresAt` on `POST /v1/keys`.** A new key can stop working at a time. After it, every call gets `401 key_expired`.
+- **`expiresAt` in `GET /v1/keys` and `GET /v1/keys/{id}`** and in the answers of the key routes. It is `null` for a key that does not stop. This answers question 3 of D-117.
+- **`PATCH /v1/keys/{id}`** renames a key or sets an earlier time for it to stop. Scope `keys:write`. No migration: the column came with D-117.
+- **A key that stops can make only keys that stop no later.** The login check hands the stop time of the calling key to core (`caller.expiresAt`). `createKeyAs` refuses a new key with no time, or a later time, from such a caller. A swap by such a caller gives the new key the same time.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** The route can only make a key safer. The body takes only `name` and `expiresAt`, and a `null` is refused, so a key cannot clear a stop time. The stop time can be set and can move closer, never later (checked in the code, and again in the update, so two calls at the same moment give the earlier time). A key cannot change the scopes, the approval mode, the daily limit or the pause of any key: those stay a person's job (`updateKeyControlsAs`). A key cannot make a key that lives longer than itself. A scan test checks every one of these.
+- **Transactional mail is never held.** The route sends nothing. Changing a key does not touch a stream, a queue or a sending limit. The daily limit counts the two new log actions like other key changes, and it still never counts a send.
+- Tenant isolation: a key of another account is `404 key_not_found`, the same as a key that does not exist. Reading and writing are scoped by the account of the caller.
+- The log holds IDs and the action only. No secret and no hash.
+
+**Known limits**
+- A key can change itself and any other key of the account, as it can revoke and pause (D-100). A key with `keys:write` can therefore set a stop time on the key of a person that made it. That only makes a key safer, and the person can make a new one.
+- A swap by a caller that stops gives the new key the stop time of the caller, not the stop time of the old key. A key that was made with a stop time loses that time when it is swapped by a caller that does not stop.
+- A stop time cannot be removed or moved later by a key. A person can, once sign-in is built.
+- One guard has no test of its own: the update of a name also checks that the key is not revoked in the meantime. It only matters in a race, and it is also checked before.
+
+**Existing tests changed on purpose (several, all for the new field or the new route).**
+- The exact shape of a key read now has `expiresAt` in `packages/core/src/api-keys.db.test.ts`, `get-key.db.test.ts`, `list-keys.db.test.ts`, and the Workers tests `get-key`, `list-keys` and `key-control`, and the fixtures of the route tests. No check was weakened.
+- `tests/approval/key-control.test.ts`: the exact list of key routes now has `PATCH /v1/keys/:id`, and the title says five routes.
+- `apps/api/src/get-key-app.test.ts` and `key-control-app.test.ts`: each listed PATCH on `/v1/keys/{id}` among the methods that have no route. PATCH is a route now, so it is out of those two lists. The new route has its own tests.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should a key be able to set a stop time on any key of the account, or only on keys that it made? Default: any key. It only makes a key safer.
+2. Should a key be able to rename a paused key? Default: yes. A rename does not free the key.
+3. Should a swapped key keep a stop time that the old key had from its start? Default: no, it follows the caller. The swap is for a leaked key, and the new one should not stop at a time that was meant for the old one.
 
 ## D-117: Rotate an API key
 
@@ -48,7 +224,7 @@
 - The new key is made first and the old key stops after it, in two steps. If the call fails in between, both keys work. The answer to a repeat of the call would make a third key. The doc tells people to check `GET /v1/keys`.
 - It cannot be repeated safely, as for `POST /v1/keys`. A lost answer means a lost secret. Revoke the new key and swap again.
 - A swap with a stop time counts as two changes for the daily limit of the caller (a new key and a stop time).
-- The stop time does not show in `GET /v1/keys` yet. Adding a field to that answer changes many tests, so it is a separate piece.
+- The stop time does not show in `GET /v1/keys` yet. Adding a field to that answer changes many tests, so it is a separate piece. (Shown since D-118.)
 - One guard has no test: the update of the old key checks that it is not revoked in the meantime. It only matters in a race, and the answer is the same either way.
 
 **Existing tests changed on purpose (one).**
@@ -57,7 +233,7 @@
 **Open questions for Mridu** (the default is built; each is a small change)
 1. Should the old key stop at once when no time is given? Default: yes, so a leaked key never lives on by mistake.
 2. Should a swap also be possible for a key that is paused, after a person looked at it? Default: no. A person resumes it first.
-3. Should `GET /v1/keys` show when a key stops? Default: not yet. It is a separate piece.
+3. Should `GET /v1/keys` show when a key stops? Default: not yet. It is a separate piece. **Done in D-118: it shows `expiresAt`.**
 
 ## D-116: Broadcast tools: copy, preview, lists of a contact and two filters
 

@@ -17,6 +17,7 @@ import {
   checkKeyControls,
   createApiKey,
   type KeyCaller,
+  NAME_MAX_LENGTH,
   revokeApiKey,
 } from "./api-keys.js";
 import type { KeyRead } from "./list-keys.js";
@@ -62,6 +63,7 @@ const readColumns = {
   pausedAt: apiKeys.pausedAt,
   approvalMode: apiKeys.approvalMode,
   dailyWriteLimit: apiKeys.dailyWriteLimit,
+  expiresAt: apiKeys.expiresAt,
 };
 
 type Reader = Pick<Db, "select">;
@@ -118,12 +120,15 @@ export type CreateKeyAsInput = {
   scopes: readonly string[];
   approvalMode?: string | undefined;
   dailyWriteLimit?: number | null | undefined;
+  // The time the new key stops working (D-118). Leave it out for a key that does not expire.
+  expiresAt?: Date | undefined;
 };
 
 // Makes a key for the caller's account (D-100). Needs `keys:write`. The new key can have only the
 // scopes of the caller, never `keys:write`, and no more freedom than the caller: a caller that
 // cannot ask for approval makes keys that cannot, and a caller with a daily limit makes keys with
-// a limit that is not higher. The secret is in the answer once. It is not saved and not logged.
+// a limit that is not higher, and a caller that stops working at a time makes keys that stop then
+// or sooner (D-118). The secret is in the answer once. It is not saved and not logged.
 export async function createKeyAs(
   db: Db,
   caller: KeyCaller,
@@ -173,6 +178,26 @@ export async function createKeyAs(
     );
   }
 
+  const expiresAt = input.expiresAt;
+  if (expiresAt !== undefined && expiresAt.getTime() <= Date.now()) {
+    return fail(
+      "invalid_key_expiry",
+      "The time for the key to stop must be in the future. Leave it out for a key that does not expire.",
+      "expiresAt",
+    );
+  }
+  const callerStops = caller.expiresAt ?? null;
+  if (
+    callerStops !== null &&
+    (expiresAt === undefined || expiresAt.getTime() > callerStops.getTime())
+  ) {
+    return fail(
+      "invalid_key_expiry",
+      `This key stops working at ${callerStops.toISOString()}. A key that it makes must stop then or sooner. Give an expiresAt that is not later.`,
+      "expiresAt",
+    );
+  }
+
   return createApiKey(db, {
     accountId: caller.accountId,
     actor: { type: "key", id: caller.keyId },
@@ -180,6 +205,7 @@ export async function createKeyAs(
     scopes: asked,
     approvalMode: controls.approvalMode,
     dailyWriteLimit: controls.dailyWriteLimit,
+    expiresAt,
   });
 }
 
@@ -416,6 +442,8 @@ export async function rotateKeyAs(
     scopes: old.scopes.filter((scope) => (API_KEY_SCOPES as readonly string[]).includes(scope)),
     approvalMode: old.approvalMode,
     dailyWriteLimit: old.dailyWriteLimit,
+    // A caller that stops working can make only keys that stop then or sooner (D-118).
+    expiresAt: caller.expiresAt ?? undefined,
   });
   if (!made.ok) return made;
 
@@ -465,4 +493,131 @@ export async function rotateKeyAs(
     key: made.key,
     replaced: { id: old.id, status: "expiring", expiresAt: stopAt },
   };
+}
+
+export type ChangeKeySettingsInput = {
+  keyId: string;
+  // A new name for the key.
+  name?: string | undefined;
+  // A time for the key to stop working. It must be in the future, and it can only move closer.
+  expiresAt?: Date | undefined;
+};
+
+// Renames a key, or sets an earlier time for it to stop working (D-118). Needs `keys:write`. A key
+// can change itself or any other key of the account. A key can only make a key safer here: a stop
+// time can be set and can move closer, never later and never away, and the scopes and the limits
+// stay as they are. Only a person changes the limits (`updateKeyControlsAs`). A revoked key, or a
+// key that has already stopped, cannot be changed. Nothing is written, and nothing is logged, when
+// nothing changes. Counts toward the daily limit of the calling key.
+export async function changeKeyAs(
+  db: Db,
+  caller: KeyCaller,
+  input: ChangeKeySettingsInput,
+): Promise<ChangeKeyResult> {
+  if (!caller.scopes.includes("keys:write")) return needScope();
+  if (!KEY_ID.test(input.keyId)) return notFound();
+  const stopped = await checkWriteLimit(db, caller);
+  if (stopped) return { ok: false, error: stopped };
+
+  const name = input.name === undefined ? undefined : input.name.trim();
+  if (name !== undefined && (name.length === 0 || name.length > NAME_MAX_LENGTH)) {
+    return fail(
+      "invalid_key_name",
+      `The key name must be 1 to ${NAME_MAX_LENGTH} characters. Fix it and try again.`,
+      "name",
+    );
+  }
+  const now = new Date();
+  const until = input.expiresAt;
+  if (until !== undefined && until.getTime() <= now.getTime()) {
+    return fail(
+      "invalid_key_expiry",
+      "The time for the key to stop must be in the future. To stop the key now, revoke it.",
+      "expiresAt",
+    );
+  }
+
+  const { accountId } = caller;
+  const before = await readKey(db, accountId, input.keyId);
+  if (!before) return notFound();
+  if (before.revokedAt !== null || (before.expiresAt !== null && before.expiresAt <= now)) {
+    return fail(
+      "key_not_active",
+      "This key is revoked or has expired, so it cannot be changed. Make a new key instead.",
+      "id",
+    );
+  }
+  if (until !== undefined && before.expiresAt !== null && until > before.expiresAt) {
+    return fail(
+      "invalid_key_expiry",
+      `This key already stops at ${before.expiresAt.toISOString()}. The stop time can only move closer. Give an earlier time.`,
+      "expiresAt",
+    );
+  }
+
+  const renames = name !== undefined && name !== before.name;
+  const shortens =
+    until !== undefined &&
+    (before.expiresAt === null || until.getTime() < before.expiresAt.getTime());
+  if (!renames && !shortens) return { ok: true, changed: false, key: before };
+
+  const changed = await db.transaction(async (tx) => {
+    let wrote = false;
+    if (renames) {
+      const [row] = await tx
+        .update(apiKeys)
+        .set({ name })
+        .where(
+          and(
+            eq(apiKeys.accountId, accountId),
+            eq(apiKeys.id, input.keyId),
+            isNull(apiKeys.revokedAt),
+          ),
+        )
+        .returning({ id: apiKeys.id });
+      if (row) {
+        await tx.insert(activityLogEntries).values({
+          accountId,
+          actorType: "key",
+          actorId: caller.keyId,
+          action: "api_key.renamed",
+          targetType: "api_key",
+          targetId: input.keyId,
+        });
+        wrote = true;
+      }
+    }
+    if (shortens) {
+      const [row] = await tx
+        .update(apiKeys)
+        .set({ expiresAt: until })
+        .where(
+          and(
+            eq(apiKeys.accountId, accountId),
+            eq(apiKeys.id, input.keyId),
+            isNull(apiKeys.revokedAt),
+            or(
+              isNull(apiKeys.expiresAt),
+              sql`${apiKeys.expiresAt} > ${until.toISOString()}::timestamptz`,
+            ),
+          ),
+        )
+        .returning({ id: apiKeys.id });
+      if (row) {
+        await tx.insert(activityLogEntries).values({
+          accountId,
+          actorType: "key",
+          actorId: caller.keyId,
+          action: "api_key.expiry_set",
+          targetType: "api_key",
+          targetId: input.keyId,
+        });
+        wrote = true;
+      }
+    }
+    return wrote;
+  });
+  const key = await readKey(db, accountId, input.keyId);
+  if (!key) return notFound();
+  return { ok: true, changed, key };
 }

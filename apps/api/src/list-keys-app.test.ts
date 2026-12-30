@@ -37,6 +37,7 @@ const entry: KeyRead = {
   pausedAt: null,
   approvalMode: "pending_approval",
   dailyWriteLimit: null,
+  expiresAt: null,
 };
 const entryJson = {
   id: "key_abcdefghijklmnopqrstuvwx",
@@ -48,6 +49,7 @@ const entryJson = {
   pausedAt: null,
   approvalMode: "pending_approval",
   dailyWriteLimit: null,
+  expiresAt: null,
 };
 
 type Fakes = {
@@ -218,6 +220,9 @@ function makeFakes(options: { caller?: KeyCaller; listKeys?: AppDeps["listKeys"]
     },
     rotateKey: async () => {
       throw new Error("The route should not call rotateKey.");
+    },
+    changeKey: async () => {
+      throw new Error("The route should not call changeKey.");
     },
     listKeys:
       options.listKeys ??

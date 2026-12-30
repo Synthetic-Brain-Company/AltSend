@@ -26,6 +26,9 @@ const PREFIX: Record<string, string> = {
 
 const BODIES: Record<string, unknown> = {
   "POST /v1/emails": { from: "a@example.com", to: "b@example.com", subject: "Hi", text: "Hi" },
+  "POST /v1/emails/batch": {
+    emails: [{ from: "a@example.com", to: "b@example.com", subject: "Hi", text: "Hi" }],
+  },
   "POST /v1/contacts": { email: "a@example.com" },
   "POST /v1/contacts/import": { contacts: [{ email: "a@example.com" }] },
   "POST /v1/contacts/unsubscribe": { contactIds: [`ctc_${UUID}`] },
@@ -35,6 +38,7 @@ const BODIES: Record<string, unknown> = {
   "PATCH /v1/senders/{id}": { fromName: "A" },
   "POST /v1/domains": { name: "example.com" },
   "POST /v1/keys": { name: "A", scopes: ["emails:read"] },
+  "PATCH /v1/keys/{id}": { name: "A" },
   "POST /v1/keys/{id}/rotate": {},
   "POST /v1/broadcasts": { name: "A", senderId: `snd_${UUID}`, subject: "Hi", bodyText: "Hi" },
   "PATCH /v1/broadcasts/{id}": { name: "A" },
@@ -194,6 +198,7 @@ function coreResult(route: ContractRoute, status: number, body: AnswerBody): obj
     renameList: "list",
     revokeKey: "key",
     pauseKey: "key",
+    changeKey: "key",
   };
   const thing = made[route.deps];
   if (thing) return { ...flags, [thing]: rest };
@@ -210,7 +215,8 @@ function coreResult(route: ContractRoute, status: number, body: AnswerBody): obj
   }
   switch (route.deps) {
     case "send":
-      return { messageId: id, contactId: "x", duplicate: body.duplicate };
+      // A batch has no ID of its own: each email in it gets one.
+      return { messageId: id ?? "x", contactId: "x", duplicate: body.duplicate ?? false };
     case "getStreams":
       return { streams: body.data };
     case "addDomain":

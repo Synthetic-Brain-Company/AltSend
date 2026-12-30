@@ -23,6 +23,9 @@ export type KeyRead = {
   pausedAt: Date | null;
   approvalMode: "pending_approval" | "blocked";
   dailyWriteLimit: number | null;
+  // The time the key stops working (D-118), or null for a key that does not expire. A key that
+  // was rotated with a time for the old key to stop has it too (D-117).
+  expiresAt: Date | null;
 };
 
 export type ListKeysInput = {
@@ -75,6 +78,7 @@ export async function listKeysAs(
       pausedAt: apiKeys.pausedAt,
       approvalMode: apiKeys.approvalMode,
       dailyWriteLimit: apiKeys.dailyWriteLimit,
+      expiresAt: apiKeys.expiresAt,
       createdAtText: timeText(apiKeys.createdAt),
     })
     .from(apiKeys)
@@ -141,6 +145,7 @@ export async function getKeyAs(
       pausedAt: apiKeys.pausedAt,
       approvalMode: apiKeys.approvalMode,
       dailyWriteLimit: apiKeys.dailyWriteLimit,
+      expiresAt: apiKeys.expiresAt,
     })
     .from(apiKeys)
     .where(and(eq(apiKeys.accountId, caller.accountId), eq(apiKeys.id, input.keyId)));
