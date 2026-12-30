@@ -1965,15 +1965,20 @@ Shows how a broadcast will read (D-116). Scope: `broadcasts:read`. It only reads
   "subject": "What is new in December",
   "text": "Hello. Here is the news.",
   "html": "<p>Hello.</p>",
+  "footer": {
+    "text": "--\nYou get this email because you agreed to hear from the sender.\nUnsubscribe: [unsubscribe link]\n",
+    "html": "<div style=\"...\">...<a href=\"[unsubscribe link]\">Unsubscribe</a>...</div>"
+  },
   "senderDomainVerified": true,
   "problems": []
 }
 ```
 
 - `from` is the sender of the broadcast. `html` is `null` when the draft has only text.
+- `footer` is what every email of the send gets at its end (D-120): a line about why the person gets the email, and the unsubscribe link. In the preview the link is the placeholder `[unsubscribe link]`, because each email gets its own. `footer.html` is `null` when the broadcast has no HTML. `text` and `html` above are the words as saved, **without** the footer.
 - `senderDomainVerified` is `false` when the domain of the sender is not verified. A send needs it to be, so fix this before you ask for approval.
 - `problems` is empty when the email can be built. If not, each entry has a `code` (for example `invalid_subject`), a `field` and a fixed `message`. The message never holds a word of the email. Fix the field and read the preview again.
-- **The unsubscribe link is not in the preview.** Every marketing email gets its own one-click unsubscribe link and the two `List-Unsubscribe` headers when it is sent. They depend on the address of each reader, so no one link can stand for them.
+- **The real unsubscribe link is not in the preview.** Every marketing email gets its own one-click unsubscribe link, the two `List-Unsubscribe` headers and the visible footer when it is sent. The link depends on the address of each reader, so no one link can stand for them.
 
 **Errors:** `401 invalid_key`, `403 missing_scope` (no `broadcasts:read`, checked before the ID), `404 broadcast_not_found` (the same rules as above), `500 internal_error`.
 

@@ -4,6 +4,25 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 120: A visible unsubscribe link in every marketing email (branch `feat/unsubscribe-footer`)
+
+**Date:** 2026-12-30
+**Scope:** The third of five pieces that Mridu asked for with "Pick next five" after PR 119 was merged. It starts from the branch of piece 2 (`feat/batch-send`). Merge them in order, each with a merge commit.
+**Done:**
+- `packages/email/src/footer.ts`: the footer (text and HTML), and `mime.ts` adds it whenever it adds the `List-Unsubscribe` headers.
+- `packages/core/src/broadcast-tools.ts`: the preview has a `footer` field, with a placeholder for the link.
+- Tests: footer unit tests (17), a database test for the HTML part, a preview test, a source scan (7).
+- Docs: `docs/API.md` and D-120.
+
+**Test strength:** 34 deliberate bugs were put into the new code, one at a time. All 34 were caught (all by the plain tests).
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests changed on purpose:** the exact words of a sent marketing email (`deliver-marketing.db.test.ts`, `marketing-queue.workers.test.ts`) and the exact shape of a preview (three tests). `tests/safeguards/marketing-delivery.test.ts` was not changed. See D-120.
+**Decisions:** D-120 (Proposed). Three open questions.
+**Mridu must do:** nothing for deploy.
+
+---
+
 ## Session 119: Batch send and a broadcast link on emails (branch `feat/batch-send`)
 
 **Date:** 2026-12-30

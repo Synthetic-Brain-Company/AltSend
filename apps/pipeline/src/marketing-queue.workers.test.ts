@@ -322,7 +322,10 @@ describe("the marketing queue", () => {
       ).toBe(job.messageId);
       expect(mime).toContain("From: Example News <news@");
       const encodedBody = mime.split("\r\n\r\n")[1] ?? "";
-      expect(atob(encodedBody.replace(/\s+/g, ""))).toBe("Hello from the marketing queue test.");
+      // The words, then the visible footer with the same link as the header (D-120).
+      expect(atob(encodedBody.replace(/\s+/g, ""))).toBe(
+        `Hello from the marketing queue test.\n\n--\nYou get this email because you agreed to hear from the sender.\nUnsubscribe: https://links.example.com/unsubscribe/${link?.[1]}\n`,
+      );
       expect(await rowOf(job.messageId)).toMatchObject({
         status: "sent",
         sesMessageId: "ses-example-message",

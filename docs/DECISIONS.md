@@ -2,6 +2,44 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-120: A visible unsubscribe link in every marketing email
+
+**Date:** 2026-12-30
+**Status:** Proposed. Third of five pieces that Mridu asked for with "Pick next five" (the second round of that kind after PR 119). It starts from the branch of piece 2 (D-119).
+
+**Why.** Every marketing email has the one-click headers (`List-Unsubscribe`, `List-Unsubscribe-Post`). Gmail and Apple Mail show an "Unsubscribe" button from them. Other mail apps do not, and a person who cannot find a way out presses "spam" instead. A complaint blocks all mail from that sender and pushes the complaint rate toward the auto-pause line (0.08%). Until now the words of a broadcast were sent as the maker wrote them, so a maker who forgot a link had no link in the words. This was question 1 of D-106.
+
+**What it does**
+- **A footer is added to every marketing email**, to the text part and to the HTML part. It says why the person gets the email and gives the same unsubscribe link as the header. The text is: "You get this email because you agreed to hear from the sender." then "Unsubscribe: <link>".
+- **It is added in the mail builder**, in the same place as the two headers. So an email with the headers always has the footer, and no door can have one without the other. The delivery job is unchanged: it gives the builder the words as saved.
+- **It is never saved.** The broadcast keeps only what its maker wrote. The footer is built for each email when it is sent. A retry builds the same email.
+- **`GET /v1/broadcasts/{id}/preview` has a new field, `footer`**, so a person who is asked to approve a send can read all of it. The link in the preview is the placeholder `[unsubscribe link]`. `text` and `html` of the preview are unchanged: they are the words as saved.
+- A transactional email gets no footer, because the builder adds it only when a link is given and transactional mail passes none.
+- No migration, no new package, no new setting.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** Nothing here sends. The preview only reads. The footer cannot be changed or removed by a key: it has no field in any route. The person who approves can read it in the preview.
+- **Transactional mail is never held.** The footer touches only the marketing path. A scan test checks that the transactional builder call passes no link, so it has no footer.
+- The link in the HTML is escaped, so a link cannot close the attribute or add a tag. A unit test and a scan test check it.
+- The preview never holds a real link, and the delivery job never builds a footer itself (a scan test).
+
+**Known limits**
+- The footer is in English and has fixed words and style. A maker cannot change its words, its place or its look, and cannot add the link in another place of the words. That would be a new setting.
+- A broadcast that already has its own "unsubscribe" link in the words gets two links. Both work.
+- The footer is added after the maker's HTML, before the last `</body>`. For a layout that sets a fixed width or a dark background, the footer may not match. It has its own grey (#666666 on white, 5.7 to 1) and does not change with a dark mode.
+- The text footer adds about 130 characters. It does not change how long the email can be (there is no length limit on a broadcast yet).
+
+**Existing tests changed on purpose (all for the footer, no check weakened).**
+- `packages/core/src/deliver-marketing.db.test.ts`: the words of a sent email were exactly the saved text. They are now exactly the saved text, a blank line, and the footer with the real link. It also has a new test for the HTML part.
+- `apps/pipeline/src/marketing-queue.workers.test.ts`: the same exact check, with the link read back from the header.
+- `packages/core/src/broadcast-tools.db.test.ts` and `apps/api/src/broadcast-tools.workers.test.ts` and `broadcast-tools-app.test.ts`: the exact shape of a preview now has `footer`.
+- `tests/safeguards/marketing-delivery.test.ts` was **not** changed. The delivery job still builds the email with `unsubscribe: { url: await deps.unsubscribeUrl(messageId) }`, and nothing else builds a marketing email.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should a maker be able to turn the footer off or write their own words for it? Default: no. A link in the words is part of the safeguards, not a style choice.
+2. Should the footer also name the sender (for example "from Example News")? Default: no, the sender is already in the From line.
+3. Should the words of the footer be a setting (for other languages)? Default: English, fixed, until there is a customer who needs another.
+
 ## D-119: Send many emails in one call, and a broadcast link on every email
 
 **Date:** 2026-12-30
