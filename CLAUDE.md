@@ -81,7 +81,8 @@ Proposed. Phase 0 creates it. Change this map in the same PR that changes the la
 apps/       api  pipeline  edge  dashboard  site
 packages/   core  db  ids  auth  email  safeguards  billing  agents  mcp  ui
 infra/      OpenTofu for AWS (SES, EventBridge)
-tests/      e2e  access  approval  safeguards  fixtures  deploy
+tests/      e2e  access  approval  safeguards  fixtures  deploy  contract
+contract/   facts about the API for the docs site, built by `pnpm contract:build` (D-120)
 docs/       PRD ARCHITECTURE API AI_AGENTS BILLING DELIVERABILITY SAFEGUARDS SECURITY SCREENS
             DEPLOYMENT TESTING RUNBOOKS GLOSSARY DECISIONS ROADMAP SESSION_LOG
 DESIGN.md   design system

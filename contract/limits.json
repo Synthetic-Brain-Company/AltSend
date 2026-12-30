@@ -1,0 +1,28 @@
+{
+  "pageSize": {
+    "default": 20,
+    "max": 100
+  },
+  "emailAddressLength": 254,
+  "idempotencyKeyLength": 255,
+  "keyNameLength": 100,
+  "keyDailyWriteLimitMax": 1000000,
+  "contactsPerImport": 10000,
+  "importContactsWithoutApproval": 1000,
+  "addressesPerBulkCall": 500,
+  "contactsPerListAdd": 1000,
+  "consentNoteLength": 500,
+  "listNameLength": 100,
+  "broadcastNameLength": 100,
+  "broadcastSubjectLength": 200,
+  "broadcastTextLength": 100000,
+  "broadcastHtmlLength": 200000,
+  "statsWindowDays": 92,
+  "autoPause": {
+    "maxBounceRatePerSend": 0.04,
+    "maxComplaintRate": 0.0008,
+    "minSample": 1000,
+    "minBounceSample": 200,
+    "bounceWindow": 500
+  }
+}

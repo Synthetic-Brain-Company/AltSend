@@ -1,0 +1,76 @@
+{
+  "scopes": [
+    {
+      "scope": "emails:send",
+      "allows": "Send transactional email."
+    },
+    {
+      "scope": "emails:read",
+      "allows": "Read emails, events, streams and counts."
+    },
+    {
+      "scope": "contacts:read",
+      "allows": "Read contacts, consent records and suppressed addresses."
+    },
+    {
+      "scope": "domains:read",
+      "allows": "Read sending domains, their DNS records and senders."
+    },
+    {
+      "scope": "activity:read",
+      "allows": "Read the activity log."
+    },
+    {
+      "scope": "keys:read",
+      "allows": "Read the API keys of the account."
+    },
+    {
+      "scope": "contacts:write",
+      "allows": "Add, import, unsubscribe and block addresses."
+    },
+    {
+      "scope": "contacts:subscribe",
+      "allows": "Record that a person agreed to get marketing mail."
+    },
+    {
+      "scope": "approvals:read",
+      "allows": "Read approval requests, and take back its own."
+    },
+    {
+      "scope": "domains:write",
+      "allows": "Add, verify and remove sending domains and senders."
+    },
+    {
+      "scope": "keys:write",
+      "allows": "Make, swap, pause and revoke API keys."
+    },
+    {
+      "scope": "broadcasts:read",
+      "allows": "Read broadcasts, previews and results."
+    },
+    {
+      "scope": "broadcasts:write",
+      "allows": "Prepare broadcasts and ask for approval. It sends nothing."
+    },
+    {
+      "scope": "contacts:delete",
+      "allows": "Ask to delete a contact."
+    },
+    {
+      "scope": "lists:read",
+      "allows": "Read lists and who is on them."
+    },
+    {
+      "scope": "lists:write",
+      "allows": "Make and change lists."
+    },
+    {
+      "scope": "usage:read",
+      "allows": "Read how many active contacts and emails the account has."
+    },
+    {
+      "scope": "broadcasts:send",
+      "allows": "Send a broadcast that a person approved."
+    }
+  ]
+}

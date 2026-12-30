@@ -1,3 +1,8 @@
+// The public limits, for the contract bundle of the docs (D-120).
+export {
+  DEFAULT_AUTO_PAUSE_RATES,
+  DEFAULT_AUTO_PAUSE_SAMPLES,
+} from "@altsend/safeguards";
 export {
   type BulkAddressResult,
   blockAddressesAs,
@@ -25,6 +30,7 @@ export {
   type KeyCaller,
   MAX_DAILY_WRITE_LIMIT,
   mayAskApproval,
+  NAME_MAX_LENGTH as MAX_KEY_NAME_LENGTH,
   type RevokeApiKeyResult,
   revokeApiKey,
 } from "./api-keys.js";
@@ -168,7 +174,7 @@ export {
   type VerifyDomainResult,
   verifyDomainAs,
 } from "./domain-setup.js";
-export { domainOf, normalizeEmail } from "./email.js";
+export { domainOf, MAX_EMAIL_LENGTH, normalizeEmail } from "./email.js";
 export { type ActiveStream, findActiveStreams } from "./find-active-streams.js";
 export { type GetMessageResult, getMessageAs, type MessageView } from "./get-message.js";
 export {

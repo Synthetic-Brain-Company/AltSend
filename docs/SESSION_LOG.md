@@ -4,6 +4,27 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 120: A facts file about the API (branch `feat/api-contract`)
+
+**Date:** 2026-12-30
+**Scope:** "Make the API facts file", for the docs repo `altsend-docs`. Sessions 118 and 119 are on two branches that are still open.
+**Done:**
+- `apps/api/src/contract/`: a table of the 64 `/v1` routes, the answer shapes, the customer text, and the builder.
+- `contract/`: six built files. `pnpm contract:build`, `contract:check` and `contract:copy`.
+- `apps/api/src/app.ts`: the request rules are now exported. No route changed.
+- `packages/core`: two numbers and the auto-pause numbers are now exported. No behavior changed.
+- Tests: `apps/api/src/contract-app.test.ts` and `tests/contract/bundle.test.ts`.
+- Docs: D-120, one line in `docs/API.md`, the repo map in `CLAUDE.md`.
+
+**Checked:** `pnpm typecheck` 15 of 15 tasks. `pnpm lint` clean. `pnpm test` 3089 of 3089. `pnpm test:workers` 723 of 723. `pnpm test:db` 1664 of 1664. `wrangler deploy --dry-run` builds. I broke the table on purpose in seven ways (scope, second scope, error code, answer field, status, daily limit, path) and the tests caught each one.
+**Packages:** none. **Migrations:** none. **Workflow files:** none. **API changes:** none.
+**Decisions:** D-120 (Proposed).
+**Not done:** the job that sends the files to the docs repo after a deploy. The `planned` status for a route that must not be shown yet.
+**Mridu must do:** decide the merge order with the two open pull requests. Whichever goes in after this one must add its new routes to the table.
+**Status:** Complete
+
+---
+
 ## Session 117: Rotate an API key (branch `feat/key-rotation`)
 
 **Date:** 2026-12-29

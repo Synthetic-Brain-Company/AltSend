@@ -86,7 +86,7 @@ const SECRET_PREFIX = "sk_";
 const SECRET_BYTES = 32;
 // 32 random bytes in base64url are 43 characters.
 const SECRET_PATTERN = /^sk_[A-Za-z0-9_-]{43}$/;
-const NAME_MAX_LENGTH = 100;
+export const NAME_MAX_LENGTH = 100;
 
 function toBase64Url(bytes: Uint8Array): string {
   let text = "";
