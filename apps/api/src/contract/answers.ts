@@ -19,6 +19,9 @@ import {
   type MessageListItem,
   type MessageView,
   type PauseRead,
+  type SegmentCount,
+  type SegmentRead,
+  type SegmentSummary,
   type SenderRead,
   type StatsView,
   type StreamStatus,
@@ -207,6 +210,7 @@ const broadcastSummaryFields = {
   senderId: z.string(),
   subject: z.string(),
   listId: z.string().nullable(),
+  segmentId: z.string().nullable(),
   status: broadcastStatus,
   revision: count,
   createdAt: time,
@@ -234,6 +238,48 @@ export const templateFields = {
   bodyHtml: z.string().nullable(),
 };
 export const template = z.strictObject(templateFields);
+
+const segmentSummaryFields = {
+  id: z.string(),
+  name: z.string(),
+  createdAt: time,
+  updatedAt: time,
+};
+export const segmentSummary = z.strictObject(segmentSummaryFields);
+const segmentCondition = z.union([
+  z.strictObject({ type: z.literal("list"), listId: z.string() }),
+  z.strictObject({
+    type: z.literal("added"),
+    since: z.string().optional(),
+    until: z.string().optional(),
+  }),
+  z.strictObject({
+    type: z.literal("attribute"),
+    name: z.string(),
+    op: z.enum(["equals", "not_equals"]),
+    value: z.string(),
+  }),
+  z.strictObject({
+    type: z.literal("attribute"),
+    name: z.string(),
+    op: z.enum(["exists", "missing"]),
+  }),
+  z.strictObject({
+    type: z.literal("name"),
+    field: z.enum(["firstName", "lastName"]),
+    op: z.enum(["exists", "missing"]),
+  }),
+]);
+export const segmentFields = {
+  ...segmentSummaryFields,
+  rule: z.strictObject({ conditions: z.array(segmentCondition) }),
+};
+export const segment = z.strictObject(segmentFields);
+export const segmentCount = z.strictObject({
+  id: z.string(),
+  matching: count,
+  reachable: count,
+});
 
 export const broadcastResults = z.strictObject({
   id: z.string(),
@@ -333,6 +379,9 @@ export type AnswersMatchCore = AllTrue<
     Matches<typeof broadcast, BroadcastRead>,
     Matches<typeof templateSummary, TemplateSummary>,
     Matches<typeof template, TemplateRead>,
+    Matches<typeof segmentSummary, SegmentSummary>,
+    Matches<typeof segment, SegmentRead>,
+    Matches<typeof segmentCount, SegmentCount>,
     Matches<typeof broadcastResults, BroadcastResults>,
     Matches<typeof broadcastPreview, BroadcastPreview>,
     Matches<typeof list, ListSummary>,

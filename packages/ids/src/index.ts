@@ -11,6 +11,7 @@ export const ID_PREFIXES = [
   "tpl",
   "ctc",
   "lst",
+  "seg",
   "bct",
   "msg",
   "evt",

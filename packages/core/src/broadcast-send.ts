@@ -13,8 +13,9 @@ import {
 } from "@altsend/db";
 import { type KeyCaller, mayAskApproval } from "./api-keys.js";
 import { useApproval } from "./approvals.js";
-import { audienceCondition } from "./broadcasts.js";
+import { audienceCondition, audienceRule } from "./broadcasts.js";
 import { checkWriteLimit } from "./key-control.js";
+import { savedRule } from "./segment-rule.js";
 import type { ServiceError } from "./send-transactional.js";
 
 // Sends a broadcast that a person approved (D-105). This is the only code that makes the emails of
@@ -96,6 +97,7 @@ export async function sendBroadcastAs(
           senderId: broadcasts.senderId,
           subject: broadcasts.subject,
           listId: broadcasts.listId,
+          audienceRule: broadcasts.audienceRule,
         })
         .from(broadcasts)
         .where(and(eq(broadcasts.accountId, accountId), eq(broadcasts.id, input.broadcastId)))
@@ -166,7 +168,12 @@ export async function sendBroadcastAs(
       const people = await tx
         .select({ id: contacts.id })
         .from(contacts)
-        .where(audienceCondition(accountId, row.listId));
+        .where(
+          and(
+            audienceCondition(accountId, row.listId),
+            audienceRule(row.audienceRule == null ? null : savedRule(row.audienceRule)),
+          ),
+        );
       const messageIds: string[] = [];
       for (let start = 0; start < people.length; start += INSERT_CHUNK) {
         const saved = await tx

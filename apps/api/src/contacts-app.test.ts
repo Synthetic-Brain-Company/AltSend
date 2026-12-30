@@ -257,6 +257,21 @@ function makeFakes(
     updateTemplate: async () => {
       throw new Error("The route should not call updateTemplate.");
     },
+    createSegment: async () => {
+      throw new Error("The route should not call createSegment.");
+    },
+    listSegments: async () => {
+      throw new Error("The route should not call listSegments.");
+    },
+    getSegment: async () => {
+      throw new Error("The route should not call getSegment.");
+    },
+    updateSegment: async () => {
+      throw new Error("The route should not call updateSegment.");
+    },
+    countSegment: async () => {
+      throw new Error("The route should not call countSegment.");
+    },
   };
   return fakes;
 }

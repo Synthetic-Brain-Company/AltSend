@@ -28,6 +28,8 @@ export const API_KEY_SCOPES = [
   "broadcasts:send",
   "templates:read",
   "templates:write",
+  "segments:read",
+  "segments:write",
 ] as const;
 export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
 

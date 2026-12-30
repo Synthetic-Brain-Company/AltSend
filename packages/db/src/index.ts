@@ -35,6 +35,7 @@ export {
   listMembers,
   lists,
   messages,
+  segments,
   senderIdentities,
   streamPauses,
   suppressions,

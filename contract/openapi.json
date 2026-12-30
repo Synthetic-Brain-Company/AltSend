@@ -1305,7 +1305,8 @@
           "server_misconfigured",
           "invalid_request",
           "invalid_limit",
-          "invalid_cursor"
+          "invalid_cursor",
+          "segment_not_found"
         ],
         "parameters": [
           {
@@ -1342,6 +1343,15 @@
             "schema": {
               "type": "string",
               "pattern": "^lst_[0-9A-Za-z]{24}$"
+            }
+          },
+          {
+            "name": "segmentId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^seg_[0-9A-Za-z]{24}$"
             }
           },
           {
@@ -1457,6 +1467,16 @@
           },
           "403": {
             "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`segment_not_found`: There is no such segment in your account.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6621,7 +6641,9 @@
                           "usage:read",
                           "broadcasts:send",
                           "templates:read",
-                          "templates:write"
+                          "templates:write",
+                          "segments:read",
+                          "segments:write"
                         ]
                       }
                     },
@@ -7540,7 +7562,9 @@
                               "usage:read",
                               "broadcasts:send",
                               "templates:read",
-                              "templates:write"
+                              "templates:write",
+                              "segments:read",
+                              "segments:write"
                             ]
                           }
                         },
@@ -8217,7 +8241,8 @@
           "invalid_broadcast",
           "sender_not_found",
           "list_not_found",
-          "template_not_found"
+          "template_not_found",
+          "segment_not_found"
         ],
         "parameters": [
           {
@@ -8257,6 +8282,9 @@
                   "listId": {
                     "type": ["string", "null"]
                   },
+                  "segmentId": {
+                    "type": ["string", "null"]
+                  },
                   "templateId": {
                     "type": "string"
                   }
@@ -8290,6 +8318,9 @@
                     "listId": {
                       "type": ["string", "null"]
                     },
+                    "segmentId": {
+                      "type": ["string", "null"]
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -8321,6 +8352,7 @@
                     "senderId",
                     "subject",
                     "listId",
+                    "segmentId",
                     "status",
                     "revision",
                     "createdAt",
@@ -8355,6 +8387,9 @@
                     "listId": {
                       "type": ["string", "null"]
                     },
+                    "segmentId": {
+                      "type": ["string", "null"]
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -8386,6 +8421,7 @@
                     "senderId",
                     "subject",
                     "listId",
+                    "segmentId",
                     "status",
                     "revision",
                     "createdAt",
@@ -8429,7 +8465,7 @@
             }
           },
           "404": {
-            "description": "`sender_not_found`: No sender with this ID in your account. `list_not_found`: No list with this ID in your account. `template_not_found`: There is no such template in your account.",
+            "description": "`sender_not_found`: No sender with this ID in your account. `list_not_found`: No list with this ID in your account. `template_not_found`: There is no such template in your account. `segment_not_found`: There is no such segment in your account.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8580,6 +8616,9 @@
                           "listId": {
                             "type": ["string", "null"]
                           },
+                          "segmentId": {
+                            "type": ["string", "null"]
+                          },
                           "status": {
                             "type": "string",
                             "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -8602,6 +8641,7 @@
                           "senderId",
                           "subject",
                           "listId",
+                          "segmentId",
                           "status",
                           "revision",
                           "createdAt",
@@ -8640,6 +8680,1069 @@
           },
           "403": {
             "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/segments": {
+      "post": {
+        "operationId": "createSegment",
+        "summary": "Save a segment: a rule for who a broadcast reaches.",
+        "tags": ["segments"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": ["segments:write"],
+        "x-altsend-errors": [
+          "invalid_key",
+          "key_expired",
+          "key_paused",
+          "missing_scope",
+          "internal_error",
+          "server_misconfigured",
+          "invalid_request",
+          "request_too_large",
+          "key_limit_reached",
+          "invalid_segment",
+          "list_not_found"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Send the same key again to make a safe retry. Visible characters, no spaces.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "rule": {
+                    "type": "object",
+                    "properties": {
+                      "conditions": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        }
+                      }
+                    },
+                    "required": ["conditions"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["name", "rule"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It was there already.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "rule": {
+                      "type": "object",
+                      "properties": {
+                        "conditions": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "list"
+                                  },
+                                  "listId": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["type", "listId"]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "added"
+                                  },
+                                  "since": {
+                                    "type": "string"
+                                  },
+                                  "until": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["type"]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "attribute"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "op": {
+                                    "type": "string",
+                                    "enum": ["equals", "not_equals"]
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["type", "name", "op", "value"]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "attribute"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "op": {
+                                    "type": "string",
+                                    "enum": ["exists", "missing"]
+                                  }
+                                },
+                                "required": ["type", "name", "op"]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "name"
+                                  },
+                                  "field": {
+                                    "type": "string",
+                                    "enum": ["firstName", "lastName"]
+                                  },
+                                  "op": {
+                                    "type": "string",
+                                    "enum": ["exists", "missing"]
+                                  }
+                                },
+                                "required": ["type", "field", "op"]
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "required": ["conditions"]
+                    },
+                    "created": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["id", "name", "createdAt", "updatedAt", "rule", "created"]
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "It was made now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "rule": {
+                      "type": "object",
+                      "properties": {
+                        "conditions": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "list"
+                                  },
+                                  "listId": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["type", "listId"]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "added"
+                                  },
+                                  "since": {
+                                    "type": "string"
+                                  },
+                                  "until": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["type"]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "attribute"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "op": {
+                                    "type": "string",
+                                    "enum": ["equals", "not_equals"]
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["type", "name", "op", "value"]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "attribute"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "op": {
+                                    "type": "string",
+                                    "enum": ["exists", "missing"]
+                                  }
+                                },
+                                "required": ["type", "name", "op"]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "name"
+                                  },
+                                  "field": {
+                                    "type": "string",
+                                    "enum": ["firstName", "lastName"]
+                                  },
+                                  "op": {
+                                    "type": "string",
+                                    "enum": ["exists", "missing"]
+                                  }
+                                },
+                                "required": ["type", "field", "op"]
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "required": ["conditions"]
+                    },
+                    "created": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["id", "name", "createdAt", "updatedAt", "rule", "created"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not in the right shape. `invalid_segment`: The segment is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`list_not_found`: No list with this ID in your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`request_too_large`: The request body is too big.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`key_limit_reached`: The key used all of its changes for today.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "listSegments",
+        "summary": "List segments, newest first.",
+        "tags": ["segments"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": ["segments:read"],
+        "x-altsend-errors": [
+          "invalid_key",
+          "key_expired",
+          "key_paused",
+          "missing_scope",
+          "internal_error",
+          "server_misconfigured",
+          "invalid_request",
+          "invalid_limit",
+          "invalid_cursor"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,4}$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "updatedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": ["id", "name", "createdAt", "updatedAt"]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": ["string", "null"]
+                    }
+                  },
+                  "required": ["data", "nextCursor"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not in the right shape. `invalid_limit`: The page size is out of range. `invalid_cursor`: The cursor is not one that we gave you.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/segments/{id}": {
+      "get": {
+        "operationId": "getSegment",
+        "summary": "Read one segment, with its rule.",
+        "tags": ["segments"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": ["segments:read"],
+        "x-altsend-errors": [
+          "invalid_key",
+          "key_expired",
+          "key_paused",
+          "missing_scope",
+          "internal_error",
+          "server_misconfigured",
+          "segment_not_found"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "rule": {
+                      "type": "object",
+                      "properties": {
+                        "conditions": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "list"
+                                  },
+                                  "listId": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["type", "listId"]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "added"
+                                  },
+                                  "since": {
+                                    "type": "string"
+                                  },
+                                  "until": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["type"]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "attribute"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "op": {
+                                    "type": "string",
+                                    "enum": ["equals", "not_equals"]
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["type", "name", "op", "value"]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "attribute"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "op": {
+                                    "type": "string",
+                                    "enum": ["exists", "missing"]
+                                  }
+                                },
+                                "required": ["type", "name", "op"]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "name"
+                                  },
+                                  "field": {
+                                    "type": "string",
+                                    "enum": ["firstName", "lastName"]
+                                  },
+                                  "op": {
+                                    "type": "string",
+                                    "enum": ["exists", "missing"]
+                                  }
+                                },
+                                "required": ["type", "field", "op"]
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "required": ["conditions"]
+                    }
+                  },
+                  "required": ["id", "name", "createdAt", "updatedAt", "rule"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`segment_not_found`: There is no such segment in your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateSegment",
+        "summary": "Change a segment.",
+        "tags": ["segments"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": ["segments:write"],
+        "x-altsend-errors": [
+          "invalid_key",
+          "key_expired",
+          "key_paused",
+          "missing_scope",
+          "internal_error",
+          "server_misconfigured",
+          "invalid_request",
+          "request_too_large",
+          "key_limit_reached",
+          "segment_not_found",
+          "invalid_segment",
+          "list_not_found"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "rule": {
+                    "type": "object",
+                    "properties": {
+                      "conditions": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        }
+                      }
+                    },
+                    "required": ["conditions"],
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "updatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "rule": {
+                      "type": "object",
+                      "properties": {
+                        "conditions": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "list"
+                                  },
+                                  "listId": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["type", "listId"]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "added"
+                                  },
+                                  "since": {
+                                    "type": "string"
+                                  },
+                                  "until": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["type"]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "attribute"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "op": {
+                                    "type": "string",
+                                    "enum": ["equals", "not_equals"]
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": ["type", "name", "op", "value"]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "attribute"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "op": {
+                                    "type": "string",
+                                    "enum": ["exists", "missing"]
+                                  }
+                                },
+                                "required": ["type", "name", "op"]
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "const": "name"
+                                  },
+                                  "field": {
+                                    "type": "string",
+                                    "enum": ["firstName", "lastName"]
+                                  },
+                                  "op": {
+                                    "type": "string",
+                                    "enum": ["exists", "missing"]
+                                  }
+                                },
+                                "required": ["type", "field", "op"]
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "required": ["conditions"]
+                    },
+                    "changed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["id", "name", "createdAt", "updatedAt", "rule", "changed"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not in the right shape. `invalid_segment`: The segment is not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`segment_not_found`: There is no such segment in your account. `list_not_found`: No list with this ID in your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`request_too_large`: The request body is too big.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`key_limit_reached`: The key used all of its changes for today.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/segments/{id}/count": {
+      "get": {
+        "operationId": "countSegment",
+        "summary": "Count who is in a segment today: how many match, and how many a broadcast would reach.",
+        "tags": ["segments"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": ["segments:read"],
+        "x-altsend-errors": [
+          "invalid_key",
+          "key_expired",
+          "key_paused",
+          "missing_scope",
+          "internal_error",
+          "server_misconfigured",
+          "segment_not_found"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "matching": {
+                      "type": "integer"
+                    },
+                    "reachable": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": ["id", "matching", "reachable"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`segment_not_found`: There is no such segment in your account.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9339,6 +10442,9 @@
                     "listId": {
                       "type": ["string", "null"]
                     },
+                    "segmentId": {
+                      "type": ["string", "null"]
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -9367,6 +10473,7 @@
                     "senderId",
                     "subject",
                     "listId",
+                    "segmentId",
                     "status",
                     "revision",
                     "createdAt",
@@ -9440,7 +10547,8 @@
           "broadcast_not_draft",
           "invalid_broadcast",
           "sender_not_found",
-          "list_not_found"
+          "list_not_found",
+          "segment_not_found"
         ],
         "parameters": [
           {
@@ -9476,6 +10584,9 @@
                   },
                   "listId": {
                     "type": ["string", "null"]
+                  },
+                  "segmentId": {
+                    "type": ["string", "null"]
                   }
                 },
                 "additionalProperties": false
@@ -9504,6 +10615,9 @@
                       "type": "string"
                     },
                     "listId": {
+                      "type": ["string", "null"]
+                    },
+                    "segmentId": {
                       "type": ["string", "null"]
                     },
                     "status": {
@@ -9537,6 +10651,7 @@
                     "senderId",
                     "subject",
                     "listId",
+                    "segmentId",
                     "status",
                     "revision",
                     "createdAt",
@@ -9580,7 +10695,7 @@
             }
           },
           "404": {
-            "description": "`broadcast_not_found`: No broadcast with this ID in your account. `sender_not_found`: No sender with this ID in your account. `list_not_found`: No list with this ID in your account.",
+            "description": "`broadcast_not_found`: No broadcast with this ID in your account. `sender_not_found`: No sender with this ID in your account. `list_not_found`: No list with this ID in your account. `segment_not_found`: There is no such segment in your account.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9681,6 +10796,9 @@
                     "listId": {
                       "type": ["string", "null"]
                     },
+                    "segmentId": {
+                      "type": ["string", "null"]
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -9712,6 +10830,7 @@
                     "senderId",
                     "subject",
                     "listId",
+                    "segmentId",
                     "status",
                     "revision",
                     "createdAt",
@@ -10215,6 +11334,9 @@
                     "listId": {
                       "type": ["string", "null"]
                     },
+                    "segmentId": {
+                      "type": ["string", "null"]
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -10246,6 +11368,7 @@
                     "senderId",
                     "subject",
                     "listId",
+                    "segmentId",
                     "status",
                     "revision",
                     "createdAt",
@@ -10280,6 +11403,9 @@
                     "listId": {
                       "type": ["string", "null"]
                     },
+                    "segmentId": {
+                      "type": ["string", "null"]
+                    },
                     "status": {
                       "type": "string",
                       "enum": ["draft", "discarded", "sending", "sent", "cancelled"]
@@ -10311,6 +11437,7 @@
                     "senderId",
                     "subject",
                     "listId",
+                    "segmentId",
                     "status",
                     "revision",
                     "createdAt",

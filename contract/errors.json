@@ -91,6 +91,18 @@
       "action": "Check the ID. List your templates to see them."
     },
     {
+      "code": "invalid_segment",
+      "status": 400,
+      "meaning": "The segment is not valid.",
+      "action": "Check the name and the rule. A rule has 1 to 10 conditions, and a contact must meet all of them."
+    },
+    {
+      "code": "segment_not_found",
+      "status": 404,
+      "meaning": "There is no such segment in your account.",
+      "action": "Check the ID. List your segments to see them."
+    },
+    {
       "code": "invalid_event",
       "status": 400,
       "meaning": "The event is not valid.",

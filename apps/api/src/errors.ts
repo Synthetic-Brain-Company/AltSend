@@ -33,6 +33,8 @@ const STATUS: Record<ApiErrorCode, number> = {
   invalid_template: 400,
   invalid_template_values: 400,
   template_not_found: 404,
+  invalid_segment: 400,
+  segment_not_found: 404,
   invalid_from_name: 400,
   invalid_cursor: 400,
   invalid_limit: 400,

@@ -4,7 +4,6 @@ import {
   type broadcastStatus,
   broadcasts,
   contacts,
-  count,
   type Db,
   desc,
   domains,
@@ -20,8 +19,10 @@ import { type KeyCaller, mayAskApproval } from "./api-keys.js";
 import { openApproval } from "./approvals.js";
 import { encodeCursor, readPage, timeText } from "./cursor.js";
 import { checkWriteLimit } from "./key-control.js";
+import { loadSegment } from "./load-segment.js";
 import { loadTemplate } from "./load-template.js";
 import { placeholderMessage } from "./placeholders.js";
+import { ruleCondition, type SegmentRule, sameRule, savedRule } from "./segment-rule.js";
 import type { ServiceError } from "./send-transactional.js";
 
 // Broadcast drafts (D-101). An agent or a key prepares a marketing email here. Nothing in this
@@ -42,6 +43,7 @@ export const MAX_BROADCAST_HTML_LENGTH = 200_000;
 const BROADCAST_ID = /^bct_[0-9A-Za-z]{24}$/;
 const SENDER_ID = /^snd_[0-9A-Za-z]{24}$/;
 const LIST_ID = /^lst_[0-9A-Za-z]{24}$/;
+const SEGMENT_ID = /^seg_[0-9A-Za-z]{24}$/;
 // A control character (line break, tab, and so on) or a character that changes the text direction
 // (U+202A to U+202E and U+2066 to U+2069). A name and a subject are one plain line: a line break
 // in a subject would end the header in the email.
@@ -59,6 +61,9 @@ export type BroadcastSummary = {
   subject: string;
   // The list it goes to (D-103). `null` means every contact with a stored opt-in.
   listId: string | null;
+  // The segment it goes to (D-126), or `null`. The rule is copied into the draft when the segment
+  // is chosen, so a later change to the segment does not change who this draft reaches.
+  segmentId: string | null;
   status: BroadcastStatus;
   // Grows with every edit. An approval is for one revision.
   revision: number;
@@ -102,6 +107,12 @@ const noList = () =>
     "No list with this ID in your account. Check the ID and try again.",
     "listId",
   );
+const noSegment = () =>
+  fail(
+    "segment_not_found",
+    "No segment with this ID in your account. Check the ID and try again.",
+    "segmentId",
+  );
 const noSender = () =>
   fail(
     "sender_not_found",
@@ -115,6 +126,7 @@ const summaryColumns = {
   senderId: broadcasts.senderId,
   subject: broadcasts.subject,
   listId: broadcasts.listId,
+  segmentId: broadcasts.segmentId,
   status: broadcasts.status,
   revision: broadcasts.revision,
   createdAt: broadcasts.createdAt,
@@ -218,6 +230,9 @@ export type CreateBroadcastDraftInput = {
   templateId?: string | undefined;
   // The list it goes to (D-103). Leave it out for every contact with a stored opt-in.
   listId?: string | null | undefined;
+  // The segment it goes to (D-126). The draft gets a copy of the rule. It narrows the audience
+  // more: a contact must be on the list (if any), and meet every condition of the rule.
+  segmentId?: string | null | undefined;
   // A repeat of the same key in the same account gives the first draft.
   idempotencyKey?: string | undefined;
 };
@@ -324,6 +339,9 @@ export async function createBroadcastDraftAs(
   if (!sender) return noSender();
   const listId = input.listId ?? null;
   if (listId !== null && !(await listInAccount(db, accountId, listId))) return noList();
+  const segmentId = input.segmentId ?? null;
+  const segment = segmentId === null ? null : await loadSegment(db, accountId, segmentId);
+  if (segmentId !== null && !segment) return noSegment();
 
   const earlier = await findByKey();
   if (earlier) return { ok: true, created: false, broadcast: earlier };
@@ -340,6 +358,8 @@ export async function createBroadcastDraftAs(
           bodyText: text.text,
           bodyHtml: html,
           listId,
+          segmentId: segment?.id ?? null,
+          audienceRule: segment?.rule ?? null,
           ...(key === undefined ? {} : { idempotencyKey: key }),
         })
         .returning(readColumns);
@@ -456,6 +476,9 @@ export type UpdateBroadcastDraftInput = {
   bodyHtml?: string | null | undefined;
   // `null` sends it to every contact with a stored opt-in again. Leave it out to keep it.
   listId?: string | null | undefined;
+  // `null` takes the segment away. A segment copies its rule again each time it is sent here, so
+  // send the same ID again to take its newest rule. Leave it out to keep what the draft has.
+  segmentId?: string | null | undefined;
 };
 
 export type ChangeBroadcastResult =
@@ -484,6 +507,13 @@ export async function updateBroadcastDraftAs(
     bodyHtml: string | null;
     listId: string | null;
   }> = {};
+  if (
+    input.segmentId !== undefined &&
+    input.segmentId !== null &&
+    !SEGMENT_ID.test(input.segmentId)
+  ) {
+    return noSegment();
+  }
   if (input.name !== undefined) {
     const checked = checkName(input.name);
     if (!checked.ok) return checked;
@@ -515,10 +545,10 @@ export async function updateBroadcastDraftAs(
     if (input.listId !== null && !LIST_ID.test(input.listId)) return noList();
     changes.listId = input.listId;
   }
-  if (Object.keys(changes).length === 0) {
+  if (Object.keys(changes).length === 0 && input.segmentId === undefined) {
     return fail(
       "invalid_broadcast",
-      "Send at least one field to change: name, senderId, subject, bodyText, bodyHtml or listId.",
+      "Send at least one field to change: name, senderId, subject, bodyText, bodyHtml, listId or segmentId.",
     );
   }
 
@@ -552,7 +582,26 @@ export async function updateBroadcastDraftAs(
       return noList();
     }
 
+    // The segment is read inside the transaction, with the draft locked. The draft gets the rule
+    // as it is now.
+    let segmentChange: { segmentId: string | null; audienceRule: SegmentRule | null } | null = null;
+    if (input.segmentId !== undefined) {
+      const [saved] = await tx
+        .select({ rule: broadcasts.audienceRule })
+        .from(broadcasts)
+        .where(and(eq(broadcasts.accountId, accountId), eq(broadcasts.id, input.broadcastId)));
+      if (input.segmentId === null) {
+        if (before.segmentId !== null) segmentChange = { segmentId: null, audienceRule: null };
+      } else {
+        const segment = await loadSegment(tx, accountId, input.segmentId);
+        if (!segment) return noSegment();
+        const same = before.segmentId === segment.id && sameRule(saved?.rule, segment.rule);
+        if (!same) segmentChange = { segmentId: segment.id, audienceRule: segment.rule };
+      }
+    }
+
     const different =
+      segmentChange !== null ||
       (changes.name !== undefined && changes.name !== before.name) ||
       (changes.senderId !== undefined && changes.senderId !== before.senderId) ||
       (changes.subject !== undefined && changes.subject !== before.subject) ||
@@ -563,7 +612,12 @@ export async function updateBroadcastDraftAs(
 
     const [after] = await tx
       .update(broadcasts)
-      .set({ ...changes, revision: sql`${broadcasts.revision} + 1`, updatedAt: new Date() })
+      .set({
+        ...changes,
+        ...(segmentChange ?? {}),
+        revision: sql`${broadcasts.revision} + 1`,
+        updatedAt: new Date(),
+      })
       .where(and(eq(broadcasts.accountId, accountId), eq(broadcasts.id, input.broadcastId)))
       .returning(readColumns);
     if (!after) return notFound();
@@ -634,9 +688,15 @@ async function countAudience(
   db: Pick<Db, "select">,
   accountId: string,
   listId: string | null,
+  rule: SegmentRule | null,
 ): Promise<number> {
+  // The audience of the draft, counted only where the rule is true. Without a rule, every row.
   const [row] = await db
-    .select({ people: count() })
+    .select({
+      people: sql<number>`count(*) filter (where ${audienceRule(rule) ?? sql`true`})`.mapWith(
+        Number,
+      ),
+    })
     .from(contacts)
     .where(audienceCondition(accountId, listId));
   return row?.people ?? 0;
@@ -661,6 +721,13 @@ export function audienceCondition(accountId: string, listId: string | null) {
           where s.account_id = ${contacts.accountId} and s.email = ${contacts.email}
         )`,
   );
+}
+
+// The rule that a draft copied from a segment (D-126), as one more condition on the audience. All
+// of its conditions must be true, on top of `audienceCondition`, which never goes away. `undefined`
+// when the draft has no segment. The count and the send both use this one function.
+export function audienceRule(rule: SegmentRule | null) {
+  return rule === null ? undefined : ruleCondition(rule);
 }
 
 export type RequestBroadcastSendResult =
@@ -724,7 +791,12 @@ export async function requestBroadcastSendAs(
     );
   }
 
-  const recipients = await countAudience(db, accountId, row.listId);
+  const [saved] = await db
+    .select({ rule: broadcasts.audienceRule })
+    .from(broadcasts)
+    .where(and(eq(broadcasts.accountId, accountId), eq(broadcasts.id, row.id)));
+  const rule = saved?.rule == null ? null : savedRule(saved.rule);
+  const recipients = await countAudience(db, accountId, row.listId, rule);
   if (recipients === 0) {
     return fail(
       "broadcast_no_recipients",
@@ -749,7 +821,9 @@ export async function requestBroadcastSendAs(
     subjectId: `${row.id}.r${row.revision}`,
     summary: `Send the broadcast "${row.name}" (version ${row.revision}) to ${recipients} ${
       recipients === 1 ? "person" : "people"
-    } who opted in${listName === null ? "" : ` on the list "${listName}"`}.`,
+    } who opted in${listName === null ? "" : ` on the list "${listName}"`}${
+      rule === null ? "" : ", who also match the rule of the segment"
+    }.`,
   });
   if (!asked.ok) return asked;
   return {

@@ -11,7 +11,7 @@ export const MAX_ATTRIBUTE_KEY_LENGTH = 40;
 export const MAX_ATTRIBUTE_VALUE_LENGTH = 500;
 
 // A key is lower case letters, digits and "_", and starts with a letter: `plan`, `company_size`.
-const ATTRIBUTE_KEY = /^[a-z][a-z0-9_]*$/;
+export const ATTRIBUTE_KEY = /^[a-z][a-z0-9_]*$/;
 // A control character, or a character that changes the text direction. A value is one plain line.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this refuses.
 const REFUSED = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;

@@ -315,6 +315,7 @@ Lists the contacts of your account, newest first, one page at a time. Scope: `co
 | `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
 | `subscriptionStatus` | Only contacts with this status: `never_subscribed`, `subscribed` or `unsubscribed`. |
 | `listId` | Only contacts that are on this list (D-112). It must be a list ID, such as `lst_` and 24 letters or digits. A list of another account, and a list that does not exist, give an empty page and no error. The two cases look the same. |
+| `segmentId` | Only contacts that meet the rule of this segment (D-126). It must be a segment ID, such as `seg_` and 24 letters or digits. A segment of another account, and a segment that does not exist, give `404 segment_not_found` with the field `segmentId`. It works together with the other filters. |
 | `blocked` | `true` or `false` (D-112). `true`: only contacts whose address is blocked for all mail (a bounce, a complaint or a manual block). `false`: only the others. An unsubscribe blocks marketing only, so it does not count here. Use `subscriptionStatus=unsubscribed` for it. Any other value gives `400 invalid_request` with the field `blocked`. |
 | `since` | Only contacts made at or after this time. |
 | `until` | Only contacts made before this time. |
@@ -1918,6 +1919,148 @@ The activity entry `template.updated` holds the template ID only. It counts agai
 | 413 | `request_too_large` | The body is over the limit. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
+## `POST /v1/segments`
+
+Saves a segment: a rule for who a broadcast reaches (D-126). Scope: `segments:write`. **A segment sends nothing and needs no approval.** Use it as the `segmentId` of a broadcast draft, or as a filter on `GET /v1/contacts`.
+
+**Body**
+
+```json
+{
+  "name": "Pro users in Pune",
+  "rule": {
+    "conditions": [
+      { "type": "list", "listId": "lst_..." },
+      { "type": "attribute", "name": "plan", "op": "equals", "value": "pro" },
+      { "type": "attribute", "name": "city", "op": "exists" },
+      { "type": "name", "field": "firstName", "op": "exists" },
+      { "type": "added", "since": "2026-01-01T00:00:00Z" }
+    ]
+  }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `name` | Required. 1 to 100 characters, on one line. For people to tell segments apart. Two segments can have the same name. |
+| `rule` | Required. An object with a list of `conditions`, 1 to 10. **A contact must meet every condition** (all of them, never any of them). A field that is not in the table below is refused. |
+
+**The conditions**
+
+| `type` | Other fields | A contact meets it when |
+|---|---|---|
+| `list` | `listId`: a list of your account | The contact is on the list. |
+| `added` | `since` and `until`: times with a zone, such as `2026-12-01T00:00:00Z`. At least one of them. `since` must be before `until`. | The contact was made at or after `since`, and before `until`. |
+| `attribute` | `name`: a custom field (D-124), 1 to 40 characters, lower case letters, digits and `_`, starting with a letter. `op`: `equals` or `not_equals`, with a `value` of 1 to 500 characters of plain text. | `equals`: the field is set to exactly this value. Capital letters count: `Pro` is not `pro`. `not_equals`: the field is not set, or it has another value. |
+| `attribute` | `name`, and `op`: `exists` or `missing`. No `value`. | `exists`: the field is set. `missing`: it is not. |
+| `name` | `field`: `firstName` or `lastName`. `op`: `exists` or `missing`. | The first or last name is set, or not. |
+
+A segment **does not add consent**. A broadcast that uses a segment still goes only to people with a stored opt-in who are not suppressed. A rule can only make the audience smaller.
+
+**Answer: `201 Created`** for a new segment, or **`200 OK`** with `"created": false` for a repeat.
+
+```json
+{
+  "id": "seg_...",
+  "name": "Pro users in Pune",
+  "rule": { "conditions": [ ... ] },
+  "createdAt": "2026-12-22T09:00:00.000Z",
+  "updatedAt": "2026-12-22T09:00:00.000Z",
+  "created": true
+}
+```
+
+Times in the rule are shown in UTC, to the millisecond. **Safe to repeat.** Send an `Idempotency-Key` header (1 to 255 visible characters). The same key in the same account gives the first segment again.
+
+The activity entry `segment.created` holds the segment ID only, never a word of the name or the rule. There is no way to delete a segment yet: a delete will need a person to approve it, like any other delete (D-098).
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `key_paused` | The key is paused. |
+| 403 | `missing_scope` | The key has no `segments:write` scope. This is checked before the body. |
+| 400 | `invalid_request` | The body is not JSON, `rule` is not an object with a list of conditions, a field has the wrong type, a field that we do not know is in it, or the `Idempotency-Key` is not valid. The `field` names it. |
+| 400 | `invalid_segment` | A name or a rule that is not valid: a condition of a type we do not know, a value that is too long or has a line break, a name of a field that is not allowed, a time that is not a time, or more than 10 conditions. The `field` names the place, such as `rule.conditions[2].name`. The message never repeats the value. |
+| 404 | `list_not_found` | A `list` condition names a list that is not in your account. A list of another account gets the same answer. The `field` is `rule.conditions[N].listId`. |
+| 429 | `key_limit_reached` | The key used its daily limit (D-100). |
+| 413 | `request_too_large` | The body is over the limit. |
+| 405 | `method_not_allowed` | Another method on `/v1/segments`. The `Allow` header says `GET, POST`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `GET /v1/segments`
+
+Lists the segments of your account, newest first, one page at a time (D-126). Scope: `segments:read`.
+
+| Query | Meaning |
+|---|---|
+| `limit` | 1 to 100. The default is 20. |
+| `cursor` | The `nextCursor` of the page before. |
+
+```json
+{
+  "data": [
+    {
+      "id": "seg_...",
+      "name": "Pro users in Pune",
+      "createdAt": "2026-12-22T09:00:00.000Z",
+      "updatedAt": "2026-12-22T09:00:00.000Z"
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+The list does not show the rule. Read one segment to see it. A query that we do not know is refused with `invalid_request`. A read is not written to the activity log.
+
+**Errors:** `invalid_key` (401), `key_paused` (403), `missing_scope` (403, no `segments:read`), `invalid_request` (400, with the `field`), `internal_error` and `server_misconfigured` (500).
+
+## `GET /v1/segments/{id}`
+
+Reads one segment, with its rule (D-126). Scope: `segments:read`. The answer is the object of `POST /v1/segments`, without `created`.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `segments:read` scope. This is checked before the ID. |
+| 404 | `segment_not_found` | No segment with this ID in your account. A segment of another account, and an ID that is not a segment ID, get the same answer. The `field` is `id`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `PATCH /v1/segments/{id}`
+
+Changes a segment (D-126). Scope: `segments:write`. Send at least one of `name` and `rule`. Only the fields that you send change. The rules are the same as for `POST /v1/segments`. A new `rule` replaces the whole rule.
+
+**Answer: `200 OK`.** The segment, and `changed`. It is safe to repeat: when nothing is different (the same name and a rule that says the same thing), `changed` is `false` and nothing is written or logged. A change to a segment **does not change a broadcast draft that used it before**, because a draft keeps its own copy of the rule. To give a draft the new rule, send its `segmentId` again with `PATCH /v1/broadcasts/{id}`. That makes a new revision, so a person has to approve again.
+
+The activity entry `segment.updated` holds the segment ID only. It counts against the daily limit of the key (D-100) when it changes something.
+
+**Errors.** The same as `POST /v1/segments`, and:
+
+| Status | Code | When |
+|---|---|---|
+| 404 | `segment_not_found` | No segment with this ID in your account. The `field` is `id`. |
+| 400 | `invalid_request` | Also when neither `name` nor `rule` is sent. |
+
+## `GET /v1/segments/{id}/count`
+
+Counts who is in a segment today (D-126). Scope: `segments:read`. It gives two numbers and no address and no name, so it does not need `contacts:read`.
+
+```json
+{ "id": "seg_...", "matching": 120, "reachable": 97 }
+```
+
+| Field | Meaning |
+|---|---|
+| `matching` | Contacts of your account that meet the rule. |
+| `reachable` | Of those, the people a broadcast would reach today: a stored opt-in, and no suppression. |
+
+The number is for now. It changes when contacts change. A read is not written to the activity log.
+
+**Errors:** `invalid_key` (401), `key_paused` (403), `missing_scope` (403, no `segments:read`), `segment_not_found` (404, with the `field` `id`), `internal_error` and `server_misconfigured` (500).
+
 ## `POST /v1/broadcasts`
 
 Makes a broadcast draft: one marketing email that is prepared now and sent to many people later. Scope: `broadcasts:write` (D-101). **A draft sends nothing and needs no approval.** A send needs a person to approve it first (see `POST /v1/broadcasts/{id}/request-send`).
@@ -1931,7 +2074,8 @@ Makes a broadcast draft: one marketing email that is prepared now and sent to ma
   "subject": "What is new in December",
   "bodyText": "Hello. Here is the news.",
   "bodyHtml": "<p>Hello. Here is the news.</p>",
-  "listId": "lst_..."
+  "listId": "lst_...",
+  "segmentId": "seg_..."
 }
 ```
 
@@ -1943,6 +2087,7 @@ Makes a broadcast draft: one marketing email that is prepared now and sent to ma
 | `bodyText` | Required, unless you send a `templateId`. The plain text version, 1 to 100,000 characters. |
 | `bodyHtml` | Optional. The HTML version, 1 to 200,000 characters, or `null`. With a `templateId`, a value here replaces the HTML of the template, and `null` means no HTML. |
 | `templateId` | Optional. A template of your account (D-125). The draft gets a **copy** of the subject and the words of the template, for each one that you do not send. A later change to the template does not change the draft. |
+| `segmentId` | Optional. A segment of your account (`POST /v1/segments`), or `null` (D-126). The draft gets a **copy of the rule** of the segment. The broadcast then goes only to people who meet every condition of the rule, are on the list (if there is one), have a stored opt-in, and are not suppressed. A later change to the segment does not change the draft. |
 | `listId` | Optional. A list of your account (`POST /v1/lists`), or `null`. The broadcast then goes only to the people on that list who have a stored opt-in and are not suppressed (D-103). Without a list, it goes to everyone with a stored opt-in. A list adds no consent. |
 
 A name or a subject cannot have a line break, another control character or a character that changes the text direction. A body can have line breaks and tabs, and no other control character. The unsubscribe link and headers are added when the broadcast is sent. Do not add your own.
@@ -1960,6 +2105,7 @@ A name or a subject cannot have a line break, another control character or a cha
   "senderId": "snd_...",
   "subject": "What is new in December",
   "listId": "lst_...",
+  "segmentId": "seg_...",
   "status": "draft",
   "revision": 1,
   "createdAt": "2026-12-22T09:00:00.000Z",
@@ -1971,6 +2117,7 @@ A name or a subject cannot have a line break, another control character or a cha
 ```
 
 - `listId` is the list of the broadcast, or `null`. Every broadcast answer has it (D-103).
+- `segmentId` is the segment of the broadcast, or `null`. Every broadcast answer has it (D-126). The rule that the draft copied is not shown. Read the segment to see its newest rule.
 - `status` is `draft`, or `discarded` for a draft that was dropped. A broadcast that was sent shows `sending`, `sent` or, when a key stopped it, `cancelled` (D-115).
 - `revision` starts at 1 and grows with every change. An approval is for one revision.
 
@@ -1986,6 +2133,7 @@ A name or a subject cannot have a line break, another control character or a cha
 | 404 | `sender_not_found` | No sender with this ID in your account. A sender of another account gets the same answer. The `field` is `senderId`. |
 | 404 | `list_not_found` | No list with this ID in your account. A list of another account gets the same answer. The `field` is `listId`. |
 | 404 | `template_not_found` | No template with this ID in your account. The `field` is `templateId`. |
+| 404 | `segment_not_found` | No segment with this ID in your account. A segment of another account gets the same answer. The `field` is `segmentId`. |
 | 429 | `key_limit_reached` | The key used its daily limit (D-100). |
 | 413 | `request_too_large` | The body is over the limit. |
 | 405 | `method_not_allowed` | Another method. The `Allow` header says `GET, POST`. |
@@ -2007,7 +2155,7 @@ Lists the broadcasts of your account, newest first, one page at a time. Scope: `
 | `since` | Only broadcasts made at or after this time (UTC, `2026-12-22T09:00:00Z`). |
 | `until` | Only broadcasts made before this time. |
 
-**Answer: `200 OK`.** `{ "data": [ ... ], "nextCursor": null }`. Each entry has `id`, `name`, `senderId`, `subject`, `status`, `revision`, `createdAt` and `updatedAt`.
+**Answer: `200 OK`.** `{ "data": [ ... ], "nextCursor": null }`. Each entry has `id`, `name`, `senderId`, `subject`, `listId`, `segmentId`, `status`, `revision`, `createdAt` and `updatedAt`.
 
 **Errors:** `401 invalid_key`, `403 key_paused`, `403 missing_scope` (no `broadcasts:read`), `400 invalid_request`, `400 invalid_limit`, `400 invalid_cursor`, `500 internal_error`.
 
@@ -2029,7 +2177,7 @@ Reads one broadcast of your account, with its words. Scope: `broadcasts:read` (D
 
 ## `PATCH /v1/broadcasts/{id}`
 
-Changes a draft. Scope: `broadcasts:write` (D-101). Send only the fields to change: `name`, `senderId`, `subject`, `bodyText`, `bodyHtml` (`null` takes the HTML away) and `listId` (`null` takes the list away, so the broadcast goes to everyone with a stored opt-in again). A new list makes a new revision, so a person has to approve again. The values follow the same rules as `POST /v1/broadcasts`.
+Changes a draft. Scope: `broadcasts:write` (D-101). Send only the fields to change: `name`, `senderId`, `subject`, `bodyText`, `bodyHtml` (`null` takes the HTML away) `listId` (`null` takes the list away, so the broadcast goes to everyone with a stored opt-in again) and `segmentId` (`null` takes the segment away, and the same ID again takes the newest rule of that segment). A new list or a new segment rule makes a new revision, so a person has to approve again. The values follow the same rules as `POST /v1/broadcasts`.
 
 **Answer: `200 OK`.** The draft, as in `GET /v1/broadcasts/{id}`, plus `changed`. A change that makes a difference gives a new `revision` and `"changed": true`. A change that sets the same values writes nothing, keeps the revision and answers `"changed": false`.
 
@@ -2043,6 +2191,7 @@ Changes a draft. Scope: `broadcasts:write` (D-101). Send only the fields to chan
 | 409 | `broadcast_not_draft` | The broadcast was discarded. |
 | 400 | `invalid_broadcast` | Also when no field is sent at all. |
 | 404 | `list_not_found` | The `listId` is not a list of your account. The `field` is `listId`. |
+| 404 | `segment_not_found` | The `segmentId` is not a segment of your account. The `field` is `segmentId`. |
 
 ## `DELETE /v1/broadcasts/{id}`
 
