@@ -10,12 +10,15 @@ import type {
   ChangeContactResult,
   ChangeKeyResult,
   ChangeKeySettingsInput,
+  ChangeTemplateResult,
   CreateApiKeyResult,
   CreateBroadcastDraftInput,
   CreateBroadcastDraftResult,
   CreateKeyAsInput,
   CreateListResult,
   CreateSenderResult,
+  CreateTemplateInput,
+  CreateTemplateResult,
   DeleteContactResult,
   DeleteListResult,
   DeleteSenderResult,
@@ -37,6 +40,7 @@ import type {
   GetStatsResult,
   GetStreamsResult,
   GetSuppressionResult,
+  GetTemplateResult,
   GetUsageInput,
   GetUsageResult,
   ImportContactsInput,
@@ -68,6 +72,7 @@ import type {
   ListSendersResult,
   ListSuppressionsInput,
   ListSuppressionsResult,
+  ListTemplatesResult,
   PreviewBroadcastResult,
   ReadActivityInput,
   ReadActivityResult,
@@ -86,6 +91,7 @@ import type {
   SendTransactionalResult,
   UnsubscribeContactResult,
   UpdateBroadcastDraftInput,
+  UpdateTemplateInput,
   UpsertContactInput,
   UpsertContactResult,
   VerifyDomainResult,
@@ -234,6 +240,14 @@ export type AppDeps = {
   ) => Promise<GetSuppressionResult>;
   enqueue: (job: Job) => Promise<void>;
   upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
+  // Saved emails with placeholders (D-125).
+  createTemplate: (caller: KeyCaller, input: CreateTemplateInput) => Promise<CreateTemplateResult>;
+  listTemplates: (
+    caller: KeyCaller,
+    input: { limit?: number; cursor?: string },
+  ) => Promise<ListTemplatesResult>;
+  getTemplate: (caller: KeyCaller, input: { templateId: string }) => Promise<GetTemplateResult>;
+  updateTemplate: (caller: KeyCaller, input: UpdateTemplateInput) => Promise<ChangeTemplateResult>;
   changeContactDetails: (
     caller: KeyCaller,
     input: ChangeContactInput,
@@ -254,14 +268,23 @@ export type AppDeps = {
 
 // The body of POST /v1/emails. Unknown fields are refused, so a typo is not ignored in silence.
 // Core checks the rest: the addresses, the subject, the body, the sender.
-export const sendEmailSchema = z.strictObject({
-  from: z.string().optional(),
-  senderId: z.string().optional(),
-  to: z.string(),
-  subject: z.string(),
-  text: z.string().optional(),
-  html: z.string().optional(),
-});
+// With a `templateId` (D-125), the subject and the words come from the template, filled with
+// `values`. Core refuses a call that has both.
+export const sendEmailSchema = z
+  .strictObject({
+    from: z.string().optional(),
+    senderId: z.string().optional(),
+    to: z.string(),
+    subject: z.string().optional(),
+    text: z.string().optional(),
+    html: z.string().optional(),
+    templateId: z.string().optional(),
+    values: z.record(z.string(), z.string()).optional(),
+  })
+  .refine((email) => email.subject !== undefined || email.templateId !== undefined, {
+    message: "is required, unless you send a templateId",
+    path: ["subject"],
+  });
 
 // The most emails in one call of POST /v1/emails/batch (D-119).
 export const MAX_BATCH_EMAILS = 100;
@@ -278,13 +301,50 @@ export const addDomainSchema = z.strictObject({ name: z.string() });
 
 // The body of POST /v1/broadcasts (D-101). Core checks the values: lengths and characters. An
 // unknown field is refused, so a typo does not go unseen.
+// With a `templateId` (D-125), the subject and the words that are left out come from the template.
 export const createBroadcastSchema = z.strictObject({
   name: z.string(),
   senderId: z.string(),
+  subject: z.string().optional(),
+  bodyText: z.string().optional(),
+  bodyHtml: z.string().nullable().optional(),
+  listId: z.string().nullable().optional(),
+  templateId: z.string().optional(),
+});
+
+// The body of POST /v1/templates (D-125). Core checks the lengths, the characters and the
+// placeholders.
+export const createTemplateSchema = z.strictObject({
+  name: z.string(),
   subject: z.string(),
   bodyText: z.string(),
   bodyHtml: z.string().nullable().optional(),
-  listId: z.string().nullable().optional(),
+});
+
+// The body of PATCH /v1/templates/{id}. At least one field. Only the fields that are sent change.
+export const updateTemplateSchema = z
+  .strictObject({
+    name: z.string().optional(),
+    subject: z.string().optional(),
+    bodyText: z.string().optional(),
+    bodyHtml: z.string().nullable().optional(),
+  })
+  .refine(
+    (body) =>
+      body.name !== undefined ||
+      body.subject !== undefined ||
+      body.bodyText !== undefined ||
+      body.bodyHtml !== undefined,
+    { message: "must have a name, a subject, a bodyText or a bodyHtml" },
+  );
+
+// The query of GET /v1/templates (D-125): a page and nothing else.
+export const listTemplatesQuery = z.strictObject({
+  limit: z
+    .string()
+    .regex(/^\d{1,4}$/, "must be a whole number")
+    .optional(),
+  cursor: z.string().max(200).optional(),
 });
 
 // The body of PATCH /v1/broadcasts/{id}. Only the fields that are sent change.
@@ -668,6 +728,20 @@ const APPROVAL_ID = /^apr_[0-9A-Za-z]{24}$/;
 const ACTIVITY_ID = /^act_[0-9A-Za-z]{24}$/;
 const EVENT_ID = /^evt_[0-9A-Za-z]{24}$/;
 const PAUSE_ID = /^pau_[0-9A-Za-z]{24}$/;
+const TEMPLATE_ID = /^tpl_[0-9A-Za-z]{24}$/;
+const TEMPLATE_NOT_FOUND: ApiError = {
+  code: "template_not_found",
+  message: "No template with this ID. Check the ID and try again.",
+  field: "id",
+};
+const WRITE_TEMPLATES_SCOPE: ApiError = {
+  code: "missing_scope",
+  message: "This API key cannot change templates. Use a key with the templates:write scope.",
+};
+const READ_TEMPLATES_SCOPE: ApiError = {
+  code: "missing_scope",
+  message: "This API key cannot read templates. Use a key with the templates:read scope.",
+};
 const WRITE_BROADCASTS_SCOPE: ApiError = {
   code: "missing_scope",
   message: "This API key cannot change broadcasts. Use a key with the broadcasts:write scope.",
@@ -2000,10 +2074,11 @@ export function createApp(deps: AppDeps) {
     const made = await deps.createBroadcast(auth.caller, {
       name: body.data.name,
       senderId: body.data.senderId,
-      subject: body.data.subject,
-      bodyText: body.data.bodyText,
+      ...(body.data.subject === undefined ? {} : { subject: body.data.subject }),
+      ...(body.data.bodyText === undefined ? {} : { bodyText: body.data.bodyText }),
       ...(body.data.bodyHtml === undefined ? {} : { bodyHtml: body.data.bodyHtml }),
       ...(body.data.listId === undefined ? {} : { listId: body.data.listId }),
+      ...(body.data.templateId === undefined ? {} : { templateId: body.data.templateId }),
       ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
     });
     if (!made.ok) return reply(c, made.error);
@@ -2463,6 +2538,100 @@ export function createApp(deps: AppDeps) {
     return reply(c, {
       code: "method_not_allowed",
       message: "Use GET for this route.",
+    });
+  });
+
+  // Saves a template (D-125): a subject and words with placeholders. It sends nothing.
+  app.post("/v1/templates", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("templates:write")) return reply(c, WRITE_TEMPLATES_SCOPE);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      createTemplateSchema,
+      "The request body is too big. Send a smaller request.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const idempotencyKey = c.req.header("idempotency-key");
+    if (idempotencyKey !== undefined && !IDEMPOTENCY_KEY.test(idempotencyKey)) {
+      return reply(
+        c,
+        invalidRequest(
+          "The Idempotency-Key must be 1 to 255 visible characters, with no spaces.",
+          "Idempotency-Key",
+        ),
+      );
+    }
+    const made = await deps.createTemplate(auth.caller, {
+      name: body.data.name,
+      subject: body.data.subject,
+      bodyText: body.data.bodyText,
+      ...(body.data.bodyHtml === undefined ? {} : { bodyHtml: body.data.bodyHtml }),
+      ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
+    });
+    if (!made.ok) return reply(c, made.error);
+    return c.json({ ...made.template, created: made.created }, made.created ? 201 : 200);
+  });
+
+  // Lists the templates of the account, newest first, one page at a time (D-125).
+  app.get("/v1/templates", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("templates:read")) return reply(c, READ_TEMPLATES_SCOPE);
+    const query = readQuery(new URL(c.req.url).searchParams, listTemplatesQuery);
+    if (!query.ok) return reply(c, query.error);
+    const { limit, cursor } = query.data;
+    const page = await deps.listTemplates(auth.caller, {
+      ...(limit === undefined ? {} : { limit: Number(limit) }),
+      ...(cursor === undefined ? {} : { cursor }),
+    });
+    if (!page.ok) return reply(c, page.error);
+    return c.json({ data: page.templates, nextCursor: page.nextCursor }, 200);
+  });
+
+  // Reads one template, with its words (D-125).
+  app.get("/v1/templates/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("templates:read")) return reply(c, READ_TEMPLATES_SCOPE);
+    const id = c.req.param("id");
+    if (!TEMPLATE_ID.test(id)) return reply(c, TEMPLATE_NOT_FOUND);
+    const found = await deps.getTemplate(auth.caller, { templateId: id });
+    if (!found.ok) return reply(c, found.error);
+    return c.json(found.template, 200);
+  });
+
+  // Changes a template (D-125). Safe to repeat: a call that changes nothing says `changed: false`.
+  app.patch("/v1/templates/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("templates:write")) return reply(c, WRITE_TEMPLATES_SCOPE);
+    const id = c.req.param("id");
+    if (!TEMPLATE_ID.test(id)) return reply(c, TEMPLATE_NOT_FOUND);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      updateTemplateSchema,
+      "The request body is too big. Send a smaller request.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const changed = await deps.updateTemplate(auth.caller, {
+      templateId: id,
+      ...(body.data.name === undefined ? {} : { name: body.data.name }),
+      ...(body.data.subject === undefined ? {} : { subject: body.data.subject }),
+      ...(body.data.bodyText === undefined ? {} : { bodyText: body.data.bodyText }),
+      ...(body.data.bodyHtml === undefined ? {} : { bodyHtml: body.data.bodyHtml }),
+    });
+    if (!changed.ok) return reply(c, changed.error);
+    return c.json({ ...changed.template, changed: changed.changed }, 200);
+  });
+
+  app.all("/v1/templates", (c) => {
+    c.header("Allow", "GET, POST");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET to list templates, or POST to save one.",
     });
   });
 

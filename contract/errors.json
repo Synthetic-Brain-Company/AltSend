@@ -73,6 +73,24 @@
       "action": "Use up to 20 fields. A name has lower case letters, digits and `_`. A value is 1 to 500 characters of plain text. To remove a field, send `null`."
     },
     {
+      "code": "invalid_template",
+      "status": 400,
+      "meaning": "The template is not valid.",
+      "action": "Check the name, the subject, the words and the placeholders. A placeholder looks like `{{firstName}}` or `{{firstName|there}}`."
+    },
+    {
+      "code": "invalid_template_values",
+      "status": 400,
+      "meaning": "The values for the template are not right.",
+      "action": "Send a value, or add a fallback to the template, for every placeholder. Use `templateId` alone, with no `subject`, `text` or `html`."
+    },
+    {
+      "code": "template_not_found",
+      "status": 404,
+      "meaning": "There is no such template in your account.",
+      "action": "Check the ID. List your templates to see them."
+    },
+    {
       "code": "invalid_event",
       "status": 400,
       "meaning": "The event is not valid.",

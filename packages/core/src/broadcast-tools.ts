@@ -16,6 +16,7 @@ import {
   readColumns,
 } from "./broadcasts.js";
 import { checkWriteLimit } from "./key-control.js";
+import { fillWords } from "./personalize.js";
 import type { ServiceError } from "./send-transactional.js";
 
 // Two tools for broadcast drafts (D-116): copy one into a new draft, and look at how one will
@@ -138,6 +139,9 @@ export async function duplicateBroadcastAs(
 
 // A reason why the email could not be built, so a person or an agent can fix it before asking for
 // approval. It holds a code, a field and a fixed sentence. Never a word of the email.
+// The made-up address of the reader in a preview.
+const READER = "reader@example.org";
+
 export type PreviewProblem = { code: string; field: string; message: string };
 
 export type BroadcastPreview = {
@@ -207,6 +211,13 @@ export async function previewBroadcastAs(
     .where(and(eq(broadcasts.accountId, accountId), eq(broadcasts.id, input.broadcastId)));
   if (!row) return notFound();
 
+  // The words as a reader with no details would get them: every placeholder shows its fallback
+  // (D-125). Only the address is made up. A real email is filled for the one contact it goes to.
+  const words = fillWords(
+    { subject: row.subject, bodyText: row.bodyText, bodyHtml: row.bodyHtml },
+    { email: READER },
+  );
+
   // The same builder as the real send, with made-up values for what only the send knows. It is
   // asked for the other stream on purpose: the checks of the address, the name, the subject and
   // the body are the same, and no email with a marketing label is built outside the delivery job.
@@ -216,10 +227,10 @@ export async function previewBroadcastAs(
     stream: "transactional",
     from: row.fromAddress,
     fromName: row.fromName,
-    to: "reader@example.org",
-    subject: row.subject,
-    text: row.bodyText,
-    html: row.bodyHtml ?? undefined,
+    to: READER,
+    subject: words.subject,
+    text: words.bodyText,
+    html: words.bodyHtml ?? undefined,
     date: new Date(0),
   });
   return {
@@ -229,12 +240,12 @@ export async function previewBroadcastAs(
       status: row.status,
       revision: row.revision,
       from: { name: row.fromName, address: row.fromAddress },
-      subject: row.subject,
-      text: row.bodyText,
-      html: row.bodyHtml,
+      subject: words.subject,
+      text: words.bodyText,
+      html: words.bodyHtml,
       footer: {
         text: previewFooter().text,
-        html: row.bodyHtml === null ? null : previewFooter().html,
+        html: words.bodyHtml === null ? null : previewFooter().html,
       },
       senderDomainVerified: row.domainStatus === "verified",
       problems: built.ok

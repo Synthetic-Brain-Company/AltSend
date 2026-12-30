@@ -20,6 +20,8 @@ import { type KeyCaller, mayAskApproval } from "./api-keys.js";
 import { openApproval } from "./approvals.js";
 import { encodeCursor, readPage, timeText } from "./cursor.js";
 import { checkWriteLimit } from "./key-control.js";
+import { loadTemplate } from "./load-template.js";
+import { placeholderMessage } from "./placeholders.js";
 import type { ServiceError } from "./send-transactional.js";
 
 // Broadcast drafts (D-101). An agent or a key prepares a marketing email here. Nothing in this
@@ -44,10 +46,10 @@ const LIST_ID = /^lst_[0-9A-Za-z]{24}$/;
 // (U+202A to U+202E and U+2066 to U+2069). A name and a subject are one plain line: a line break
 // in a subject would end the header in the email.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this refuses.
-const REFUSED_IN_LINE = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
+export const REFUSED_IN_LINE = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/;
 // A body may have line breaks and tabs, and no other control character.
 // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what this refuses.
-const REFUSED_IN_BODY = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+export const REFUSED_IN_BODY = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 
 // What a customer may see about a draft in a list (D-101). No body.
 export type BroadcastSummary = {
@@ -159,6 +161,8 @@ function checkSubject(value: string): { ok: true; subject: string } | Failure {
       "subject",
     );
   }
+  const problem = placeholderMessage(subject, "subject", true);
+  if (problem !== null) return fail("invalid_broadcast", problem, "subject");
   return { ok: true, subject };
 }
 
@@ -177,6 +181,8 @@ function checkText(value: string): { ok: true; text: string } | Failure {
       "bodyText",
     );
   }
+  const problem = placeholderMessage(value, "text", true);
+  if (problem !== null) return fail("invalid_broadcast", problem, "bodyText");
   return { ok: true, text: value };
 }
 
@@ -195,15 +201,21 @@ function checkHtml(value: string): { ok: true; html: string } | Failure {
       "bodyHtml",
     );
   }
+  const problem = placeholderMessage(value, "HTML", true);
+  if (problem !== null) return fail("invalid_broadcast", problem, "bodyHtml");
   return { ok: true, html: value };
 }
 
 export type CreateBroadcastDraftInput = {
   name: string;
   senderId: string;
-  subject: string;
-  bodyText: string;
+  // The subject and the words. Leave them out to take them from `templateId` (D-125).
+  subject?: string | undefined;
+  bodyText?: string | undefined;
   bodyHtml?: string | null | undefined;
+  // A template of the account. The draft gets a copy of its subject and words, for each one that
+  // is not given here. A change to the template later does not change the draft.
+  templateId?: string | undefined;
   // The list it goes to (D-103). Leave it out for every contact with a stored opt-in.
   listId?: string | null | undefined;
   // A repeat of the same key in the same account gives the first draft.
@@ -251,18 +263,49 @@ export async function createBroadcastDraftAs(
 
   const name = checkName(input.name);
   if (!name.ok) return name;
-  const subject = checkSubject(input.subject);
+
+  const { accountId } = caller;
+  // A template gives the words that the call leaves out. They are checked like any other words.
+  let fromTemplate: Awaited<ReturnType<typeof loadTemplate>> = null;
+  if (input.templateId !== undefined) {
+    fromTemplate = await loadTemplate(db, accountId, input.templateId);
+    if (!fromTemplate) {
+      return fail(
+        "template_not_found",
+        "No template with this ID in your account. Check the ID and try again.",
+        "templateId",
+      );
+    }
+  }
+  const wantedSubject = input.subject ?? fromTemplate?.subject;
+  if (wantedSubject === undefined) {
+    return fail(
+      "invalid_broadcast",
+      "The subject is missing. Send a subject, or a templateId.",
+      "subject",
+    );
+  }
+  const wantedText = input.bodyText ?? fromTemplate?.bodyText;
+  if (wantedText === undefined) {
+    return fail(
+      "invalid_broadcast",
+      "The text is missing. Send bodyText, or a templateId.",
+      "bodyText",
+    );
+  }
+  const wantedHtml =
+    input.bodyHtml === undefined ? (fromTemplate?.bodyHtml ?? null) : input.bodyHtml;
+  const subject = checkSubject(wantedSubject);
   if (!subject.ok) return subject;
-  const text = checkText(input.bodyText);
+  const text = checkText(wantedText);
   if (!text.ok) return text;
   let html: string | null = null;
-  if (input.bodyHtml !== undefined && input.bodyHtml !== null) {
-    const checked = checkHtml(input.bodyHtml);
+  if (wantedHtml !== null) {
+    const checked = checkHtml(wantedHtml);
     if (!checked.ok) return checked;
     html = checked.html;
   }
 
-  const { accountId } = caller;
   const key = input.idempotencyKey;
   const findByKey = async () => {
     if (key === undefined) return undefined;

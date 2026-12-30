@@ -23,6 +23,8 @@ import {
   type StatsView,
   type StreamStatus,
   type SuppressionRead,
+  type TemplateRead,
+  type TemplateSummary,
   type UsageView,
 } from "@altsend/core";
 import { z } from "zod";
@@ -218,6 +220,21 @@ export const broadcastFields = {
 };
 export const broadcast = z.strictObject(broadcastFields);
 
+const templateSummaryFields = {
+  id: z.string(),
+  name: z.string(),
+  subject: z.string(),
+  createdAt: time,
+  updatedAt: time,
+};
+export const templateSummary = z.strictObject(templateSummaryFields);
+export const templateFields = {
+  ...templateSummaryFields,
+  bodyText: z.string(),
+  bodyHtml: z.string().nullable(),
+};
+export const template = z.strictObject(templateFields);
+
 export const broadcastResults = z.strictObject({
   id: z.string(),
   status: z.string(),
@@ -314,6 +331,8 @@ export type AnswersMatchCore = AllTrue<
     Matches<typeof approval, ApprovalRead>,
     Matches<typeof broadcastSummary, BroadcastSummary>,
     Matches<typeof broadcast, BroadcastRead>,
+    Matches<typeof templateSummary, TemplateSummary>,
+    Matches<typeof template, TemplateRead>,
     Matches<typeof broadcastResults, BroadcastResults>,
     Matches<typeof broadcastPreview, BroadcastPreview>,
     Matches<typeof list, ListSummary>,

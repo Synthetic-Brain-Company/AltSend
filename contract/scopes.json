@@ -71,6 +71,14 @@
     {
       "scope": "broadcasts:send",
       "allows": "Send a broadcast that a person approved."
+    },
+    {
+      "scope": "templates:read",
+      "allows": "Read templates."
+    },
+    {
+      "scope": "templates:write",
+      "allows": "Save and change templates."
     }
   ]
 }

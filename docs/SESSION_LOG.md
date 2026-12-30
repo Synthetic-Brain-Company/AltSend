@@ -4,6 +4,26 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 125: Templates and placeholders (branch `feat/templates`)
+
+**Date:** 2026-12-30
+**Scope:** Piece 2 of "Pick next five. but make bigger commits." It is stacked on piece 1 (session 124).
+**Done:**
+- Migration `0034` (additive): the `templates` table.
+- `packages/email`: the placeholder engine (`{{name}}` and `{{name|fallback}}`, with escaping for HTML and for a subject line).
+- `packages/core`: `templates.ts` (save, list, read, change, and fill a template for one send), `load-template.ts`, `placeholders.ts`, `personalize.ts`; a template on `sendTransactionalAs` and on `createBroadcastDraftAs`; the fallback rule on drafts; filling the words per contact in `deliver-marketing.ts`; the fallbacks in the preview.
+- `apps/api`: four `/v1/templates` routes, `templateId` and `values` on `POST /v1/emails`, `templateId` on `POST /v1/broadcasts`, two scopes, three error codes, and the contract table, answers and text (71 routes).
+- Docs: `docs/API.md`, D-125.
+- Tests: engine unit tests, core database tests (save, read, change, other accounts, limit, send, draft, preview), delivery tests (each contact gets only their own details, escaping, no header injection), route tests, a Workers test, and a scan test that reads the source.
+
+**Packages:** none. **Migrations:** `0034` (additive). **Workflow files:** none. **API changes:** additive (four routes, three fields, two scopes, three error codes).
+**Decisions:** D-125 (Proposed).
+**Not done:** a template delete, a visual editor, segments (D-126).
+**Mridu must do:** answer the open questions in D-125. Nothing else.
+**Status:** Complete
+
+---
+
 ## Session 124: First name, last name and custom fields on a contact (branch `feat/contact-details`)
 
 **Date:** 2026-12-30

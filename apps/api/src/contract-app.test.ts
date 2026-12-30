@@ -22,6 +22,7 @@ const PREFIX: Record<string, string> = {
   approvals: "apr",
   broadcasts: "bct",
   lists: "lst",
+  templates: "tpl",
 };
 
 const BODIES: Record<string, unknown> = {
@@ -31,6 +32,8 @@ const BODIES: Record<string, unknown> = {
   },
   "POST /v1/contacts": { email: "a@example.com" },
   "PATCH /v1/contacts/{id}": { firstName: "A" },
+  "POST /v1/templates": { name: "Welcome", subject: "Hi", bodyText: "Hello" },
+  "PATCH /v1/templates/{id}": { name: "Welcome" },
   "POST /v1/contacts/import": { contacts: [{ email: "a@example.com" }] },
   "POST /v1/contacts/unsubscribe": { contactIds: [`ctc_${UUID}`] },
   "POST /v1/suppressions": { email: "a@example.com" },
@@ -163,6 +166,7 @@ function coreResult(route: ContractRoute, status: number, body: AnswerBody): obj
     listApprovals: "approvals",
     listBroadcasts: "broadcasts",
     listLists: "lists",
+    listTemplates: "templates",
     listListContacts: "contacts",
   };
   const key = lists[route.deps];
@@ -182,6 +186,7 @@ function coreResult(route: ContractRoute, status: number, body: AnswerBody): obj
     getBroadcastResults: "results",
     previewBroadcast: "preview",
     getList: "list",
+    getTemplate: "template",
     getStats: "stats",
     getUsage: "usage",
   };
@@ -201,6 +206,8 @@ function coreResult(route: ContractRoute, status: number, body: AnswerBody): obj
     pauseKey: "key",
     changeKey: "key",
     changeContactDetails: "contact",
+    createTemplate: "template",
+    updateTemplate: "template",
   };
   const thing = made[route.deps];
   if (thing) return { ...flags, [thing]: rest };

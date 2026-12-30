@@ -38,4 +38,5 @@ export {
   senderIdentities,
   streamPauses,
   suppressions,
+  templates,
 } from "./schema.js";

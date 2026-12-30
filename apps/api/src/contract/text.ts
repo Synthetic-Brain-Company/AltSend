@@ -37,6 +37,18 @@ export const ERROR_TEXT: Record<ApiErrorCode, readonly [string, string]> = {
     "A custom field of the contact is not valid.",
     "Use up to 20 fields. A name has lower case letters, digits and `_`. A value is 1 to 500 characters of plain text. To remove a field, send `null`.",
   ],
+  invalid_template: [
+    "The template is not valid.",
+    "Check the name, the subject, the words and the placeholders. A placeholder looks like `{{firstName}}` or `{{firstName|there}}`.",
+  ],
+  invalid_template_values: [
+    "The values for the template are not right.",
+    "Send a value, or add a fallback to the template, for every placeholder. Use `templateId` alone, with no `subject`, `text` or `html`.",
+  ],
+  template_not_found: [
+    "There is no such template in your account.",
+    "Check the ID. List your templates to see them.",
+  ],
   invalid_event: ["The event is not valid.", "Fix the event."],
   invalid_from_name: [
     "The sender name is not valid.",
@@ -177,6 +189,8 @@ export const SCOPE_TEXT: Record<ApiKeyScope, string> = {
   "lists:write": "Make and change lists.",
   "usage:read": "Read how many active contacts and emails the account has.",
   "broadcasts:send": "Send a broadcast that a person approved.",
+  "templates:read": "Read templates.",
+  "templates:write": "Save and change templates.",
 };
 
 // The terms a customer needs. Each one is a term of docs/GLOSSARY.md, told without the parts of the

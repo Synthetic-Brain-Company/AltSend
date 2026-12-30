@@ -56,6 +56,18 @@ function makeFakes(overrides: Partial<AppDeps> = {}): Fakes {
     changeContactDetails: async () => {
       throw new Error("The route should not call changeContactDetails.");
     },
+    createTemplate: async () => {
+      throw new Error("The route should not call createTemplate.");
+    },
+    listTemplates: async () => {
+      throw new Error("The route should not call listTemplates.");
+    },
+    getTemplate: async () => {
+      throw new Error("The route should not call getTemplate.");
+    },
+    updateTemplate: async () => {
+      throw new Error("The route should not call updateTemplate.");
+    },
     list: async () => {
       throw new Error("This test does not use the list route.");
     },

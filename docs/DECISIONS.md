@@ -2,6 +2,41 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-125: Templates and placeholders
+
+**Date:** 2026-12-30
+**Status:** Proposed. Second of five pieces (see D-124). It is stacked on D-124: the placeholders read the contact details that D-124 added.
+
+**Why.** A person who sends the same email many times, or sends one email to many people, should save the words once and put each person's name in. Without it, an agent has to rebuild the words every time, and a broadcast cannot say "Hi Ada".
+
+**What it does**
+- A **template** is a name, a subject, a text and an optional HTML, saved in the account (`templates` table, ID prefix `tpl_`). Four routes: `POST /v1/templates`, `GET /v1/templates`, `GET /v1/templates/{id}`, `PATCH /v1/templates/{id}`. Two new scopes, `templates:read` and `templates:write`. Three new error codes, `invalid_template` and `invalid_template_values` (both `400`) and `template_not_found` (`404`).
+- A **placeholder** is `{{name}}` or `{{name|fallback}}`. The engine is in `packages/email/src/template.ts`. A value is put in once and never filled again. In the HTML, values and fallbacks are escaped. In the subject, line breaks and control characters become spaces, so a value can never add a header.
+- The names `firstName`, `lastName` and `email` are built in. Any other name is a custom field of the contact (D-124). A built-in name wins.
+- **One email.** `POST /v1/emails` (and the batch route, which uses it) takes a `templateId` and `values` in place of `subject`, `text` and `html`. A placeholder with no value and no fallback is an error that names it, and nothing is saved. `{{email}}` is the address in `to`.
+- **A broadcast draft** can start from a `templateId`. It gets a copy of the words, so a later change to the template changes no draft. A call can replace any part.
+- **A broadcast goes to many people**, and some have no value. So a draft needs a **fallback for every placeholder except `{{email}}`**. The same rule applies when a draft is changed.
+- **Delivery.** `packages/core/src/deliver-marketing.ts` fills the subject, text and HTML for the one contact the email goes to. It reads only that contact. The broadcast keeps its placeholders, so a retry builds the same email. The preview fills the fallbacks and a made-up address (`reader@example.org`).
+- **Personal data stays out of the logs.** `template.created` and `template.updated` hold the template ID only. An error names a field or a placeholder name, and never a value. A scan test reads the source for this.
+
+**The two promises**
+- *Agents prepare, people approve.* A template sends nothing and holds no approval. A draft made from a template still needs a person to approve its send. Nothing in this piece calls SES or the send queue.
+- *Transactional mail is never held.* Filling a template is the only new step in `sendTransactionalAs`. It adds no limit, no approval and no marketing rule. A key needs only `emails:send` to send with a template. A scan test checks it.
+
+**Migration `0034`.** One new table, `templates`, with a unique key on the account and the Idempotency-Key and an index for the list. Nothing is removed or renamed. It is additive.
+
+**Old tests changed on purpose.** None was skipped, removed or loosened. The test fixtures of the other route tests got four more fake dependencies. The contract tests got a path prefix for templates and sample bodies. The old test "a missing subject answers 400" still passes, because a subject is still required when there is no `templateId`.
+
+**Open questions for Mridu**
+1. **No delete yet.** Deleting data needs a person to approve it (D-098). I did not build a template delete, to keep this piece free of a new approval kind. Do you want one?
+2. **Using a template needs no extra scope.** A key with `emails:send` can send with any template of its account, even if it cannot read templates. I chose this so transactional mail is never held by a new rule. Is that right?
+3. **The stored subject shows the template text.** The email that people get has the filled subject. The saved email record (`GET /v1/emails/{id}`) shows the subject as it was in the broadcast, with the placeholders. A fix needs the filled subject saved for each email, which is more writes.
+4. **The fallback rule for broadcasts.** I chose to refuse a draft with a placeholder that has no fallback. The other choice is to send an empty word. A refused draft is safer.
+5. **Old drafts that already have `{{` text** are now filled when they are sent. A draft with a `{{` that is not a placeholder is sent as it is.
+6. The template limits are the same as the broadcast limits. Template names do not have to be unique.
+
+**Not done.** A template delete. A visual editor and a block renderer (the dashboard is not built). Placeholders in the sender name. Dates and numbers in placeholders. A segment (D-126).
+
 ## D-124: First name, last name and custom fields on a contact
 
 **Date:** 2026-12-30
