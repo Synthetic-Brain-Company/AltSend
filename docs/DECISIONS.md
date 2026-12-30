@@ -2,6 +2,39 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-121: Stats by day and by stream
+
+**Date:** 2026-12-30
+**Status:** Proposed. Fourth of five pieces that Mridu asked for with "Pick next five" (the second round of that kind after PR 119). It starts from the branch of piece 3 (D-120).
+
+**Why.** `GET /v1/stats` gives one set of numbers for a time. A person who wants to see how the last month went (a chart, or a check of a bad day) had to make up to 92 calls, one for each day, or one call for each stream. The auto-pause rules judge each stream on its own, so a person also needs the two streams apart.
+
+**What it does**
+- **`interval=day`** adds `days` to the answer: one entry for each UTC day that the time touches, with the same `emails` and `events` counts as the whole. A day with no mail has zeros. The days add up to the whole.
+- **`groupBy=stream`** adds `byStream`: the same counts for `transactional` and `marketing`. Both are always there.
+- **They work together and with every filter.** Without them the answer is exactly as before: no `days`, no `byStream`.
+- **Core reads from the same rows.** The counts still come from the stored emails and events each time, never from a counter. One shared function now builds the filters on an email (domain, stream, contact, broadcast), and it always starts with the account of the caller. The old queries use it too.
+- No migration, no new package, no new setting. The `SQL` type is now also exported from `@altsend/db`.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** It is a read. It writes nothing, not even to the activity log (D-054). A scan test checks that the file has no insert, update or delete.
+- **Transactional mail is never held.** It touches no send, queue or limit.
+- Tenant isolation: every query is in the account of the key. The query for streams joins events to emails and checks the account of the event and of the email. A database test and a Workers test check that another account's events never appear in a day or a stream.
+- The only raw SQL is the name of a day, made from a column. No part of it comes from the caller.
+
+**Known limits**
+- Only UTC days. A customer in another time zone sees their evening in the next day. A `timezone` option would be a new decision.
+- A day entry is made for every day of the time, so a call for 92 days gives 93 entries even with no mail. That is 93 small objects.
+- `interval` has one value (`day`) and `groupBy` has one value (`stream`). Other values (`hour`, `domain`) can be added later without breaking anyone.
+- The counts of an email are by when we accepted it, and its status is where it stands **now**, as before. A day does not show where the email stood on that day.
+
+**Existing tests changed on purpose:** none. The old stats tests pass as they were.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should days be in another time zone, chosen by the caller? Default: UTC only.
+2. Should an hourly breakdown be possible for a short time (for example one day)? Default: not now.
+3. Should a bounce rate and a complaint rate be in the answer? Default: no. The auto-pause rules use their own windows (the last 500 emails, 30 days), and a rate for another window could look like the same number and not be.
+
 ## D-120: A visible unsubscribe link in every marketing email
 
 **Date:** 2026-12-30

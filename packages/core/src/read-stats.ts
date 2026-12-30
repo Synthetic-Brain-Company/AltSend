@@ -1,4 +1,16 @@
-import { and, count, type Db, emailEvents, eq, gte, inArray, lt, messages } from "@altsend/db";
+import {
+  and,
+  count,
+  type Db,
+  emailEvents,
+  eq,
+  gte,
+  inArray,
+  lt,
+  messages,
+  type SQL,
+  sql,
+} from "@altsend/db";
 import type { KeyCaller } from "./api-keys.js";
 import type { ServiceError } from "./send-transactional.js";
 
@@ -29,9 +41,7 @@ export type EventType = (typeof EVENT_TYPES)[number];
 
 // What a customer may see as numbers for a time (D-062). Every status and every type is always
 // there, with 0 when there is none, so a program never has to guess if a name is missing.
-export type StatsView = {
-  since: Date;
-  until: Date;
+export type StatsCounts = {
   emails: {
     // Emails that we accepted in this time, and where each one stands now.
     total: number;
@@ -42,6 +52,21 @@ export type StatsView = {
     total: number;
     byType: Record<EventType, number>;
   };
+};
+
+export const STATS_STREAMS = ["transactional", "marketing"] as const;
+export type StatsStream = (typeof STATS_STREAMS)[number];
+
+export type StatsView = StatsCounts & {
+  since: Date;
+  until: Date;
+  // With `interval: "day"` (D-121): one entry for each UTC day that the time touches, oldest first,
+  // with 0 for a day with no mail. The counts of a day are the counts of the part of the time that
+  // falls on that day, so all the days add up to the numbers above. `day` is "2026-12-10".
+  days?: ({ day: string } & StatsCounts)[];
+  // With `groupBy: "stream"` (D-121): the same counts for each stream. Both streams are always
+  // there. The two add up to the numbers above.
+  byStream?: Record<StatsStream, StatsCounts>;
 };
 
 export type GetStatsInput = {
@@ -60,6 +85,10 @@ export type GetStatsInput = {
   // Only the emails of this broadcast, and their events (D-110). A broadcast of another account
   // matches nothing, so every number is 0. It works with the other filters.
   broadcastId?: string;
+  // Also count each UTC day on its own (D-121). The only value is `day`.
+  interval?: "day";
+  // Also count each stream on its own (D-121). The only value is `stream`.
+  groupBy?: "stream";
 };
 
 export type GetStatsResult = { ok: true; stats: StatsView } | { ok: false; error: ServiceError };
@@ -108,78 +137,169 @@ export async function getStatsAs(
     };
   }
 
+  const emailWhere = and(
+    gte(messages.createdAt, input.since),
+    lt(messages.createdAt, input.until),
+    ...messageFilters(caller, input),
+  );
+  // An event has no domain, stream or contact of its own: it counts if its email was sent from
+  // the domain, in the stream and to the contact that were asked for. The emails are looked up in
+  // the caller's account only. The event query is already in the account, so this check cannot
+  // change an answer. It is a second lock.
+  const eventWhere = and(
+    eq(emailEvents.accountId, caller.accountId),
+    gte(emailEvents.occurredAt, input.since),
+    lt(emailEvents.occurredAt, input.until),
+    hasFilter(input)
+      ? inArray(
+          emailEvents.messageId,
+          db
+            .select({ id: messages.id })
+            .from(messages)
+            .where(and(...messageFilters(caller, input))),
+        )
+      : undefined,
+  );
+
   const [emailRows, eventRows] = await Promise.all([
     db
       .select({ status: messages.status, total: count() })
       .from(messages)
-      .where(
-        and(
-          eq(messages.accountId, caller.accountId),
-          gte(messages.createdAt, input.since),
-          lt(messages.createdAt, input.until),
-          input.domainId === undefined ? undefined : eq(messages.domainId, input.domainId),
-          input.stream === undefined ? undefined : eq(messages.stream, input.stream),
-          input.contactId === undefined ? undefined : eq(messages.contactId, input.contactId),
-          input.broadcastId === undefined ? undefined : eq(messages.broadcastId, input.broadcastId),
-        ),
-      )
+      .where(emailWhere)
       .groupBy(messages.status),
     db
       .select({ type: emailEvents.type, total: count() })
       .from(emailEvents)
-      .where(
-        and(
-          eq(emailEvents.accountId, caller.accountId),
-          gte(emailEvents.occurredAt, input.since),
-          lt(emailEvents.occurredAt, input.until),
-          // An event has no domain, stream or contact of its own: it counts if its email was sent
-          // from the domain, in the stream and to the contact that were asked for. The emails are
-          // looked up in the caller's account only. The event query is already in the account, so
-          // this check cannot change an answer. It is a second lock.
-          input.domainId === undefined &&
-            input.stream === undefined &&
-            input.contactId === undefined &&
-            input.broadcastId === undefined
-            ? undefined
-            : inArray(
-                emailEvents.messageId,
-                db
-                  .select({ id: messages.id })
-                  .from(messages)
-                  .where(
-                    and(
-                      eq(messages.accountId, caller.accountId),
-                      input.domainId === undefined
-                        ? undefined
-                        : eq(messages.domainId, input.domainId),
-                      input.stream === undefined ? undefined : eq(messages.stream, input.stream),
-                      input.contactId === undefined
-                        ? undefined
-                        : eq(messages.contactId, input.contactId),
-                      input.broadcastId === undefined
-                        ? undefined
-                        : eq(messages.broadcastId, input.broadcastId),
-                    ),
-                  ),
-              ),
-        ),
-      )
+      .where(eventWhere)
       .groupBy(emailEvents.type),
   ]);
 
-  const byStatus = zeroed(MESSAGE_STATUSES);
-  for (const row of emailRows) byStatus[row.status] = row.total;
-  const byType = zeroed(EVENT_TYPES);
-  for (const row of eventRows) byType[row.type] = row.total;
+  const whole = countsOf(emailRows, eventRows);
+  const days = input.interval === "day" ? await dayCounts(db, input, emailWhere, eventWhere) : null;
+  const byStream =
+    input.groupBy === "stream" ? await streamCounts(db, caller, input, emailWhere) : null;
   return {
     ok: true,
     stats: {
       since: input.since,
       until: input.until,
-      emails: { total: sum(byStatus), byStatus },
-      events: { total: sum(byType), byType },
+      ...whole,
+      ...(days === null ? {} : { days }),
+      ...(byStream === null ? {} : { byStream }),
     },
   };
+}
+
+type EmailRow = { status: MessageStatus; total: number };
+type EventRow = { type: EventType; total: number };
+
+// The conditions on an email: it is in the caller's account, and it matches the filters on its
+// domain, stream, contact and broadcast. The account is always first, so no query that uses this
+// can count the email of another account.
+function messageFilters(caller: KeyCaller, input: GetStatsInput): SQL[] {
+  const filters: SQL[] = [eq(messages.accountId, caller.accountId)];
+  if (input.domainId !== undefined) filters.push(eq(messages.domainId, input.domainId));
+  if (input.stream !== undefined) filters.push(eq(messages.stream, input.stream));
+  if (input.contactId !== undefined) filters.push(eq(messages.contactId, input.contactId));
+  if (input.broadcastId !== undefined) filters.push(eq(messages.broadcastId, input.broadcastId));
+  return filters;
+}
+
+const hasFilter = (input: GetStatsInput): boolean =>
+  input.domainId !== undefined ||
+  input.stream !== undefined ||
+  input.contactId !== undefined ||
+  input.broadcastId !== undefined;
+
+// Every status and every type is there, with 0 when there is none.
+function countsOf(emailRows: EmailRow[], eventRows: EventRow[]): StatsCounts {
+  const byStatus = zeroed(MESSAGE_STATUSES);
+  for (const row of emailRows) byStatus[row.status] = row.total;
+  const byType = zeroed(EVENT_TYPES);
+  for (const row of eventRows) byType[row.type] = row.total;
+  return {
+    emails: { total: sum(byStatus), byStatus },
+    events: { total: sum(byType), byType },
+  };
+}
+
+// The UTC day of a time, as "2026-12-10". The same expression is used to group and to name the
+// days, so a day that has mail is always in the list.
+const dayOf = (column: typeof messages.createdAt | typeof emailEvents.occurredAt) =>
+  sql<string>`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD')`;
+
+// The days that the time touches: from the day of `since` to the day of the last moment before
+// `until`. A time of at most 92 days touches at most 93 days.
+function daysBetween(since: Date, until: Date): string[] {
+  const days: string[] = [];
+  const first = Date.UTC(since.getUTCFullYear(), since.getUTCMonth(), since.getUTCDate());
+  for (let at = first; at < until.getTime(); at += DAY_MS) {
+    days.push(new Date(at).toISOString().slice(0, 10));
+  }
+  return days;
+}
+
+async function dayCounts(
+  db: Db,
+  input: GetStatsInput,
+  emailWhere: SQL | undefined,
+  eventWhere: SQL | undefined,
+): Promise<({ day: string } & StatsCounts)[]> {
+  const [emailRows, eventRows] = await Promise.all([
+    db
+      .select({ day: dayOf(messages.createdAt), status: messages.status, total: count() })
+      .from(messages)
+      .where(emailWhere)
+      .groupBy(dayOf(messages.createdAt), messages.status),
+    db
+      .select({ day: dayOf(emailEvents.occurredAt), type: emailEvents.type, total: count() })
+      .from(emailEvents)
+      .where(eventWhere)
+      .groupBy(dayOf(emailEvents.occurredAt), emailEvents.type),
+  ]);
+  return daysBetween(input.since, input.until).map((day) => ({
+    day,
+    ...countsOf(
+      emailRows.filter((row) => row.day === day),
+      eventRows.filter((row) => row.day === day),
+    ),
+  }));
+}
+
+async function streamCounts(
+  db: Db,
+  caller: KeyCaller,
+  input: GetStatsInput,
+  emailWhere: SQL | undefined,
+): Promise<Record<StatsStream, StatsCounts>> {
+  const [emailRows, eventRows] = await Promise.all([
+    db
+      .select({ stream: messages.stream, status: messages.status, total: count() })
+      .from(messages)
+      .where(emailWhere)
+      .groupBy(messages.stream, messages.status),
+    // The stream of an event is the stream of its email. The email must be in the caller's
+    // account, so an event can never be counted against another account's email.
+    db
+      .select({ stream: messages.stream, type: emailEvents.type, total: count() })
+      .from(emailEvents)
+      .innerJoin(messages, eq(messages.id, emailEvents.messageId))
+      .where(
+        and(
+          eq(emailEvents.accountId, caller.accountId),
+          gte(emailEvents.occurredAt, input.since),
+          lt(emailEvents.occurredAt, input.until),
+          ...messageFilters(caller, input),
+        ),
+      )
+      .groupBy(messages.stream, emailEvents.type),
+  ]);
+  const one = (stream: StatsStream) =>
+    countsOf(
+      emailRows.filter((row) => row.stream === stream),
+      eventRows.filter((row) => row.stream === stream),
+    );
+  return { transactional: one("transactional"), marketing: one("marketing") };
 }
 
 function sum(values: Record<string, number>): number {
