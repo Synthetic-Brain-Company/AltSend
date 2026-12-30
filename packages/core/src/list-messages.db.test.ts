@@ -153,6 +153,7 @@ describe("listMessagesAs", () => {
           createdAt: expect.any(Date),
           sentAt: null,
           failureCode: null,
+          broadcastId: null,
         },
       ],
       nextCursor: null,

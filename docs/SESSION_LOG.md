@@ -4,6 +4,25 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 119: Batch send and a broadcast link on emails (branch `feat/batch-send`)
+
+**Date:** 2026-12-30
+**Scope:** The second of five pieces that Mridu asked for with "Pick next five" after PR 119 was merged. It starts from the branch of piece 1 (`feat/key-settings`). Merge them in order, each with a merge commit.
+**Done:**
+- `apps/api/src/app.ts`: `POST /v1/emails/batch` (up to 100 emails, one answer for each, one `Idempotency-Key` for the batch).
+- `packages/core`: `broadcastId` in the email read and in the email list.
+- Tests: route tests (19), a Workers test (8), a source scan (10), database tests for the broadcast link (6).
+- Docs: `docs/API.md` and D-119.
+
+**Test strength:** 44 deliberate bugs were put into the new code, one at a time. All 44 were caught (all by the plain tests).
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests changed on purpose:** the exact shape of an email read or list, in `get-message.db.test.ts` (two tests), `list-messages.db.test.ts`, `get-email-app.test.ts` and `list-emails-app.test.ts`, and the fixtures of five list route tests. See D-119.
+**Decisions:** D-119 (Proposed). Three open questions.
+**Mridu must do:** nothing for deploy.
+
+---
+
 ## Session 118: Key settings (branch `feat/key-settings`)
 
 **Date:** 2026-12-30

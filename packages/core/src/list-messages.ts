@@ -72,6 +72,7 @@ export async function listMessagesAs(
       createdAt: messages.createdAt,
       sentAt: messages.sentAt,
       failureCode: messages.failureCode,
+      broadcastId: messages.broadcastId,
       createdAtText: timeText(messages.createdAt),
     })
     .from(messages)

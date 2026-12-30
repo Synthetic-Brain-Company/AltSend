@@ -1,6 +1,6 @@
 # API
 
-**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Twenty-three `/v1` routes exist so far: `POST /v1/emails` (D-035), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054), `GET /v1/events` (D-060), `GET /v1/stats` (D-062), `GET /v1/suppressions` (D-063), `GET /v1/streams` (D-064), `GET /v1/senders` (D-065), `GET /v1/activity` (D-066), `GET /v1/keys` (D-067), `GET /v1/contacts/{id}/consents` (D-068), `GET /v1/streams/pauses` (D-069), `GET /v1/senders/{id}` (D-070), `GET /v1/suppressions/{id}` (D-071), `GET /v1/keys/{id}` (D-072), `GET /v1/activity/{id}` (D-073), `GET /v1/events/{id}` (D-074), `GET /v1/streams/pauses/{id}` (D-075), `GET /v1/domains` (D-061), `GET /v1/domains/{id}` (D-061), `GET /v1/contacts` (D-059), `GET /v1/contacts/{id}` (D-059) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
+**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Twenty-three `/v1` routes exist so far: `POST /v1/emails` (D-035), `POST /v1/emails/batch` (D-119), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054), `GET /v1/events` (D-060), `GET /v1/stats` (D-062), `GET /v1/suppressions` (D-063), `GET /v1/streams` (D-064), `GET /v1/senders` (D-065), `GET /v1/activity` (D-066), `GET /v1/keys` (D-067), `GET /v1/contacts/{id}/consents` (D-068), `GET /v1/streams/pauses` (D-069), `GET /v1/senders/{id}` (D-070), `GET /v1/suppressions/{id}` (D-071), `GET /v1/keys/{id}` (D-072), `GET /v1/activity/{id}` (D-073), `GET /v1/events/{id}` (D-074), `GET /v1/streams/pauses/{id}` (D-075), `GET /v1/domains` (D-061), `GET /v1/domains/{id}` (D-061), `GET /v1/contacts` (D-059), `GET /v1/contacts/{id}` (D-059) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
 
 ## Rules for every route
 
@@ -58,6 +58,53 @@ Sends one transactional email. Scope: `emails:send`.
 
 Plans, contact limits and marketing rules never stop this route.
 
+## `POST /v1/emails/batch`
+
+Sends up to 100 transactional emails in one call (D-119). Scope: `emails:send`. Each email is the same as one `POST /v1/emails`, and each one has its own answer. Plans, contact limits and marketing rules never stop this route.
+
+**Body** (JSON object). A field that is not in this list is refused.
+
+| Field | Type | Notes |
+|---|---|---|
+| `emails` | array | 1 to 100 emails. Each one has the fields of `POST /v1/emails`: `from` or `senderId`, `to`, `subject`, and `text`, `html` or both. |
+
+Every email is checked for its fields before the first one is saved. If one email has a field that is wrong, the call answers `400` and **nothing is saved**. The `field` names the email by its position, such as `emails.2.subject`.
+
+**Answer: `202 Accepted`.** The emails are saved and queued. They are not sent yet.
+
+```json
+{
+  "results": [
+    { "index": 0, "id": "msg_...", "status": "queued", "duplicate": false },
+    { "index": 1, "error": { "code": "recipient_suppressed", "message": "...", "field": "to" } },
+    { "index": 2, "id": "msg_...", "error": { "code": "queue_unavailable", "message": "..." } }
+  ],
+  "queued": 1,
+  "failed": 2
+}
+```
+
+- `results` has one entry for each email, in the order sent. `index` is the position, starting at 0.
+- An entry with `status: "queued"` is saved and queued. `duplicate` is `true` when the same email was saved before with the same `Idempotency-Key`.
+- An entry with `error` was not sent. The error is one of the errors of `POST /v1/emails` (a suppressed address, a sender that is not allowed, a stream that is paused, and so on). One email with an error never holds up the others: transactional mail is never held.
+- An entry with both `id` and `error` (`queue_unavailable`) was saved but could not be queued. Send the batch again with the same `Idempotency-Key`.
+- An entry with `error.code` `internal_error` says nothing about the cause. Send the batch again with the same `Idempotency-Key`.
+- The call answers `202` when the body was good, even if some emails have errors. Look at `failed`, or at each entry.
+- The emails are saved one after the other, in order.
+
+**Idempotency-Key.** Send one key for the whole batch. The email at position N is saved with the key `<key>:N`, so sending the same batch again with the same key gives the same emails and saves nothing twice. A batch key is 1 to 250 visible characters, with no spaces (one email takes up to 255).
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `emails:send` scope. This is checked before the body is read. |
+| 400 | `invalid_request` | The body is not a JSON object, `emails` is missing, empty or has more than 100 emails, a field of an email has the wrong type or is not known, or the `Idempotency-Key` is bad. The `field` names it. |
+| 413 | `request_too_large` | The body is over the limit. Send fewer emails in one batch. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `POST`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
 ## `GET /v1/emails`
 
 Lists the emails of your account, newest first, one page at a time. Scope: `emails:read` (D-058). A key with only `emails:send` gets `403 missing_scope`.
@@ -96,7 +143,8 @@ A contact or a domain of another account, or one that does not exist, gives an e
       "subject": "Your receipt",
       "createdAt": "2026-12-22T09:00:00.000Z",
       "sentAt": "2026-12-22T09:00:05.000Z",
-      "failureCode": null
+      "failureCode": null,
+      "broadcastId": null
     }
   ],
   "nextCursor": "MjAyNi0xMi0yMlQwOTowMDowMC4xMjM0NTZafG1zZ18uLi4"
@@ -138,12 +186,14 @@ Reads one email of your account. Scope: `emails:read` (D-054). A key with only `
   "createdAt": "2026-12-22T09:00:00.000Z",
   "sentAt": "2026-12-22T09:00:05.000Z",
   "failureCode": null,
+  "broadcastId": null,
   "events": [{ "type": "delivered", "occurredAt": "2026-12-22T09:00:09.000Z" }]
 }
 ```
 
 - `status` is `queued`, `sent`, `delivered`, `bounced`, `complained` or `failed`. It only moves up: a late "delivered" never undoes a bounce. The one exception is a reject, which moves `queued` or `sent` to `failed`.
 - `fromName` is `null` when the email was sent from a plain address. `sentAt` is `null` until SES takes the email. `failureCode` is a short code such as `recipient_suppressed`, or `null`.
+- `broadcastId` is the ID of the broadcast that the email belongs to (D-119), or `null` for a transactional email. Use it with `GET /v1/broadcasts/{id}` or the `broadcastId` filter of `GET /v1/emails`, `GET /v1/events` and `GET /v1/stats`.
 - `events` is what SES told us, oldest first, at most 100. `type` is `delivered`, `hard_bounce`, `soft_bounce`, `complaint`, `reject` or `delivery_delay`. A `reject` means SES took the email and then refused to send it, and the status is then `failed` with the failure code `ses_reject_event`. A `delivery_delay` means SES will try again, and changes nothing else (D-055).
 - Reading is not written to the activity log.
 
