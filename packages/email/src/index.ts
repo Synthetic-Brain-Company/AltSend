@@ -20,6 +20,7 @@ export {
   type IdentityErrorCode,
   type IdentityInfo,
   type IdentityResult,
+  identityState,
 } from "./ses-identity.js";
 export {
   buildUnsubscribeLink,

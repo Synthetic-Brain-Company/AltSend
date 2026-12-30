@@ -313,6 +313,11 @@ export {
   type StreamStatus,
 } from "./read-streams.js";
 export {
+  type RecheckDomainsInput,
+  type RecheckDomainsSummary,
+  recheckPendingDomains,
+} from "./recheck-domains.js";
+export {
   type EmailEventType,
   type RecordEmailEventInput,
   type RecordEmailEventResult,

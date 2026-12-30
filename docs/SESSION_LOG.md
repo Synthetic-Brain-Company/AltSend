@@ -4,6 +4,26 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 122: A background check of pending sending domains (branch `feat/domain-check`)
+
+**Date:** 2026-12-30
+**Scope:** The fifth of five pieces that Mridu asked for with "Pick next five" after PR 119 was merged. It starts from the branch of piece 4 (`feat/stats-over-time`). Merge them in order, each with a merge commit.
+**Done:**
+- `packages/core/src/recheck-domains.ts`: `recheckPendingDomains`. Asks SES (with `get` only) about pending domains and saves the answer.
+- `packages/email`: `identityState`, the one rule for `verified`, `pending` or `failed`. `apps/api/src/domain-identity.ts` uses it.
+- `apps/pipeline`: the job `runDomainCheckJob` as the fifth job of the timer, and the settings `DOMAIN_CHECK_MAX_AGE_HOURS` and `DOMAIN_CHECK_BATCH_SIZE`. It is off until they are set.
+- Tests: core database tests (16), settings tests (20), Workers tests (8), a source scan (9).
+- Docs: D-122, `docs/DEPLOYMENT.md`, `docs/GLOSSARY.md`, `docs/ROADMAP.md`.
+
+**Test strength:** 48 deliberate bugs were put into the new code, one at a time. All 48 were caught (42 by the plain tests, 6 only by the Workers tests).
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests changed on purpose:** none.
+**Decisions:** D-122 (Proposed). Three open questions.
+**Mridu must do:** nothing for deploy. To turn the check on, set `DOMAIN_CHECK_MAX_AGE_HOURS` (I suggest `168`) and `DOMAIN_CHECK_BATCH_SIZE` (I suggest `50`) on `altsend-pipeline`. The SES settings that the queue already needs must be there too.
+
+---
+
 ## Session 121: Stats by day and by stream (branch `feat/stats-over-time`)
 
 **Date:** 2026-12-30

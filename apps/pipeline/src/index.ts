@@ -10,10 +10,16 @@ import {
   findActiveStreams,
   findStaleQueuedMessages,
   markMessagesQueued,
+  recheckPendingDomains,
   recordEmailEventByMessageId,
 } from "@altsend/core";
 import { createDb } from "@altsend/db";
-import { buildUnsubscribeLink, sendRawEmail } from "@altsend/email";
+import {
+  buildUnsubscribeLink,
+  getEmailIdentity,
+  identityState,
+  sendRawEmail,
+} from "@altsend/email";
 import { AUTO_PAUSE_RULES, reportAutoPause, runAutoPause } from "./auto-pause.js";
 import { type MarketingSettings, readMarketingConfig } from "./marketing-settings.js";
 import {
@@ -22,6 +28,7 @@ import {
   readAutoPauseJobConfig,
   readBodyCleanupConfig,
   readDeliverConfig,
+  readDomainCheckConfig,
   readSesBlockErrorTypes,
   readSesConfig,
   readSweepConfig,
@@ -241,6 +248,51 @@ async function runApprovalExpiryJob(env: PipelineEnv): Promise<void> {
   }
 }
 
+// Asks SES about each domain that is still pending and saves the answer (D-122). It is off, and
+// does not open the database, until `DOMAIN_CHECK_MAX_AGE_HOURS` is set. It only reads from SES.
+// The log line holds counts only: no domain, no account.
+async function runDomainCheckJob(env: PipelineEnv): Promise<void> {
+  const config = readDomainCheckConfig(env);
+  if (config === null) return;
+  const sesConfig = readSesConfig(env);
+  const connectionString = env.HYPERDRIVE?.connectionString;
+  if (typeof connectionString !== "string" || connectionString === "") {
+    throw new Error("The HYPERDRIVE binding is not set. Add it in the Worker settings and retry.");
+  }
+  const { db, close } = createDb(connectionString);
+  try {
+    const summary = await recheckPendingDomains(
+      db,
+      {
+        // Only `get`. This job never makes or removes a domain in SES.
+        async get(domain) {
+          const result = await getEmailIdentity(sesConfig, domain);
+          if (result.ok) {
+            return {
+              ok: true,
+              identity: {
+                state: identityState(result.identity),
+                dkimTokens: result.identity.dkimTokens,
+              },
+            };
+          }
+          return {
+            ok: false,
+            reason: result.error.code === "ses_not_found" ? "not_found" : "unavailable",
+          };
+        },
+      },
+      { now: new Date(), ...config },
+    );
+    console.log(JSON.stringify({ event: "domain_check", ...summary }));
+  } finally {
+    await close();
+  }
+}
+
+// The jobs of the timer that were here first. A new job is added after them, so they keep their place.
+const EARLIER_JOBS = [runAutoPauseJob, runSweepJob, runBodyCleanupJob, runApprovalExpiryJob];
+
 export default {
   // Runs the queues. The SES news queue and its dead-letter queue are saved by `saveSesEvents`
   // (D-037, D-057). The marketing queue is delivered by `deliverMarketingBatch` (D-106). Every
@@ -303,7 +355,7 @@ export default {
   // sight and the next one tries again.
   async scheduled(_controller: ScheduledController, env: PipelineEnv): Promise<void> {
     const failures: unknown[] = [];
-    for (const job of [runAutoPauseJob, runSweepJob, runBodyCleanupJob, runApprovalExpiryJob]) {
+    for (const job of [...EARLIER_JOBS, runDomainCheckJob]) {
       try {
         await job(env);
       } catch (error) {

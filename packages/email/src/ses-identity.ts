@@ -19,6 +19,15 @@ export type IdentityInfo = {
   verifiedForSending: boolean;
 };
 
+// Where SES stands, in our three words (D-099). A domain can send only when SES lets it send AND
+// all three DKIM records passed. `failed` is final until the owner fixes DNS and asks again. The
+// API and the background check use this one function, so they always agree.
+export function identityState(identity: IdentityInfo): "verified" | "pending" | "failed" {
+  if (identity.dkimStatus === "FAILED") return "failed";
+  if (identity.dkimStatus === "SUCCESS" && identity.verifiedForSending) return "verified";
+  return "pending";
+}
+
 export type IdentityErrorCode =
   | "ses_invalid_request"
   | "ses_auth"

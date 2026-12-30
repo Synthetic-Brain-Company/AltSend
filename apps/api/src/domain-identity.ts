@@ -10,6 +10,7 @@ import {
   getEmailIdentity,
   type IdentityError,
   type IdentityInfo,
+  identityState,
   type SesConfig,
 } from "@altsend/email";
 
@@ -42,13 +43,9 @@ export function readDomainIdentityConfig(settings: DomainIdentitySettings): SesC
   return config;
 }
 
-// Where SES stands, in our three words. A domain can send only when SES lets it send AND all three
-// DKIM records passed. `failed` is final until the owner fixes DNS and asks again.
-export function stateOf(identity: IdentityInfo): DomainIdentityState["state"] {
-  if (identity.dkimStatus === "FAILED") return "failed";
-  if (identity.dkimStatus === "SUCCESS" && identity.verifiedForSending) return "verified";
-  return "pending";
-}
+// Where SES stands, in our three words. The rule lives in `@altsend/email`, so the background check
+// of pending domains uses the same one.
+export const stateOf: (identity: IdentityInfo) => DomainIdentityState["state"] = identityState;
 
 function reasonOf(error: IdentityError): DomainIdentityFailure {
   if (error.code === "ses_exists") return "exists";
