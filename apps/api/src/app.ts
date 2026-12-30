@@ -73,6 +73,8 @@ import type {
   RenameListResult,
   RenameSenderResult,
   RequestBroadcastSendResult,
+  RotateKeyInput,
+  RotateKeyResult,
   SearchEventsInput,
   SearchEventsResult,
   SendAsInput,
@@ -178,6 +180,8 @@ export type AppDeps = {
   createKey: (caller: KeyCaller, input: CreateKeyAsInput) => Promise<CreateApiKeyResult>;
   revokeKey: (caller: KeyCaller, input: { keyId: string }) => Promise<ChangeKeyResult>;
   pauseKey: (caller: KeyCaller, input: { keyId: string }) => Promise<ChangeKeyResult>;
+  // Swaps a key for a new one with the same scopes and controls (D-117).
+  rotateKey: (caller: KeyCaller, input: RotateKeyInput) => Promise<RotateKeyResult>;
   addDomain: (caller: KeyCaller, input: { name: string }) => Promise<AddDomainResult>;
   verifyDomain: (caller: KeyCaller, input: { domainId: string }) => Promise<VerifyDomainResult>;
   removeDomain: (caller: KeyCaller, input: { domainId: string }) => Promise<RemoveDomainResult>;
@@ -326,6 +330,9 @@ const queryTime = z
     const ms = Date.parse(value);
     return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 19) === value.slice(0, 19);
   }, "must be a real time");
+
+// The body of POST /v1/keys/{id}/rotate (D-117). Send {} to stop the old key at once.
+const rotateKeySchema = z.strictObject({ oldKeyExpiresAt: queryTime.optional() });
 
 // The query of GET /v1/emails (D-058). Unknown names are refused, like unknown body fields. The
 // limit is digits only, so "2.5" and "1e1" are not read as numbers. Core checks the range and the
@@ -1686,6 +1693,42 @@ export function createApp(deps: AppDeps) {
     const paused = await deps.pauseKey(auth.caller, { keyId: id });
     if (!paused.ok) return reply(c, paused.error);
     return c.json({ ...paused.key, changed: paused.changed }, 200);
+  });
+
+  // Swaps a key for a new one with the same name, scopes and controls (D-117). The secret of the
+  // new key is in this answer and nowhere else. The old key stops at once, or at the time that was
+  // given. Like the create route, it cannot be repeated safely, so it reads no Idempotency-Key.
+  app.post("/v1/keys/:id/rotate", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("keys:write")) return reply(c, WRITE_KEYS_SCOPE);
+    const id = c.req.param("id");
+    if (!KEY_ID.test(id)) return reply(c, KEY_NOT_FOUND);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      rotateKeySchema,
+      "The request body is too big. Send a smaller request.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const rotated = await deps.rotateKey(auth.caller, {
+      keyId: id,
+      ...(body.data.oldKeyExpiresAt === undefined
+        ? {}
+        : { oldKeyExpiresAt: new Date(body.data.oldKeyExpiresAt) }),
+    });
+    if (!rotated.ok) return reply(c, rotated.error);
+    return c.json(
+      {
+        key: rotated.key,
+        replaced: {
+          id: rotated.replaced.id,
+          status: rotated.replaced.status,
+          expiresAt: rotated.replaced.expiresAt,
+        },
+      },
+      201,
+    );
   });
 
   // Makes a broadcast draft (D-101). A draft sends nothing, so it needs no approval. Safe to repeat

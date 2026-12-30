@@ -174,6 +174,7 @@ function makeFakes(
     createKey: never("make a key"),
     revokeKey: never("revoke a key"),
     pauseKey: never("pause a key"),
+    rotateKey: never("rotateKey"),
     createBroadcast:
       options.createBroadcast ??
       (async (who, input): Promise<CreateBroadcastDraftResult> => {

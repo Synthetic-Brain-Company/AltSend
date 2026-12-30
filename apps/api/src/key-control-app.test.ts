@@ -177,6 +177,9 @@ function makeFakes(
           key: { ...key, pausedAt: new Date("2026-12-22T10:00:00.000Z") },
         };
       }),
+    rotateKey: async () => {
+      throw new Error("The route should not call rotateKey.");
+    },
   };
   return fakes;
 }

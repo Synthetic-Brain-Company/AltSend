@@ -2,6 +2,40 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-117: Rotate an API key
+
+**Date:** 2026-12-29
+**Status:** Proposed. Fifth of five pieces that Mridu asked for with "Pick next five". It starts from the branch of piece 4 (D-116).
+
+**Why.** A key can leak, or a person can leave. The safe fix is a new key. Until now the only way was to make a key by hand, copy the scopes and limits, then revoke the old one. That is slow, and a small mistake (a scope too wide) is easy. A program that uses the old key also needs time to move.
+
+**What it does**
+- **`POST /v1/keys/{id}/rotate`** makes a new key with the same name, scopes, approval mode and daily limit, and stops the old key. Scope `keys:write`.
+- **The old key stops at once, or at a time that is given** (`oldKeyExpiresAt`). Until that time it works as before. After it, every call gets `401 key_expired`. A stop time can only get closer, never further away.
+- **A migration (`0032`) adds one column**, `api_keys.expires_at`. It is empty for every key that exists. I read the SQL. It only adds.
+- The login check refuses an expired key on every route, reads too. This is the only change to a path that every call takes.
+- New error codes: `key_expired` (401), `key_not_active` (409) and `invalid_key_expiry` (400).
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** The new key is made by the same function as `POST /v1/keys`, so all its rules hold: no scope that the caller lacks, never `keys:write`, and no more freedom than the caller. A key cannot use a swap to get a stronger key, or to make a key that makes keys. A key with `keys:write` can be swapped only by a person (sign-in is not built yet). A **paused** key cannot be swapped, so the kill switch cannot be gone round: a swap would give a free copy.
+- **Transactional mail is never held.** The swap sends nothing and touches no queue, no limit of sending and no stream. A key that is swapped keeps the same rule for transactional mail: the daily limit never stops it.
+- The secret is shown once, in the answer. It is never saved or logged. A scan test and a database test check this.
+
+**Known limits**
+- The new key is made first and the old key stops after it, in two steps. If the call fails in between, both keys work. The answer to a repeat of the call would make a third key. The doc tells people to check `GET /v1/keys`.
+- It cannot be repeated safely, as for `POST /v1/keys`. A lost answer means a lost secret. Revoke the new key and swap again.
+- A swap with a stop time counts as two changes for the daily limit of the caller (a new key and a stop time).
+- The stop time does not show in `GET /v1/keys` yet. Adding a field to that answer changes many tests, so it is a separate piece.
+- One guard has no test: the update of the old key checks that it is not revoked in the meantime. It only matters in a race, and the answer is the same either way.
+
+**Existing tests changed on purpose (one).**
+- `tests/approval/key-control.test.ts`: it has an exact list of key routes. It now has `POST /v1/keys/:id/rotate` and the title says four routes. Any other new key route still fails it.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should the old key stop at once when no time is given? Default: yes, so a leaked key never lives on by mistake.
+2. Should a swap also be possible for a key that is paused, after a person looked at it? Default: no. A person resumes it first.
+3. Should `GET /v1/keys` show when a key stops? Default: not yet. It is a separate piece.
+
 ## D-116: Broadcast tools: copy, preview, lists of a contact and two filters
 
 **Date:** 2026-12-29

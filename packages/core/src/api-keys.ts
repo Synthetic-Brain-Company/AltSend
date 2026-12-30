@@ -208,6 +208,7 @@ export async function authenticateApiKey(db: Db, secret: string): Promise<Authen
       accountId: apiKeys.accountId,
       scopes: apiKeys.scopes,
       revokedAt: apiKeys.revokedAt,
+      expiresAt: apiKeys.expiresAt,
       pausedAt: apiKeys.pausedAt,
       approvalMode: apiKeys.approvalMode,
       dailyWriteLimit: apiKeys.dailyWriteLimit,
@@ -215,6 +216,15 @@ export async function authenticateApiKey(db: Db, secret: string): Promise<Authen
     .from(apiKeys)
     .where(eq(apiKeys.keyHash, await hashKeySecret(secret)));
   if (!row || row.revokedAt !== null) return refused;
+  // A key that was rotated with a time for the old key to stop (D-117). After that time it is
+  // refused on every route. The answer says why, because the person who holds the key has to
+  // swap it for the new one.
+  if (row.expiresAt !== null && row.expiresAt.getTime() <= Date.now()) {
+    return fail(
+      "key_expired",
+      "This API key has expired. It was replaced when it was rotated. Use the new key.",
+    );
+  }
   // The kill switch (D-100). A paused key is refused on every route, reads too. Only a person can
   // resume it. The answer is different from "not valid", so the owner of the key can tell why.
   if (row.pausedAt !== null) {

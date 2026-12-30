@@ -7,6 +7,7 @@ import {
   eq,
   gte,
   isNull,
+  or,
   sql,
 } from "@altsend/db";
 import {
@@ -335,4 +336,133 @@ export async function updateKeyControlsAs(
   const key = await readKey(db, accountId, input.keyId);
   if (!key) return notFound();
   return { ok: true, changed: true, key };
+}
+
+export type RotateKeyInput = {
+  keyId: string;
+  // When the old key stops working. Leave it out to stop the old key at once.
+  oldKeyExpiresAt?: Date | undefined;
+};
+
+export type RotateKeyResult =
+  | {
+      ok: true;
+      // The new key, with its secret. Shown once.
+      key: Extract<CreateApiKeyResult, { ok: true }>["key"];
+      // What happened to the old key: stopped at once, or it stops at this time.
+      replaced: { id: string; status: "revoked" | "expiring"; expiresAt: Date | null };
+    }
+  | { ok: false; error: ServiceError };
+
+// Swaps a key for a new one with the same name, scopes and controls (D-117). Needs `keys:write`.
+// The new key follows the rules of `createKeyAs`: a key can give only the scopes that it has, never
+// `keys:write`, and no more freedom than itself. So a key that has `keys:write` cannot be rotated
+// by a key: a person has to. The old key then stops at once, or at the time that was given, so the
+// holder can move to the new key first. Nothing here makes the old key stronger or longer lived: a
+// key that already stops earlier keeps the earlier time. The secret of the new key is in the answer
+// once. It is not saved and not logged.
+export async function rotateKeyAs(
+  db: Db,
+  caller: KeyCaller,
+  input: RotateKeyInput,
+): Promise<RotateKeyResult> {
+  if (!caller.scopes.includes("keys:write")) return needScope();
+  if (!KEY_ID.test(input.keyId)) return notFound();
+  const { accountId } = caller;
+  const now = new Date();
+  const until = input.oldKeyExpiresAt;
+  if (until !== undefined && until.getTime() <= now.getTime()) {
+    return fail(
+      "invalid_key_expiry",
+      "The time for the old key to stop must be in the future. Leave it out to stop the old key at once.",
+      "oldKeyExpiresAt",
+    );
+  }
+  const [old] = await db
+    .select({
+      id: apiKeys.id,
+      name: apiKeys.name,
+      scopes: apiKeys.scopes,
+      approvalMode: apiKeys.approvalMode,
+      dailyWriteLimit: apiKeys.dailyWriteLimit,
+      revokedAt: apiKeys.revokedAt,
+      expiresAt: apiKeys.expiresAt,
+      pausedAt: apiKeys.pausedAt,
+    })
+    .from(apiKeys)
+    .where(and(eq(apiKeys.accountId, accountId), eq(apiKeys.id, input.keyId)));
+  if (!old) return notFound();
+  if (old.revokedAt !== null || (old.expiresAt !== null && old.expiresAt <= now)) {
+    return fail(
+      "key_not_active",
+      "This key is revoked or has expired, so it cannot be rotated. Make a new key instead.",
+      "id",
+    );
+  }
+
+  // A paused key is on the kill switch. Only a person can resume it. A swap must not give a free
+  // copy of it, so it is refused until a person resumes the key or revokes it.
+  if (old.pausedAt !== null) {
+    return fail(
+      "key_not_active",
+      "This key is paused, so it cannot be rotated. A person has to resume it or revoke it first.",
+      "id",
+    );
+  }
+
+  // The same checks as for a new key, with the same scopes and controls as the old one.
+  const made = await createKeyAs(db, caller, {
+    name: old.name,
+    scopes: old.scopes.filter((scope) => (API_KEY_SCOPES as readonly string[]).includes(scope)),
+    approvalMode: old.approvalMode,
+    dailyWriteLimit: old.dailyWriteLimit,
+  });
+  if (!made.ok) return made;
+
+  // Stop the old key. An earlier stop time stays: the time can only get closer.
+  if (until === undefined) {
+    const revoked = await revokeApiKey(db, {
+      accountId,
+      actor: { type: "key", id: caller.keyId },
+      keyId: old.id,
+    });
+    if (!revoked.ok) return revoked;
+    return {
+      ok: true,
+      key: made.key,
+      replaced: { id: old.id, status: "revoked", expiresAt: null },
+    };
+  }
+  const stopAt = old.expiresAt !== null && old.expiresAt < until ? old.expiresAt : until;
+  await db.transaction(async (tx) => {
+    const [changed] = await tx
+      .update(apiKeys)
+      .set({ expiresAt: stopAt })
+      .where(
+        and(
+          eq(apiKeys.accountId, accountId),
+          eq(apiKeys.id, old.id),
+          isNull(apiKeys.revokedAt),
+          or(
+            isNull(apiKeys.expiresAt),
+            sql`${apiKeys.expiresAt} > ${now.toISOString()}::timestamptz`,
+          ),
+        ),
+      )
+      .returning({ id: apiKeys.id });
+    if (!changed) return;
+    await tx.insert(activityLogEntries).values({
+      accountId,
+      actorType: "key",
+      actorId: caller.keyId,
+      action: "api_key.expiry_set",
+      targetType: "api_key",
+      targetId: old.id,
+    });
+  });
+  return {
+    ok: true,
+    key: made.key,
+    replaced: { id: old.id, status: "expiring", expiresAt: stopAt },
+  };
 }

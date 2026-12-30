@@ -4,6 +4,25 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 117: Rotate an API key (branch `feat/key-rotation`)
+
+**Date:** 2026-12-29
+**Scope:** The fifth of five pieces that Mridu asked for with "Pick next five". It starts from the branch of PR 118. Merge them in order, each with a merge commit.
+**Done:**
+- `packages/db`: the column `api_keys.expires_at`. Migration `0032` only adds it.
+- `packages/core/src/api-keys.ts`: a key that has expired is refused with `key_expired`.
+- `packages/core/src/key-control.ts`: `rotateKeyAs`. It makes the new key with `createKeyAs`, so no new key is stronger than the caller, then stops the old key at once or at a given time.
+- `apps/api`: `POST /v1/keys/{id}/rotate` and the error codes `key_expired`, `key_not_active` and `invalid_key_expiry`.
+- Tests: core database tests (14), route tests (15), a Workers test (4), a source scan (9).
+- Docs: `docs/API.md` and D-117.
+
+**Test strength:** 39 deliberate bugs were put into the new code, one at a time. 38 were caught at once. One survived: the check that the old key was not revoked between the read and the update. It only matters in a race, and the answer is the same, so I left it. It is named in D-117.
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** one, additive (`0032_closed_mattie_franklin.sql`, one `ADD COLUMN` line). I read the SQL.
+**Existing tests changed on purpose (one file):** `tests/approval/key-control.test.ts` (the exact key route list). See D-117.
+**Decisions:** D-117 (Proposed). Three open questions.
+**Mridu must do:** nothing for deploy.
+
 ## Session 116: Broadcast tools (branch `feat/broadcast-tools`)
 
 **Date:** 2026-12-29

@@ -212,6 +212,9 @@ function makeFakes(
     pauseKey: async () => {
       throw new Error("This test must not pause a key.");
     },
+    rotateKey: async () => {
+      throw new Error("The route should not call rotateKey.");
+    },
     listKeys: never("list keys"),
     getStreams: never("read streams"),
     listSuppressions: never("list suppressions"),

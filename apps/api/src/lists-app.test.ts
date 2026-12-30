@@ -151,6 +151,7 @@ function makeFakes(
     createKey: never("make a key"),
     revokeKey: never("revoke a key"),
     pauseKey: never("pause a key"),
+    rotateKey: never("rotateKey"),
     getUsage: never("read usage"),
     sendBroadcast: never("send a broadcast"),
     enqueueMarketing: never("queue marketing mail"),
