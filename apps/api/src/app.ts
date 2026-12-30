@@ -10,12 +10,16 @@ import type {
   ChangeContactResult,
   ChangeKeyResult,
   ChangeKeySettingsInput,
+  ChangeSegmentResult,
   ChangeTemplateResult,
+  CountSegmentResult,
   CreateApiKeyResult,
   CreateBroadcastDraftInput,
   CreateBroadcastDraftResult,
   CreateKeyAsInput,
   CreateListResult,
+  CreateSegmentInput,
+  CreateSegmentResult,
   CreateSenderResult,
   CreateTemplateInput,
   CreateTemplateResult,
@@ -35,6 +39,7 @@ import type {
   GetListResult,
   GetMessageResult,
   GetPauseResult,
+  GetSegmentResult,
   GetSenderResult,
   GetStatsInput,
   GetStatsResult,
@@ -68,6 +73,7 @@ import type {
   ListMessagesResult,
   ListPausesInput,
   ListPausesResult,
+  ListSegmentsResult,
   ListSendersInput,
   ListSendersResult,
   ListSuppressionsInput,
@@ -91,6 +97,7 @@ import type {
   SendTransactionalResult,
   UnsubscribeContactResult,
   UpdateBroadcastDraftInput,
+  UpdateSegmentInput,
   UpdateTemplateInput,
   UpsertContactInput,
   UpsertContactResult,
@@ -240,6 +247,15 @@ export type AppDeps = {
   ) => Promise<GetSuppressionResult>;
   enqueue: (job: Job) => Promise<void>;
   upsertContact: (caller: KeyCaller, input: UpsertContactInput) => Promise<UpsertContactResult>;
+  // Saved rules for who a broadcast reaches (D-126).
+  createSegment: (caller: KeyCaller, input: CreateSegmentInput) => Promise<CreateSegmentResult>;
+  listSegments: (
+    caller: KeyCaller,
+    input: { limit?: number; cursor?: string },
+  ) => Promise<ListSegmentsResult>;
+  getSegment: (caller: KeyCaller, input: { segmentId: string }) => Promise<GetSegmentResult>;
+  updateSegment: (caller: KeyCaller, input: UpdateSegmentInput) => Promise<ChangeSegmentResult>;
+  countSegment: (caller: KeyCaller, input: { segmentId: string }) => Promise<CountSegmentResult>;
   // Saved emails with placeholders (D-125).
   createTemplate: (caller: KeyCaller, input: CreateTemplateInput) => Promise<CreateTemplateResult>;
   listTemplates: (
@@ -309,7 +325,41 @@ export const createBroadcastSchema = z.strictObject({
   bodyText: z.string().optional(),
   bodyHtml: z.string().nullable().optional(),
   listId: z.string().nullable().optional(),
+  // A segment of the account (D-126). The draft copies its rule.
+  segmentId: z.string().nullable().optional(),
   templateId: z.string().optional(),
+});
+
+// The rule of a segment (D-126), as the route reads it: an object with a list of conditions, each
+// one an object. Core checks the rest: the types, the values, the lists and the count of the
+// conditions. It gives one plain error, with the field, for every way that a rule can be wrong.
+const segmentRuleShape = z.strictObject({
+  conditions: z.array(z.record(z.string(), z.unknown())),
+});
+
+// The body of POST /v1/segments (D-126). Core checks the name and the rule.
+export const createSegmentSchema = z.strictObject({
+  name: z.string(),
+  rule: segmentRuleShape,
+});
+
+// The body of PATCH /v1/segments/{id}. At least one field. Only the fields that are sent change.
+export const updateSegmentSchema = z
+  .strictObject({
+    name: z.string().optional(),
+    rule: segmentRuleShape.optional(),
+  })
+  .refine((body) => body.name !== undefined || body.rule !== undefined, {
+    message: "must have a name or a rule",
+  });
+
+// The query of GET /v1/segments (D-126): a page and nothing else.
+export const listSegmentsQuery = z.strictObject({
+  limit: z
+    .string()
+    .regex(/^\d{1,4}$/, "must be a whole number")
+    .optional(),
+  cursor: z.string().max(200).optional(),
 });
 
 // The body of POST /v1/templates (D-125). Core checks the lengths, the characters and the
@@ -355,6 +405,7 @@ export const updateBroadcastSchema = z.strictObject({
   bodyText: z.string().optional(),
   bodyHtml: z.string().nullable().optional(),
   listId: z.string().nullable().optional(),
+  segmentId: z.string().nullable().optional(),
 });
 
 // The body of POST /v1/lists and PATCH /v1/lists/{id} (D-103). Core checks the name.
@@ -480,6 +531,10 @@ export const listContactsQuery = z.strictObject({
   listId: z
     .string()
     .regex(/^lst_[0-9A-Za-z]{24}$/, "must be a list ID")
+    .optional(),
+  segmentId: z
+    .string()
+    .regex(/^seg_[0-9A-Za-z]{24}$/, "must be a segment ID")
     .optional(),
   blocked: z.enum(["true", "false"]).optional(),
   since: queryTime.optional(),
@@ -728,6 +783,20 @@ const APPROVAL_ID = /^apr_[0-9A-Za-z]{24}$/;
 const ACTIVITY_ID = /^act_[0-9A-Za-z]{24}$/;
 const EVENT_ID = /^evt_[0-9A-Za-z]{24}$/;
 const PAUSE_ID = /^pau_[0-9A-Za-z]{24}$/;
+const SEGMENT_ID = /^seg_[0-9A-Za-z]{24}$/;
+const SEGMENT_NOT_FOUND: ApiError = {
+  code: "segment_not_found",
+  message: "No segment with this ID. Check the ID and try again.",
+  field: "id",
+};
+const WRITE_SEGMENTS_SCOPE: ApiError = {
+  code: "missing_scope",
+  message: "This API key cannot change segments. Use a key with the segments:write scope.",
+};
+const READ_SEGMENTS_SCOPE: ApiError = {
+  code: "missing_scope",
+  message: "This API key cannot read segments. Use a key with the segments:read scope.",
+};
 const TEMPLATE_ID = /^tpl_[0-9A-Za-z]{24}$/;
 const TEMPLATE_NOT_FOUND: ApiError = {
   code: "template_not_found",
@@ -1333,12 +1402,14 @@ export function createApp(deps: AppDeps) {
     }
     const query = readQuery(new URL(c.req.url).searchParams, listContactsQuery);
     if (!query.ok) return reply(c, query.error);
-    const { limit, cursor, subscriptionStatus, listId, blocked, since, until } = query.data;
+    const { limit, cursor, subscriptionStatus, listId, segmentId, blocked, since, until } =
+      query.data;
     const page = await deps.listContacts(auth.caller, {
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
       ...(subscriptionStatus === undefined ? {} : { subscriptionStatus }),
       ...(listId === undefined ? {} : { listId }),
+      ...(segmentId === undefined ? {} : { segmentId }),
       ...(blocked === undefined ? {} : { blocked: blocked === "true" }),
       ...(since === undefined ? {} : { since: new Date(since) }),
       ...(until === undefined ? {} : { until: new Date(until) }),
@@ -2078,6 +2149,7 @@ export function createApp(deps: AppDeps) {
       ...(body.data.bodyText === undefined ? {} : { bodyText: body.data.bodyText }),
       ...(body.data.bodyHtml === undefined ? {} : { bodyHtml: body.data.bodyHtml }),
       ...(body.data.listId === undefined ? {} : { listId: body.data.listId }),
+      ...(body.data.segmentId === undefined ? {} : { segmentId: body.data.segmentId }),
       ...(body.data.templateId === undefined ? {} : { templateId: body.data.templateId }),
       ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
     });
@@ -2156,6 +2228,7 @@ export function createApp(deps: AppDeps) {
       ...(body.data.bodyText === undefined ? {} : { bodyText: body.data.bodyText }),
       ...(body.data.bodyHtml === undefined ? {} : { bodyHtml: body.data.bodyHtml }),
       ...(body.data.listId === undefined ? {} : { listId: body.data.listId }),
+      ...(body.data.segmentId === undefined ? {} : { segmentId: body.data.segmentId }),
     });
     if (!changed.ok) return reply(c, changed.error);
     return c.json({ ...changed.broadcast, changed: changed.changed }, 200);
@@ -2625,6 +2698,108 @@ export function createApp(deps: AppDeps) {
     });
     if (!changed.ok) return reply(c, changed.error);
     return c.json({ ...changed.template, changed: changed.changed }, 200);
+  });
+
+  // Saves a segment (D-126): a rule for who a broadcast reaches. It sends nothing.
+  app.post("/v1/segments", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("segments:write")) return reply(c, WRITE_SEGMENTS_SCOPE);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      createSegmentSchema,
+      "The request body is too big. Send a smaller request.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const idempotencyKey = c.req.header("idempotency-key");
+    if (idempotencyKey !== undefined && !IDEMPOTENCY_KEY.test(idempotencyKey)) {
+      return reply(
+        c,
+        invalidRequest(
+          "The Idempotency-Key must be 1 to 255 visible characters, with no spaces.",
+          "Idempotency-Key",
+        ),
+      );
+    }
+    const made = await deps.createSegment(auth.caller, {
+      name: body.data.name,
+      rule: body.data.rule,
+      ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
+    });
+    if (!made.ok) return reply(c, made.error);
+    return c.json({ ...made.segment, created: made.created }, made.created ? 201 : 200);
+  });
+
+  // Lists the segments of the account, newest first, one page at a time (D-126).
+  app.get("/v1/segments", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("segments:read")) return reply(c, READ_SEGMENTS_SCOPE);
+    const query = readQuery(new URL(c.req.url).searchParams, listSegmentsQuery);
+    if (!query.ok) return reply(c, query.error);
+    const { limit, cursor } = query.data;
+    const page = await deps.listSegments(auth.caller, {
+      ...(limit === undefined ? {} : { limit: Number(limit) }),
+      ...(cursor === undefined ? {} : { cursor }),
+    });
+    if (!page.ok) return reply(c, page.error);
+    return c.json({ data: page.segments, nextCursor: page.nextCursor }, 200);
+  });
+
+  // Reads one segment, with its rule (D-126).
+  app.get("/v1/segments/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("segments:read")) return reply(c, READ_SEGMENTS_SCOPE);
+    const id = c.req.param("id");
+    if (!SEGMENT_ID.test(id)) return reply(c, SEGMENT_NOT_FOUND);
+    const found = await deps.getSegment(auth.caller, { segmentId: id });
+    if (!found.ok) return reply(c, found.error);
+    return c.json(found.segment, 200);
+  });
+
+  // Changes a segment (D-126). Safe to repeat: a call that changes nothing says `changed: false`.
+  app.patch("/v1/segments/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("segments:write")) return reply(c, WRITE_SEGMENTS_SCOPE);
+    const id = c.req.param("id");
+    if (!SEGMENT_ID.test(id)) return reply(c, SEGMENT_NOT_FOUND);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      updateSegmentSchema,
+      "The request body is too big. Send a smaller request.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const changed = await deps.updateSegment(auth.caller, {
+      segmentId: id,
+      ...(body.data.name === undefined ? {} : { name: body.data.name }),
+      ...(body.data.rule === undefined ? {} : { rule: body.data.rule }),
+    });
+    if (!changed.ok) return reply(c, changed.error);
+    return c.json({ ...changed.segment, changed: changed.changed }, 200);
+  });
+
+  // Counts who is in a segment today (D-126): two numbers, no address and no name.
+  app.get("/v1/segments/:id/count", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("segments:read")) return reply(c, READ_SEGMENTS_SCOPE);
+    const id = c.req.param("id");
+    if (!SEGMENT_ID.test(id)) return reply(c, SEGMENT_NOT_FOUND);
+    const counted = await deps.countSegment(auth.caller, { segmentId: id });
+    if (!counted.ok) return reply(c, counted.error);
+    return c.json(counted.count, 200);
+  });
+
+  app.all("/v1/segments", (c) => {
+    c.header("Allow", "GET, POST");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET to list segments, or POST to save one.",
+    });
   });
 
   app.all("/v1/templates", (c) => {

@@ -92,6 +92,8 @@ export async function duplicateBroadcastAs(
       bodyText: broadcasts.bodyText,
       bodyHtml: broadcasts.bodyHtml,
       listId: broadcasts.listId,
+      segmentId: broadcasts.segmentId,
+      audienceRule: broadcasts.audienceRule,
     })
     .from(broadcasts)
     .where(and(eq(broadcasts.accountId, accountId), eq(broadcasts.id, input.broadcastId)));
@@ -112,6 +114,8 @@ export async function duplicateBroadcastAs(
           bodyText: source.bodyText,
           bodyHtml: source.bodyHtml,
           listId: source.listId,
+          segmentId: source.segmentId,
+          audienceRule: source.audienceRule,
           ...(key === undefined ? {} : { idempotencyKey: key }),
         })
         .returning(readColumns);

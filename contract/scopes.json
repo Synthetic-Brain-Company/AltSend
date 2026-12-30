@@ -79,6 +79,14 @@
     {
       "scope": "templates:write",
       "allows": "Save and change templates."
+    },
+    {
+      "scope": "segments:read",
+      "allows": "Read segments and count who is in them."
+    },
+    {
+      "scope": "segments:write",
+      "allows": "Save and change segments."
     }
   ]
 }

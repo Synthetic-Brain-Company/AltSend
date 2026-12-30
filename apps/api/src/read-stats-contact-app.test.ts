@@ -80,6 +80,21 @@ function makeFakes(options: { caller?: KeyCaller; getStats?: AppDeps["getStats"]
     updateTemplate: async () => {
       throw new Error("The route should not call updateTemplate.");
     },
+    createSegment: async () => {
+      throw new Error("The route should not call createSegment.");
+    },
+    listSegments: async () => {
+      throw new Error("The route should not call listSegments.");
+    },
+    getSegment: async () => {
+      throw new Error("The route should not call getSegment.");
+    },
+    updateSegment: async () => {
+      throw new Error("The route should not call updateSegment.");
+    },
+    countSegment: async () => {
+      throw new Error("The route should not call countSegment.");
+    },
     get: async () => {
       throw new Error("The stats route must not read an email.");
     },

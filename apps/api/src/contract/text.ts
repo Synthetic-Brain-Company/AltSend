@@ -49,6 +49,14 @@ export const ERROR_TEXT: Record<ApiErrorCode, readonly [string, string]> = {
     "There is no such template in your account.",
     "Check the ID. List your templates to see them.",
   ],
+  invalid_segment: [
+    "The segment is not valid.",
+    "Check the name and the rule. A rule has 1 to 10 conditions, and a contact must meet all of them.",
+  ],
+  segment_not_found: [
+    "There is no such segment in your account.",
+    "Check the ID. List your segments to see them.",
+  ],
   invalid_event: ["The event is not valid.", "Fix the event."],
   invalid_from_name: [
     "The sender name is not valid.",
@@ -191,6 +199,8 @@ export const SCOPE_TEXT: Record<ApiKeyScope, string> = {
   "broadcasts:send": "Send a broadcast that a person approved.",
   "templates:read": "Read templates.",
   "templates:write": "Save and change templates.",
+  "segments:read": "Read segments and count who is in them.",
+  "segments:write": "Save and change segments.",
 };
 
 // The terms a customer needs. Each one is a term of docs/GLOSSARY.md, told without the parts of the

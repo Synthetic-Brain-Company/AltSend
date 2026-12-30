@@ -1,6 +1,8 @@
-import { and, contacts, type Db, desc, eq, gte, listMembers, lt, sql } from "@altsend/db";
+import { and, contacts, type Db, desc, eq, gte, listMembers, lt, type SQL, sql } from "@altsend/db";
 import type { KeyCaller } from "./api-keys.js";
 import { encodeCursor, readPage, timeText } from "./cursor.js";
+import { loadSegment, segmentNotFound } from "./load-segment.js";
+import { ruleCondition } from "./segment-rule.js";
 import type { ServiceError } from "./send-transactional.js";
 
 const CONTACT_ID = /^ctc_[0-9A-Za-z]{24}$/;
@@ -28,6 +30,9 @@ export type ListContactsInput = {
   // Only contacts that are on this list (D-112). A list of another account, and one that does not
   // exist, match nothing. A contact is on a list only through a row in the account's own lists.
   listId?: string;
+  // Only contacts that meet the rule of this segment (D-126). A segment of another account, and
+  // one that does not exist, give `segment_not_found`.
+  segmentId?: string;
   // True: only contacts whose address is blocked for all mail (a bounce, a complaint or a manual
   // block). False: only contacts that are not. An unsubscribe blocks marketing only, so it does
   // not count here: use `subscriptionStatus` for it (D-112).
@@ -66,6 +71,13 @@ export async function listContactsAs(
   if (!request.ok) return request;
   const { limit, after } = request;
 
+  let inSegment: SQL | undefined;
+  if (input.segmentId !== undefined) {
+    const segment = await loadSegment(db, caller.accountId, input.segmentId);
+    if (!segment) return segmentNotFound("segmentId");
+    inSegment = ruleCondition(segment.rule);
+  }
+
   const rows = await db
     .select({
       id: contacts.id,
@@ -92,6 +104,7 @@ export async function listContactsAs(
                 and lm.contact_id = ${contacts.id}
                 and lm.list_id = ${input.listId}
             )`,
+        inSegment,
         input.blocked === undefined
           ? undefined
           : input.blocked

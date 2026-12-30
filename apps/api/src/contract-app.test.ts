@@ -23,6 +23,7 @@ const PREFIX: Record<string, string> = {
   broadcasts: "bct",
   lists: "lst",
   templates: "tpl",
+  segments: "seg",
 };
 
 const BODIES: Record<string, unknown> = {
@@ -32,6 +33,11 @@ const BODIES: Record<string, unknown> = {
   },
   "POST /v1/contacts": { email: "a@example.com" },
   "PATCH /v1/contacts/{id}": { firstName: "A" },
+  "POST /v1/segments": {
+    name: "Pro users",
+    rule: { conditions: [{ type: "attribute", name: "plan", op: "equals", value: "pro" }] },
+  },
+  "PATCH /v1/segments/{id}": { name: "Pro users" },
   "POST /v1/templates": { name: "Welcome", subject: "Hi", bodyText: "Hello" },
   "PATCH /v1/templates/{id}": { name: "Welcome" },
   "POST /v1/contacts/import": { contacts: [{ email: "a@example.com" }] },
@@ -167,6 +173,7 @@ function coreResult(route: ContractRoute, status: number, body: AnswerBody): obj
     listBroadcasts: "broadcasts",
     listLists: "lists",
     listTemplates: "templates",
+    listSegments: "segments",
     listListContacts: "contacts",
   };
   const key = lists[route.deps];
@@ -187,6 +194,8 @@ function coreResult(route: ContractRoute, status: number, body: AnswerBody): obj
     previewBroadcast: "preview",
     getList: "list",
     getTemplate: "template",
+    getSegment: "segment",
+    countSegment: "count",
     getStats: "stats",
     getUsage: "usage",
   };
@@ -208,6 +217,8 @@ function coreResult(route: ContractRoute, status: number, body: AnswerBody): obj
     changeContactDetails: "contact",
     createTemplate: "template",
     updateTemplate: "template",
+    createSegment: "segment",
+    updateSegment: "segment",
   };
   const thing = made[route.deps];
   if (thing) return { ...flags, [thing]: rest };

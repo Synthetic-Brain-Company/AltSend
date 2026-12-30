@@ -82,6 +82,21 @@ function makeApp(options: { caller?: KeyCaller; maxRequestBytes?: number } = {})
       updates.push(input);
       return { ok: true, changed: true, template: TEMPLATE };
     },
+    createSegment: async () => {
+      throw new Error("The route should not call createSegment.");
+    },
+    listSegments: async () => {
+      throw new Error("The route should not call listSegments.");
+    },
+    getSegment: async () => {
+      throw new Error("The route should not call getSegment.");
+    },
+    updateSegment: async () => {
+      throw new Error("The route should not call updateSegment.");
+    },
+    countSegment: async () => {
+      throw new Error("The route should not call countSegment.");
+    },
     enqueue: async () => {},
     send: async (_caller: KeyCaller, input: SendAsInput): Promise<SendTransactionalResult> => {
       sends.push(input);

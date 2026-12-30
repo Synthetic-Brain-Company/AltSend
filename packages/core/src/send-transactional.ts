@@ -52,6 +52,8 @@ export type ServiceError = {
     | "invalid_template"
     | "invalid_template_values"
     | "template_not_found"
+    | "invalid_segment"
+    | "segment_not_found"
     | "invalid_from_name"
     | "invalid_cursor"
     | "invalid_limit"

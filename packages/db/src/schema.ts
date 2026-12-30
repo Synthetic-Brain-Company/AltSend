@@ -531,6 +531,37 @@ export const listMembers = pgTable(
   ],
 );
 
+// A saved rule for who a broadcast reaches (D-126): conditions on a contact that must all be true,
+// such as "is on this list" or "plan is pro". The rule is JSON, checked in `packages/core`. A draft
+// copies the rule when it uses a segment, so a later change to a segment never changes a draft that
+// a person may have approved.
+export const segments = pgTable(
+  "segments",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId("seg")),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    // A name for people to tell segments apart.
+    name: text("name").notNull(),
+    rule: jsonb("rule").$type<{ conditions: unknown[] }>().notNull(),
+    // So a repeat of the same create call gives the same segment.
+    idempotencyKey: text("idempotency_key"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // So a broadcast can point at a segment of the same account.
+    unique("segments_account_id_id_key").on(t.accountId, t.id),
+    unique("segments_account_id_idempotency_key_key").on(t.accountId, t.idempotencyKey),
+    // For the segment list, newest first.
+    index("segments_account_id_created_at_idx").on(t.accountId, t.createdAt, t.id),
+    check("segments_rule_object", sql`jsonb_typeof(${t.rule}) = 'object'`),
+  ],
+);
+
 // A broadcast: one marketing email that is prepared now and sent to many people later (D-101). A
 // draft holds the words and who it comes from. Nothing here sends: a send needs a person to
 // approve it first (CLAUDE.md, rule 2). The bodies are plain text columns, so a person can read
@@ -554,6 +585,11 @@ export const broadcasts = pgTable(
     // Who it goes to (D-103): the members of this list. Empty means every contact with a stored
     // opt-in. A list cannot be deleted while a broadcast points at it.
     listId: text("list_id"),
+    // The segment it goes to (D-126), and a copy of its rule from the time the draft chose it. The
+    // send and the count use the copy, so a change to the segment cannot widen an audience that a
+    // person approved. Both are empty, or both are set.
+    segmentId: text("segment_id"),
+    audienceRule: jsonb("audience_rule").$type<{ conditions: unknown[] }>(),
     status: broadcastStatus("status").notNull().default("draft"),
     revision: integer("revision").notNull().default(1),
     // So a repeat of the same create call gives the same draft.
@@ -575,6 +611,15 @@ export const broadcasts = pgTable(
       columns: [t.accountId, t.listId],
       foreignColumns: [lists.accountId, lists.id],
     }),
+    foreignKey({
+      name: "broadcasts_segment_fk",
+      columns: [t.accountId, t.segmentId],
+      foreignColumns: [segments.accountId, segments.id],
+    }),
+    check(
+      "broadcasts_segment_rule_together",
+      sql`(${t.segmentId} is null) = (${t.audienceRule} is null)`,
+    ),
     unique("broadcasts_account_id_idempotency_key_key").on(t.accountId, t.idempotencyKey),
     check("broadcasts_revision_positive", sql`${t.revision} >= 1`),
     // For the broadcast list, newest first.

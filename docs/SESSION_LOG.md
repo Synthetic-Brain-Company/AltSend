@@ -4,6 +4,25 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 126: Segments (branch `feat/segments`)
+
+**Date:** 2026-12-30
+**Scope:** Piece 3 of "Pick next five. but make bigger commits." It is stacked on piece 2 (session 125).
+**Done:**
+- Migration `0035` (additive): the `segments` table, and `segment_id` and `audience_rule` on `broadcasts`.
+- `packages/core`: `segment-rule.ts` (the checks, the SQL, and the safe read of a saved rule), `segments.ts` (save, list, read, change and count), `load-segment.ts`; a segment on `createBroadcastDraftAs` and `updateBroadcastDraftAs` with a copy of the rule; the rule in the audience of the count and of the send; the copy in `duplicateBroadcastAs`; a `segmentId` filter on `listContactsAs`.
+- `apps/api`: five `/v1/segments` routes, `segmentId` on the broadcast routes and on `GET /v1/contacts`, two scopes, two error codes, and the contract table, answers and text (76 routes).
+- Docs: `docs/API.md`, D-126, the glossary.
+- Tests: rule unit tests, core database tests (save, read, change, count, each kind of condition, other accounts, limit, idempotency), draft and send tests (the rule is copied, a later change does not widen it, a damaged rule fails, suppressed people are never reached), route tests, a Workers test, and a scan test that reads the source.
+
+**Packages:** none. **Migrations:** `0035` (additive). **Workflow files:** none. **API changes:** additive (five routes, one field on broadcasts and one query, two scopes, two error codes).
+**Decisions:** D-126 (Proposed).
+**Not done:** a segment delete, OR, scheduled broadcasts (D-127).
+**Mridu must do:** answer the open questions in D-126. Nothing else.
+**Status:** Complete
+
+---
+
 ## Session 125: Templates and placeholders (branch `feat/templates`)
 
 **Date:** 2026-12-30

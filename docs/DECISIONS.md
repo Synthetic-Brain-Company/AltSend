@@ -2,6 +2,43 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-126: Segments
+
+**Date:** 2026-12-30
+**Status:** Proposed. Third of five pieces (see D-124). It is stacked on D-125 and D-124: a rule reads the contact details that D-124 added.
+
+**Why.** A person who sends news to "everyone on the list" cannot send a message only to paying customers, or only to people who joined this month. A saved rule fixes that. D-124 promised that filtering by a detail would wait for segments.
+
+**What it does**
+- A **segment** is a name and a rule, saved in the account (`segments` table, ID prefix `seg_`). Five routes: `POST /v1/segments`, `GET /v1/segments`, `GET /v1/segments/{id}`, `PATCH /v1/segments/{id}` and `GET /v1/segments/{id}/count`. Two new scopes, `segments:read` and `segments:write`. Two new error codes, `invalid_segment` (`400`) and `segment_not_found` (`404`).
+- A **rule** is a list of 1 to 10 conditions, and a contact must meet **all** of them. A condition is one of: on a list; added in a time range (`since` counts, `until` does not); a custom field that equals, does not equal, exists or is missing; a first or last name that exists or is missing. The code is in `packages/core/src/segment-rule.ts`. It checks a rule that comes from outside, and turns a checked rule into SQL. Every value goes into the SQL as a parameter, and a scan test checks it.
+- An error names the place in the rule, such as `rule.conditions[2].name`, and never repeats a value that was sent.
+- A list in a rule must be a list of the same account. Another account's list gets `list_not_found`.
+- **A broadcast draft can use a segment.** `POST /v1/broadcasts` and `PATCH /v1/broadcasts/{id}` take a `segmentId` (`null` takes it away). The audience is the people who meet the rule, **and** are on the list (if there is one), **and** have a stored opt-in, **and** are not suppressed. The rule can only make the audience smaller.
+- **The draft keeps its own copy of the rule** (`audience_rule`). When a person approves a send of a draft, the audience is fixed by that copy. A later change to the segment cannot widen it. To take the newest rule, the key sends the same `segmentId` again. That makes a new revision, and a person has to approve again.
+- `GET /v1/contacts?segmentId=` lists the contacts that meet a rule.
+- `GET /v1/segments/{id}/count` gives two numbers: how many contacts meet the rule, and how many a broadcast would reach today. It gives no address and no name.
+- **The log holds IDs only.** `segment.created` and `segment.updated` name the segment ID and nothing of the name or the rule.
+
+**The two promises**
+- *Agents prepare, people approve.* A segment sends nothing and asks for no approval. A draft that uses a segment still needs a person to approve its send, and the approval is for one revision with one copy of the rule. A saved rule that is damaged (for example, with no conditions) makes the send fail loudly. It never turns into "everybody". Nothing here calls SES or the send queue.
+- *Transactional mail is never held.* A segment is used only for a broadcast and for the contact list. The transactional send does not read it. A scan test checks that the transactional code has no word of it.
+
+**Migration `0035`.** One new table, `segments`, with a unique key on the account and the Idempotency-Key, and an index for the list. Two new columns on `broadcasts` (`segment_id`, `audience_rule`), a foreign key to `segments`, and a check that the two are set together. Nothing is removed or renamed. It is additive.
+
+**Old tests changed on purpose.** None was skipped, removed or loosened. Five route test files got the five new fake dependencies. The broadcast sample objects in three route tests got `segmentId: null`. The old test of the keys of a broadcast summary got `segmentId` in its list. The contract tests got a path prefix and sample bodies for segments.
+
+**Open questions for Mridu**
+1. **No delete yet.** Deleting data needs a person to approve it (D-098). I did not build a segment delete. A segment that a draft uses could not be deleted anyway (the foreign key stops it). Do you want a delete with an approval?
+2. **No OR.** All conditions are joined with AND. "Pro or enterprise" needs two broadcasts, or a field that holds both. An OR makes the rule harder to read and to check. Do you want it later?
+3. **Equals is exact.** `pro` and `Pro` are different values. A match that ignores capital letters is easy to add, but it would change what a saved rule means.
+4. **The draft copies the rule.** The other choice is to read the newest rule at send time. That is simpler, but a change after the approval would change who gets the mail. I chose the safe one.
+5. **A rule that names a deleted list** matches nobody. It never matches everybody. Lists can be deleted, and a segment is not changed by that.
+6. **Using a segment in a draft needs only `broadcasts:write`.** A key that cannot read segments can still put a segment of its account on a draft. The draft shows the ID only, and the count needs `segments:read`. Is that right?
+7. **The count is for now.** It is not saved. A segment of a very large account may be slow to count. Nothing blocks a send while counting.
+
+**Not done.** A segment delete. OR and groups of conditions. Conditions on opens, clicks or sends. A segment on a scheduled broadcast (D-127).
+
 ## D-125: Templates and placeholders
 
 **Date:** 2026-12-30

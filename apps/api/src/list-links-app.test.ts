@@ -28,6 +28,7 @@ const broadcast = {
   senderId: SENDER,
   subject: "Hello",
   listId: LIST as string | null,
+  segmentId: null,
   status: "draft" as const,
   revision: 1,
   createdAt: new Date("2026-12-22T09:00:09.000Z"),

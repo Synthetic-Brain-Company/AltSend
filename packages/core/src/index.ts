@@ -285,6 +285,7 @@ export {
   removeListContactAs,
   renameListAs,
 } from "./lists.js";
+export type { SegmentRead, SegmentSummary } from "./load-segment.js";
 export { loadSenderDomainConfig } from "./load-sender-domain-config.js";
 export {
   type PauseReason,
@@ -361,6 +362,28 @@ export {
   type SearchEventsResult,
   searchEventsAs,
 } from "./search-events.js";
+export {
+  checkSegmentRule,
+  MAX_SEGMENT_CONDITIONS,
+  type SegmentCondition,
+  type SegmentRule,
+} from "./segment-rule.js";
+export {
+  type ChangeSegmentResult,
+  type CountSegmentResult,
+  type CreateSegmentInput,
+  type CreateSegmentResult,
+  countSegmentAs,
+  createSegmentAs,
+  type GetSegmentResult,
+  getSegmentAs,
+  type ListSegmentsResult,
+  listSegmentsAs,
+  MAX_SEGMENT_NAME_LENGTH,
+  type SegmentCount,
+  type UpdateSegmentInput,
+  updateSegmentAs,
+} from "./segments.js";
 export {
   type Actor,
   type SendTransactionalDeps,

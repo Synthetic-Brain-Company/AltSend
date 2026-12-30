@@ -30,6 +30,7 @@ const COPY: BroadcastRead = {
   senderId: SND,
   subject: "News",
   listId: null,
+  segmentId: null,
   status: "draft",
   revision: 1,
   createdAt: new Date("2026-12-29T10:00:00Z"),
