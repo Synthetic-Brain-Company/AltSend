@@ -2,6 +2,38 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-129: Delete a template and delete a segment
+
+**Date:** 2026-12-30
+**Status:** Proposed. First of five pieces of the round "Pick next five" (D-129 to D-133). Mridu said yes, in plain words, to changing the two old tests that said "there is no way to delete yet" (see below).
+
+**Why.** D-125 and D-126 saved templates and segments and left out the delete, because a delete needs the approval gate (CLAUDE.md, rule 2). A list already has one (D-103). A person who made a template by mistake could not remove it.
+
+**What was built (no migration, no new scope)**
+- **`DELETE /v1/templates/{id}`** and **`DELETE /v1/segments/{id}`**, with the scopes `templates:write` and `segments:write`. The first call saves an approval request (kind `delete_data`, no new kind) and deletes nothing. After an owner or an admin approved it, the same call deletes once. It is the same flow as the list delete (D-103): `202` with the approval, then `200 { id, deleted: true }`.
+- **One file, `packages/core/src/delete-template-segment.ts`.** It is the only place that deletes a template or a segment, and it deletes only after `useApproval` in the same transaction. The old files, `templates.ts` and `segments.ts`, still know nothing of approvals.
+- **A segment that a broadcast uses is kept** (`409 segment_in_use`, a new error code). A broadcast keeps the segment ID and is the record of whom it went to. The check runs before a person is asked, and again inside the transaction, so a broadcast made just after the yes keeps the segment and the approval.
+- **A template can always go** after the yes. Nothing points at it: a draft or an email copies the words when it uses a template (D-125).
+- The request text has the name only: `Delete the template "Name".` No words, no rule, no address. The log has the ID only: `template.deleted` and `segment.deleted`.
+- A key in the mode `blocked` gets `409 approval_required` and saves nothing. The daily limit is checked first.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** A key can only ask. Nothing in this file decides an approval, and a scan test checks that the routes only call core. Deleting data is one of the actions the gate covers.
+- **Transactional mail is never held.** A template or a segment is not part of the transactional send. A scan test checks that the delete file knows no queue, no SES, no pause, no message and no contact.
+
+**Old tests changed on purpose** (Mridu answered "Yes, change them" when I asked, before I built it)
+- `tests/safeguards/templates.test.ts` had "has no way to delete a template yet". `tests/safeguards/segments.test.ts` had "has no way to delete a segment yet". Each is replaced by two stricter checks: the delete exists in one file only, and the route only calls core after the gate. The "saves and changes only in the old file" check keeps its strength: it still covers insert and update, and delete has its own exact file.
+- A new scan test, `tests/approval/delete-template-segment.test.ts`, checks the order (approval first, then delete, then log), the account in every query, the kind, the blocked mode, the single route and the segment check.
+- The other route tests got two more throwing fake dependencies.
+
+**Not done**
+- **No delete of a broadcast.** A broadcast is the record of a send. A draft can be discarded (D-101). A hard delete would break the links from the log and from approvals. I suggest keeping it that way.
+- A segment that only a **discarded** broadcast uses is kept too. A person can ask me to let that one go.
+
+**Open questions for Mridu** (the default is built)
+1. Should a segment that only a discarded or an old sent broadcast uses be deletable? Default: no, it is kept.
+2. Should a template delete also remove the saved copy of its name from old approval requests? Default: no, an approval request is a record.
+
 ## D-128: Account and limits, and the words cleanup of marketing sends
 
 **Date:** 2026-12-30

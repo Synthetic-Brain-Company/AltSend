@@ -50,6 +50,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   list_not_found: 404,
   list_name_taken: 409,
   list_in_use: 409,
+  segment_in_use: 409,
   invalid_list_members: 400,
   invalid_import: 400,
   contact_has_history: 409,

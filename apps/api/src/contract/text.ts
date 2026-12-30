@@ -94,6 +94,10 @@ export const ERROR_TEXT: Record<ApiErrorCode, readonly [string, string]> = {
   list_not_found: ["No list with this ID in your account.", "Check the ID."],
   list_name_taken: ["Another list has this name.", "Use another name."],
   list_in_use: ["A broadcast still needs this list.", "Change or finish that broadcast first."],
+  segment_in_use: [
+    "A broadcast still needs this segment.",
+    "Change or finish that broadcast first.",
+  ],
   invalid_list_members: [
     "The list of contact IDs is empty or too long.",
     "Send fewer IDs, and at least one.",

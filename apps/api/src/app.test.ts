@@ -92,6 +92,12 @@ function makeFakes(overrides: Partial<AppDeps> = {}): Fakes {
     getSending: async () => {
       throw new Error("The route should not call getSending.");
     },
+    deleteTemplate: async () => {
+      throw new Error("The route should not call deleteTemplate.");
+    },
+    deleteSegment: async () => {
+      throw new Error("The route should not call deleteSegment.");
+    },
     countSegment: async () => {
       throw new Error("The route should not call countSegment.");
     },

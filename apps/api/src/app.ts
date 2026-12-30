@@ -25,7 +25,9 @@ import type {
   CreateTemplateResult,
   DeleteContactResult,
   DeleteListResult,
+  DeleteSegmentResult,
   DeleteSenderResult,
+  DeleteTemplateResult,
   DuplicateBroadcastResult,
   GetAccountResult,
   GetActivityEntryResult,
@@ -186,6 +188,11 @@ export type AppDeps = {
     input: { listId: string; name: string },
   ) => Promise<RenameListResult>;
   deleteList: (caller: KeyCaller, input: { listId: string }) => Promise<DeleteListResult>;
+  deleteTemplate: (
+    caller: KeyCaller,
+    input: { templateId: string },
+  ) => Promise<DeleteTemplateResult>;
+  deleteSegment: (caller: KeyCaller, input: { segmentId: string }) => Promise<DeleteSegmentResult>;
   addListContacts: (
     caller: KeyCaller,
     input: { listId: string; contactIds: string[] },
@@ -2779,6 +2786,23 @@ export function createApp(deps: AppDeps) {
     return c.json({ ...changed.template, changed: changed.changed }, 200);
   });
 
+  // Deletes a template (D-129). A person has to approve first (D-098). The first call saves the
+  // request and answers 202 with the approval ID, and deletes nothing. After a person approved it,
+  // the same call deletes the template and answers 200. This route cannot approve anything.
+  app.delete("/v1/templates/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("templates:write")) return reply(c, WRITE_TEMPLATES_SCOPE);
+    const id = c.req.param("id");
+    if (!TEMPLATE_ID.test(id)) return reply(c, TEMPLATE_NOT_FOUND);
+    const removed = await deps.deleteTemplate(auth.caller, { templateId: id });
+    if (!removed.ok) return reply(c, removed.error);
+    if (removed.outcome === "approval_pending") {
+      return c.json({ id, approval: { id: removed.approvalId, status: "pending" } }, 202);
+    }
+    return c.json({ id, deleted: true }, 200);
+  });
+
   // Saves a segment (D-126): a rule for who a broadcast reaches. It sends nothing.
   app.post("/v1/segments", async (c) => {
     const auth = await callerOf(c.req.header("authorization"));
@@ -2859,6 +2883,24 @@ export function createApp(deps: AppDeps) {
     });
     if (!changed.ok) return reply(c, changed.error);
     return c.json({ ...changed.segment, changed: changed.changed }, 200);
+  });
+
+  // Deletes a segment (D-129). A person has to approve first (D-098). The first call saves the
+  // request and answers 202 with the approval ID, and deletes nothing. After a person approved it,
+  // the same call deletes the segment and answers 200. A segment that a broadcast uses is kept
+  // (409). This route cannot approve anything.
+  app.delete("/v1/segments/:id", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("segments:write")) return reply(c, WRITE_SEGMENTS_SCOPE);
+    const id = c.req.param("id");
+    if (!SEGMENT_ID.test(id)) return reply(c, SEGMENT_NOT_FOUND);
+    const removed = await deps.deleteSegment(auth.caller, { segmentId: id });
+    if (!removed.ok) return reply(c, removed.error);
+    if (removed.outcome === "approval_pending") {
+      return c.json({ id, approval: { id: removed.approvalId, status: "pending" } }, 202);
+    }
+    return c.json({ id, deleted: true }, 200);
   });
 
   // Counts who is in a segment today (D-126): two numbers, no address and no name.

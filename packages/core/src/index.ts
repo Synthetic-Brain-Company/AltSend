@@ -182,6 +182,12 @@ export {
   type DeleteOldWordsSummary,
   deleteOldBroadcastWords,
 } from "./delete-old-words.js";
+export {
+  type DeleteSegmentResult,
+  type DeleteTemplateResult,
+  deleteSegmentAs,
+  deleteTemplateAs,
+} from "./delete-template-segment.js";
 export { type DeliverMarketingDeps, deliverMarketingMessage } from "./deliver-marketing.js";
 export {
   assertDeliverMessageConfig,

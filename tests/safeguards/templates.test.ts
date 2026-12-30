@@ -35,16 +35,24 @@ describe("templates are written in one place", () => {
     expect(files.map(rel)).toContain("packages/core/src/templates.ts");
   });
 
-  it("saves and changes a template only in templates.ts", () => {
-    expect(where(/\.(insert|update|delete)\(templates\)/)).toEqual([
-      "packages/core/src/templates.ts",
+  it("saves and changes a template only in templates.ts, and deletes one only in the delete file", () => {
+    // D-129: a delete goes through the approval gate, so it lives in its own file. That file is
+    // checked in tests/approval/delete-template-segment.test.ts.
+    expect(where(/\.(insert|update)\(templates\)/)).toEqual(["packages/core/src/templates.ts"]);
+    expect(where(/\.delete\(templates\)/)).toEqual([
+      "packages/core/src/delete-template-segment.ts",
     ]);
   });
 
-  it("has no way to delete a template yet: that needs the approval gate", () => {
-    expect(where(/\.delete\(templates\)/)).toEqual([]);
+  it("deletes a template only after a person approved: the route only calls core", () => {
     const routes = text("apps/api/src/app.ts");
-    expect(routes).not.toMatch(/app\.delete\("\/v1\/templates/);
+    expect(routes.match(/app\.delete\("\/v1\/templates[^"]*"/g)).toEqual([
+      'app.delete("/v1/templates/:id"',
+    ]);
+    expect(routes).toContain("deps.deleteTemplate(");
+    const core = text("packages/core/src/delete-template-segment.ts");
+    expect(core.indexOf("useApproval(")).toBeGreaterThan(0);
+    expect(core.indexOf("useApproval(")).toBeLessThan(core.indexOf(".delete(templates)"));
   });
 
   it("logs a template by ID only", () => {

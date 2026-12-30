@@ -133,6 +133,12 @@ function makeFakes(options: { caller?: KeyCaller; getEvent?: AppDeps["getEvent"]
     deleteList: async () => {
       throw new Error("This test must not delete a list.");
     },
+    deleteTemplate: async () => {
+      throw new Error("This test must not call deleteTemplate.");
+    },
+    deleteSegment: async () => {
+      throw new Error("This test must not call deleteSegment.");
+    },
     addListContacts: async () => {
       throw new Error("This test must not add contacts to a list.");
     },

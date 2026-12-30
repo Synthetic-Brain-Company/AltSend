@@ -110,6 +110,8 @@ function makeFakes(
     getList: never("getList"),
     renameList: never("renameList"),
     deleteList: never("deleteList"),
+    deleteTemplate: never("deleteTemplate"),
+    deleteSegment: never("deleteSegment"),
     addListContacts: never("addListContacts"),
     removeListContact: never("removeListContact"),
     listListContacts: never("listListContacts"),
