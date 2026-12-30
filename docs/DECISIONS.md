@@ -2,6 +2,42 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-122: A background check of pending sending domains
+
+**Date:** 2026-12-30
+**Status:** Proposed. Fifth of five pieces that Mridu asked for with "Pick next five" (the second round of that kind after PR 119). It starts from the branch of piece 4 (D-121).
+
+**Why.** A customer adds a domain, puts the three DNS records in place, and then has to call `POST /v1/domains/{id}/verify` to learn that SES saw them (D-099). Until that call the domain stays `pending`, and it cannot send. A person who forgets the call, or an agent that stopped, waits for nothing. SES checks the records by itself, so we can just ask SES again from time to time.
+
+**What it does**
+- A new job on the pipeline timer (the fifth, after the approval expiry). It asks SES about every domain that is still `pending` and saves the answer: `verified`, `failed` (SES gave up, or does not know the domain), or `pending` again.
+- **It is off until `DOMAIN_CHECK_MAX_AGE_HOURS` is set**, so a deploy never starts to call SES by surprise. When it is set, `DOMAIN_CHECK_BATCH_SIZE` is required too. A bad value fails the run before the database is opened and names the setting.
+- **It checks only a pending domain that is not older than the age limit.** A domain that never passes is left alone after that time (I suggest `168` hours, one week). The owner can still call verify by hand at any time.
+- **Never-checked domains go first, then the ones checked longest ago.** At most `DOMAIN_CHECK_BATCH_SIZE` domains in one run, so a large backlog never means a flood of SES calls.
+- **SES not working stops the run.** One outage is one call, not one call for each domain. The next run starts again. The run does not fail, because the next one will try again.
+- **It uses the same rule as the verify route.** The rule that turns an SES answer into `verified`, `pending` or `failed` moved to `@altsend/email` (`identityState`), and the API now uses it from there. A test of the old function still passes unchanged.
+- **Core function:** `recheckPendingDomains` in `packages/core`. It takes only a client that has `get`.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** It adds, removes and changes nothing about a sending domain's name or account. It only moves a `pending` domain to what SES already says. Removing a domain still goes through the approval gate. A scan test checks that the job never calls `create` or `remove` in SES and never uses an approval.
+- **Transactional mail is never held.** A domain that becomes `verified` can send sooner. A domain that SES fails is a domain SES would not let send. The job touches no queue, no limit and no send.
+- **A removal at the same moment is never undone.** The update changes a row only while it is still `pending`, in its own account. A test removes a domain while SES is being asked, and the domain stays removed.
+- **Logging.** One entry for each domain that changed (`domain.verified` or `domain.failed`), by the system, with the domain ID, in the account of the domain. No name, token or record. The run writes one line with counts only (`checked`, `verified`, `failed`, `unavailable`).
+- No migration, no new package, no new route. The API does not change.
+
+**Known limits**
+- The owner is not told when the domain passes or fails. Owner notices are not built.
+- A domain that `failed` is not checked again by the job. The owner fixes DNS and calls verify (as before), which moves it on.
+- The job reads `pending` domains of every account in one query. A large number of accounts would need a better order, for example by account. Not needed in the beta.
+- The setting names are new: `DOMAIN_CHECK_MAX_AGE_HOURS` and `DOMAIN_CHECK_BATCH_SIZE`.
+
+**Existing tests changed on purpose:** none.
+
+**Open questions for Mridu** (the default is built; each is a small change)
+1. Should the job check a domain that is older than the age limit once a day, so a late DNS change still passes by itself? Default: no. The owner calls verify.
+2. Should a `failed` domain be checked again? Default: no. SES says `failed` only when it gave up.
+3. What number of hours do you want? I suggest `168` (one week) and a batch of `50`. The job stays off until you set them.
+
 ## D-121: Stats by day and by stream
 
 **Date:** 2026-12-30

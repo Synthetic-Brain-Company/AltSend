@@ -43,6 +43,13 @@ export type PipelineSettings = {
   // approved and unused, before it ends as `expired`. It is optional: when it is not set, no
   // request ever expires.
   APPROVAL_TTL_HOURS?: string;
+  // The domain check job (D-122). The hours that a new domain is checked in SES, counted from when
+  // it was added. It is optional: when it is not set, a domain is checked only when a key calls
+  // `POST /v1/domains/{id}/verify`. When it is set, the batch size below is required too, and the
+  // SES settings above must be set.
+  DOMAIN_CHECK_MAX_AGE_HOURS?: string;
+  // The most domains one run asks SES about.
+  DOMAIN_CHECK_BATCH_SIZE?: string;
 };
 
 type SettingName = keyof PipelineSettings;
@@ -191,4 +198,28 @@ export function readBodyCleanupConfig(settings: PipelineSettings): BodyCleanupCo
     throw new Error("The setting BODY_RETENTION_DAYS is too big. Use a smaller number of days.");
   }
   return { retentionMs, batchSize: wholeNumber(settings, "BODY_CLEANUP_BATCH_SIZE") };
+}
+
+export type DomainCheckConfig = { maxAgeMs: number; batchSize: number };
+
+// The domain check (D-122) is off until `DOMAIN_CHECK_MAX_AGE_HOURS` is set, so a deploy never
+// starts to call SES by surprise. When it is set, it must be a whole number of hours above 0 (such
+// as 168, one week), and the batch size must be set too. A bad value throws before the database is
+// opened. An error names the setting and never shows a value.
+export function readDomainCheckConfig(settings: PipelineSettings): DomainCheckConfig | null {
+  const hours = settings.DOMAIN_CHECK_MAX_AGE_HOURS;
+  if (hours === undefined || hours === "") return null;
+  const count = Number(hours);
+  if (!WHOLE_NUMBER.test(hours) || !Number.isSafeInteger(count) || count <= 0) {
+    throw new Error(
+      "The setting DOMAIN_CHECK_MAX_AGE_HOURS must be a whole number of hours above 0, such as 168. Fix it, or remove it to check a domain only when a key asks.",
+    );
+  }
+  const maxAgeMs = count * MS_PER_HOUR;
+  if (!Number.isSafeInteger(maxAgeMs)) {
+    throw new Error(
+      "The setting DOMAIN_CHECK_MAX_AGE_HOURS is too big. Use a smaller number of hours.",
+    );
+  }
+  return { maxAgeMs, batchSize: wholeNumber(settings, "DOMAIN_CHECK_BATCH_SIZE") };
 }
