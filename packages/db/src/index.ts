@@ -13,6 +13,7 @@ export {
   lt,
   ne,
   or,
+  type SQL,
   sql,
 } from "drizzle-orm";
 export { createDb, type Db } from "./client.js";

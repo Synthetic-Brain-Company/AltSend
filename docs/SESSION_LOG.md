@@ -4,6 +4,26 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 121: Stats by day and by stream (branch `feat/stats-over-time`)
+
+**Date:** 2026-12-30
+**Scope:** The fourth of five pieces that Mridu asked for with "Pick next five" after PR 119 was merged. It starts from the branch of piece 3 (`feat/unsubscribe-footer`). Merge them in order, each with a merge commit.
+**Done:**
+- `packages/core/src/read-stats.ts`: `interval: "day"` and `groupBy: "stream"`. One shared filter function for emails.
+- `apps/api`: the two query options on `GET /v1/stats`.
+- `packages/db`: exports the `SQL` type.
+- Tests: core database tests (18), route tests (8), a Workers test (4), a source scan (8).
+- Docs: `docs/API.md` and D-121.
+
+**Test strength:** 38 deliberate bugs were put into the new code, one at a time. All 38 were caught (35 by the plain tests, 3 only by the Workers tests).
+
+**Packages:** none. **Actions:** none. **Workflow files:** none. **Migrations:** none.
+**Existing tests changed on purpose:** none.
+**Decisions:** D-121 (Proposed). Three open questions.
+**Mridu must do:** nothing for deploy.
+
+---
+
 ## Session 120: A visible unsubscribe link in every marketing email (branch `feat/unsubscribe-footer`)
 
 **Date:** 2026-12-30

@@ -1444,6 +1444,8 @@ Counts your emails and what SES told us about them, in a time that you choose. S
 | `stream` | Optional. Count only the emails of this stream, and their events: `transactional` or `marketing`. |
 | `contactId` | Optional. Count only the emails sent to this contact, and their events. It must be a contact ID, such as `ctc_` and 24 letters or digits. An address is not accepted (D-071). |
 | `broadcastId` | Optional. Count only the emails of this broadcast, and their events (D-110). It must be a broadcast ID, such as `bct_` and 24 letters or digits. |
+| `interval` | Optional. `day`: also count each UTC day on its own (D-121). Any other value gives `400 invalid_request` with the field `interval`. |
+| `groupBy` | Optional. `stream`: also count each stream on its own (D-121). Any other value gives `400 invalid_request` with the field `groupBy`. |
 
 A time is in UTC, to the second, with up to three digits after it: `2026-12-10T00:00:00Z` or `2026-12-10T00:00:00.123Z`. The same shape as for `GET /v1/events`. There is no default time, so an answer never depends on the day that you asked. The time must not be empty and must not be longer than 92 days.
 
@@ -1485,13 +1487,32 @@ With `broadcastId`, the emails are the ones of that broadcast, and the events ar
 - The two counts are separate on purpose. An email from the start of the time can have an event after the end of it.
 - The numbers are counted from the stored emails and events each time. Reading is not written to the activity log.
 
+**By day (`interval=day`, D-121).** The answer also has `days`: one entry for each UTC day that the time touches, oldest first. A day with no mail is there too, with zeros. Each entry has `day` (such as `2026-12-10`) and the same `emails` and `events` as above. The counts of a day are the counts of the part of the time that falls on that day, so a time that starts at noon counts only from noon on its first day. All the days add up to the numbers of the whole time. A time of 92 days gives at most 93 entries.
+
+```json
+{
+  "since": "2026-12-10T00:00:00.000Z",
+  "until": "2026-12-12T00:00:00.000Z",
+  "emails": { "total": 3, "byStatus": { "...": 0 } },
+  "events": { "total": 2, "byType": { "...": 0 } },
+  "days": [
+    { "day": "2026-12-10", "emails": { "total": 2, "byStatus": { "...": 0 } }, "events": { "total": 2, "byType": { "...": 0 } } },
+    { "day": "2026-12-11", "emails": { "total": 1, "byStatus": { "...": 0 } }, "events": { "total": 0, "byType": { "...": 0 } } }
+  ]
+}
+```
+
+**By stream (`groupBy=stream`, D-121).** The answer also has `byStream` with the keys `transactional` and `marketing`. Both are always there. Each has `emails` and `events`, counted as above, and the two add up to the numbers of the whole time. With the `stream` filter, the other stream has zeros. An event counts in the stream of its email.
+
+`interval` and `groupBy` can be used together, and with every other filter. Without them, the answer has no `days` and no `byStream`, as before.
+
 **Errors**
 
 | Status | Code | When |
 |---|---|---|
 | 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
 | 403 | `missing_scope` | The key has no `emails:read` scope. |
-| 400 | `invalid_request` | A missing time, a query name that we do not know, a name that comes twice, or a time in a wrong shape. The `field` names it. |
+| 400 | `invalid_request` | A missing time, a query name that we do not know, a name that comes twice, a value of `interval` or `groupBy` that we do not know, or a time in a wrong shape. The `field` names it. |
 | 400 | `invalid_window` | The `since` time is not before the `until` time, or the time is longer than 92 days. The `field` is `since`. |
 | 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
