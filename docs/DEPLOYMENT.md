@@ -242,6 +242,9 @@ If a queue is missing, the deploy fails with a clear error. The names come from 
 | `altsend-edge` | `SES_EVENTS_SECRET` | Secret | The same value as the GitHub secret `SES_EVENTS_SECRET` of the infra job |
 | | `SES_EVENTS_MAX_BYTES` | Plain | The largest body it accepts (D-037) |
 | `altsend-api` | `MAX_REQUEST_BYTES` | Plain | The largest request body (D-035) |
+| | `BETTER_AUTH_SECRET` | Secret | Signs the sign-in cookies (D-139). 32 characters or more. Make it at random and keep it. If it changes, everyone is signed out. Without it, sign-in answers `server_misconfigured` and the rest of the API works |
+| | `AUTH_BASE_URL` | Plain | The public address of the API, for example `https://api.example.com`. https only (http works on `localhost`). No path. Sign-in cookies belong to this host (D-139) |
+| | `AUTH_TRUSTED_ORIGINS` | Plain | Optional. The web addresses of the dashboard that may sign in and change things, separated by commas, for example `https://app.example.com`. The address of the API is always trusted (D-139) |
 | | `SES_REGION`, `SES_ACCESS_KEY_ID`, `SES_SECRET_ACCESS_KEY`, `SES_SESSION_TOKEN`, `SES_CONFIGURATION_SET` | As for `altsend-pipeline` | The domain routes talk to SES (D-099). The AWS key also needs `ses:CreateEmailIdentity`, `ses:GetEmailIdentity` and `ses:DeleteEmailIdentity`. Without them only the domain routes answer `503`. The rest of the API works |
 | | `UNSUBSCRIBE_SECRET` | Secret | Signs and reads the unsubscribe link. 32 characters or more. **The same value as the Worker that builds the links** (D-051) |
 | | `UNSUBSCRIBE_PREVIOUS_SECRETS` | Secret | Optional. Old secrets, as a JSON list such as `["old-secret"]`, so old links still work (D-026, D-051) |

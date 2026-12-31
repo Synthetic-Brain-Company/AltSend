@@ -4,6 +4,21 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 139: Sign-in with Better Auth (branch `feat/sign-in`)
+
+**Date:** 2026-12-31
+**Scope:** Piece 1 of "Pick next five." (D-139 to D-143). Starts from `main`. Mridu approved three packages: Better Auth, the Cloudflare Agents SDK and Polar. Only Better Auth is added here.
+**Done:**
+- `packages/auth`: settings reader, `createAuth` (email and password, 12 to 128 characters, 7-day sessions, rate limit in Postgres, telemetry off, our ID prefixes), workspace creation with a lock, and `personFromRequest` (cookie, trusted `Origin` for calls that change things, role from `members`).
+- Migration 0041 (additive): `user`, `session`, `account`, `verification`, `rate_limit`, `members`, type `member_role`. Prefixes `ses_`, `aut_`, `vrf_`, `rlm_`.
+- `/auth` door in `apps/api/src/auth-app.ts` with four open routes and our error shape. `GET /v1/me`. New codes `not_signed_in`, `invalid_origin`, `invalid_credentials`, `too_many_requests`. The contract table has `roles` for person routes.
+- Tests: settings, a real-database test of sign-up, sign-in, rate limit, role and origin, a Workers test in workerd, app tests, and `tests/access/person-access.db.test.ts`.
+- Docs: D-139, API.md, DEPLOYMENT.md (3 settings), GLOSSARY, ROADMAP (and its stale "Not set up yet" list).
+**Not done / open:** no email check, no reset by email, open sign-up, no job that cleans old rate limit rows, one workspace per person. See the open questions in D-139.
+**Next:** D-140, the person routes that approve or reject a request and lift a pause.
+
+---
+
 ## Session 138: Access tests for every route (branch `feat/access-tests`)
 
 **Date:** 2026-12-31

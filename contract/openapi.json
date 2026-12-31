@@ -4461,6 +4461,88 @@
         }
       }
     },
+    "/v1/me": {
+      "get": {
+        "operationId": "authenticatePerson",
+        "summary": "See who is signed in: the person, the account and the role.",
+        "tags": ["me"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": [],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-roles": ["owner", "admin", "developer", "marketer"],
+        "x-altsend-errors": [
+          "not_signed_in",
+          "internal_error",
+          "server_misconfigured",
+          "invalid_request"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "userId": {
+                      "type": "string"
+                    },
+                    "accountId": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": ["owner", "admin", "developer", "marketer"]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "email": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["userId", "accountId", "role", "name", "email"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not in the right shape.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`not_signed_in`: No person is signed in, or the sign-in has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/account": {
       "get": {
         "operationId": "getAccount",
@@ -14476,6 +14558,12 @@
       "apiKey": {
         "type": "http",
         "scheme": "bearer"
+      },
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "session",
+        "description": "The cookie of a person who is signed in. The dashboard uses it. Agents use an API key."
       }
     },
     "schemas": {

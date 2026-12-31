@@ -54,6 +54,7 @@ function makeFakes(
     listTemplates: never("use templates"),
     getTemplate: never("use templates"),
     previewTemplate: never("use templates"),
+    authenticatePerson: never("use templates"),
     updateTemplate: never("use templates"),
     createSegment: never("use segments"),
     listSegments: never("use segments"),

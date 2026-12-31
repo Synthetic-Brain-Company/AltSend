@@ -13,6 +13,30 @@
       "action": "Use a key that has the scope."
     },
     {
+      "code": "not_signed_in",
+      "status": 401,
+      "meaning": "No person is signed in, or the sign-in has ended.",
+      "action": "Sign in again. Agents use an API key, not a sign-in."
+    },
+    {
+      "code": "invalid_credentials",
+      "status": 401,
+      "meaning": "The email address or the password is not right.",
+      "action": "Check both and try again."
+    },
+    {
+      "code": "too_many_requests",
+      "status": 429,
+      "meaning": "There were too many tries in a short time.",
+      "action": "Wait a minute and try again."
+    },
+    {
+      "code": "invalid_origin",
+      "status": 403,
+      "meaning": "A call that changes something came from a web address that is not trusted.",
+      "action": "Make the call from the dashboard."
+    },
+    {
       "code": "missing_role",
       "status": 403,
       "meaning": "Your role may not do this.",

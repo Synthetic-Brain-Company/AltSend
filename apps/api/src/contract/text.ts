@@ -15,6 +15,19 @@ export const ERROR_TEXT: Record<ApiErrorCode, readonly [string, string]> = {
     "The key does not have a scope that this action needs.",
     "Use a key that has the scope.",
   ],
+  not_signed_in: [
+    "No person is signed in, or the sign-in has ended.",
+    "Sign in again. Agents use an API key, not a sign-in.",
+  ],
+  invalid_credentials: [
+    "The email address or the password is not right.",
+    "Check both and try again.",
+  ],
+  too_many_requests: ["There were too many tries in a short time.", "Wait a minute and try again."],
+  invalid_origin: [
+    "A call that changes something came from a web address that is not trusted.",
+    "Make the call from the dashboard.",
+  ],
   missing_role: ["Your role may not do this.", "Ask an owner or an admin of the account."],
   invalid_request: ["The request is not in the right shape.", "Fix the part that `field` names."],
   request_too_large: ["The request body is too big.", "Send a smaller request."],

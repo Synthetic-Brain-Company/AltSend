@@ -21,6 +21,11 @@ export const ID_PREFIXES = [
   "pau",
   "snd",
   "fmd",
+  // Sign-in (D-139). Better Auth makes these rows. `usr` is its user table.
+  "ses",
+  "aut",
+  "vrf",
+  "rlm",
 ] as const;
 
 export type IdPrefix = (typeof ID_PREFIXES)[number];

@@ -19,3 +19,10 @@ SES_REGION=us-east-1
 SES_ACCESS_KEY_ID=example-access-key-id
 SES_SECRET_ACCESS_KEY=example-secret-access-key
 SES_CONFIGURATION_SET=example-events
+
+# Sign-in (D-139). Made-up values. The real ones are set in Cloudflare. Without them, sign-in
+# answers "server_misconfigured" and the rest of the API works. The secret is 32 characters or more.
+BETTER_AUTH_SECRET=example-secret-example-secret-example-secret
+AUTH_BASE_URL=http://localhost:8787
+# Optional. The web addresses of the dashboard, separated by commas.
+# AUTH_TRUSTED_ORIGINS=http://localhost:5173

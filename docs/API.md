@@ -8,6 +8,7 @@ The same facts in a form that programs read are in `contract/` (D-120). A new ro
 
 - **Sign in.** Send the API key in the header `Authorization: Bearer <key>`. A key belongs to one account and has scopes (D-034). The account always comes from the key. A request can never name an account.
 - **One error shape.** Every error answer is JSON: `{ "error": { "code": "...", "message": "...", "field": "..." } }`. The `field` is left out when no single field is to blame. The `code` is stable and in `snake_case`. The `message` says what went wrong and what to do next.
+- **A person is not a key.** The dashboard calls the same routes with the cookie of a sign-in (D-139). A route for a person lists roles, not scopes, and a key never opens it.
 - **Another account's resource is `404`,** never `403`.
 - **An expired key is refused everywhere.** A key that was swapped with a time for the old key to stop (D-117) gets `401 key_expired` on every route after that time. The key is not revoked: it simply is not valid any more. Use the new key.
 - **A paused key is refused everywhere.** A key that was paused (the kill switch, D-100) gets `403 key_paused` on every route, reads too, until a person resumes it. A key with a daily limit gets `429 key_limit_reached` on a change after it used its limit. Sending email and reading are never stopped by the limit. A key whose `approvalMode` is `blocked` gets `409 approval_required` when it asks for something that needs a person (no request is saved).
@@ -563,6 +564,42 @@ Counts the **active contacts** and the emails of your account in one calendar mo
 | 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
 | 500 | `server_misconfigured` | The setting `ACTIVE_CONTACTS_LIMIT` is not a whole number. The message names the setting and shows no value. |
 | 500 | `internal_error` | Our fault. |
+
+## Sign-in (`/auth`) and `GET /v1/me`
+
+For the dashboard (D-139). A person signs in with an email address and a password. Agents never do: they use an API key. A key never opens a person route, and a cookie never opens a key route.
+
+**Four routes are open.** Every other path under `/auth` answers `404 not_found`.
+
+| Route | What it does |
+|---|---|
+| `POST /auth/sign-up/email` | Body: `name`, `email`, `password` (12 to 128 characters). Makes the person and a workspace of which they are the owner, and signs them in. |
+| `POST /auth/sign-in/email` | Body: `email`, `password`. Sets the sign-in cookie. |
+| `POST /auth/sign-out` | Ends the sign-in. |
+| `GET /auth/get-session` | Says if the cookie is still good. |
+
+- **The cookie** is `HttpOnly`, `Secure` and `SameSite=Lax`. A sign-in lasts 7 days and renews once a day.
+- **Errors use our shape:** `401 invalid_credentials` (a wrong password and an unknown address look the same), `403 invalid_origin`, `429 too_many_requests` (5 sign-in tries a minute and 10 sign-ups an hour from one network address), `400 invalid_request`, `404 not_found`, `405 method_not_allowed` (with `Allow`), `413 request_too_large` (the body is 4096 bytes at most and needs `Content-Length`), `500 server_misconfigured` and `500 internal_error`.
+- **A call that changes something needs a trusted `Origin` header.** The trusted web addresses are the setting `AUTH_TRUSTED_ORIGINS` and the address of the API. Without one, the answer is `403 invalid_origin`. A call that only reads has no such rule.
+- **The role of a person** is read from our database on every call, never from the cookie.
+
+## `GET /v1/me`
+
+Says who is signed in (D-139). It is for a person with a sign-in cookie. There is no scope. Every role may call it. It only reads, and it is not written to the activity log. The query has no fields.
+
+**Answer: `200 OK`.**
+
+```json
+{
+  "userId": "usr_...",
+  "accountId": "acc_...",
+  "role": "owner",
+  "name": "Asha Example",
+  "email": "asha@example.org"
+}
+```
+
+**Errors:** `401 not_signed_in` (no cookie, a bad cookie, or a key), `400 invalid_request`, `405 method_not_allowed` (the `Allow` header says `GET`), `500 server_misconfigured` (a sign-in setting is bad), `500 internal_error`.
 
 ## `GET /v1/account`
 
