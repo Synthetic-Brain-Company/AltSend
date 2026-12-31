@@ -75,6 +75,9 @@ function makeApp(options: { caller?: KeyCaller; maxRequestBytes?: number } = {})
       gets.push(input.templateId);
       return { ok: true, template: TEMPLATE };
     },
+    previewTemplate: async () => {
+      throw new Error("The route should not call previewTemplate.");
+    },
     updateTemplate: async (
       _caller: KeyCaller,
       input: UpdateTemplateInput,

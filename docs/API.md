@@ -1977,6 +1977,47 @@ Reads one template, with its words (D-125). Scope: `templates:read`. The answer 
 | 404 | `template_not_found` | No template with this ID in your account. A template of another account, and an ID that is not a template ID, get the same answer. The `field` is `id`. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
+## `POST /v1/templates/{id}/preview`
+
+Shows how a template reads with the values that you give (D-137). Scope: `templates:read`. It only reads: it sends nothing, saves nothing, and is not written to the activity log. It fills the subject, the text and the HTML in the same way as a send does (`POST /v1/emails` with a `templateId`), with the same checks, so the preview is the email that a send would make.
+
+**Body** (JSON object, can be `{}`). A field that is not in this list is refused.
+
+| Field | Meaning |
+|---|---|
+| `values` | Optional. An object of names and values, as for `POST /v1/emails`: at most 20, each name 1 to 40 characters (letters, digits and `_`, starting with a letter), each value 1 to 500 characters of plain text with no line breaks. |
+
+A send fills `email` with the address that it goes to. A preview has no address, so give `email` in `values` if the template uses `{{email}}`.
+
+**Answer: `200 OK`.**
+
+```json
+{
+  "id": "tpl_...",
+  "subject": "Welcome, Asha",
+  "text": "Hello Asha. Your plan is pro.",
+  "html": "<p>Hello Asha</p>"
+}
+```
+
+- `html` is `null` when the template has no HTML. In the HTML, every value is escaped. In the subject, a line break in a value becomes a space.
+- A placeholder with a fallback uses it when there is no value. A placeholder with no value and no fallback is refused, as in a send: the error names it.
+- A value is put in once. Text that is inside a value is never filled again.
+- The footer and the unsubscribe link of a marketing email are not in the preview. They belong to a broadcast (`GET /v1/broadcasts/{id}/preview`).
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `missing_scope` | The key has no `templates:read` scope. This is checked before the ID and the body. |
+| 404 | `template_not_found` | No template with this ID in your account. A template of another account, and an ID that is not a template ID, get the same answer. The `field` is `id`. This is checked before the body. |
+| 400 | `invalid_request` | The body is not a JSON object, a field is not known, or `values` is not an object of text. The `field` names it. |
+| 400 | `invalid_template_values` | Too many values, a bad name or value, or a name in the template that has no value and no fallback. The `field` is `values` or `values.<name>`. The message never shows a value. |
+| 413 | `request_too_large` | The body is over the limit. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `POST`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
 ## `PATCH /v1/templates/{id}`
 
 Changes a template (D-125). Scope: `templates:write`. Send at least one of `name`, `subject`, `bodyText` and `bodyHtml` (`null` takes the HTML away). Only the fields that you send change. The rules are the same as for `POST /v1/templates`.

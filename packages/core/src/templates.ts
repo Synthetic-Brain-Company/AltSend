@@ -282,6 +282,28 @@ export async function getTemplateAs(
   return { ok: true, template: row };
 }
 
+export type TemplatePreview = { id: string } & FilledTemplate;
+
+export type PreviewTemplateResult = { ok: true; preview: TemplatePreview } | Failure;
+
+// Shows how a template reads with the values that the caller gives (D-137). It needs
+// `templates:read`. It fills the words in the same way as a send does, with the same checks on the
+// values and the same refusal for a name that has no value and no fallback, so the preview is the
+// email that a send would make. It sends nothing, saves nothing and is not written to the activity
+// log. A template of another account gets the same answer as one that does not exist.
+export async function previewTemplateAs(
+  db: Db,
+  caller: KeyCaller,
+  input: { templateId: string; values?: Readonly<Record<string, string>> },
+): Promise<PreviewTemplateResult> {
+  if (!caller.scopes.includes("templates:read")) return readScope();
+  const template = await loadTemplate(db, caller.accountId, input.templateId);
+  if (!template) return templateNotFound();
+  const filled = fillTemplateForSend(template, input.values ?? {});
+  if (!filled.ok) return filled;
+  return { ok: true, preview: { id: template.id, ...filled.filled } };
+}
+
 export type UpdateTemplateInput = {
   templateId: string;
   name?: string | undefined;
