@@ -2362,7 +2362,7 @@ Sends a draft that a person approved. Scope: `broadcasts:send` (D-105). The requ
 1. Locks the draft, and checks that it is still a draft.
 2. Checks that the domain of the sender is `verified`, and that the marketing stream is not paused. A pause of the transactional stream does not stop it.
 3. Uses the approval (D-098).
-4. Saves one queued email of the marketing stream for each contact with a stored opt-in and no suppression. With a list, only the people on the list (D-103).
+4. Saves one queued email of the marketing stream for each contact with a stored opt-in and no suppression. With a list, only the people on the list (D-103). **If the setting `MARKETING_CEILING_PER_MONTH` is set, a person who already got that many marketing emails this calendar month (UTC) is left out** (D-131, see below).
 5. Sets the status of the broadcast to `sending`, and writes the activity log.
 
 If anything fails, nothing is kept and the approval is free again. After the transaction, the door puts the saved emails on the marketing queue in batches of 100, and answers. **This route never calls SES and never waits for it.**
@@ -2375,13 +2375,17 @@ If anything fails, nothing is kept and the approval is free again. After the tra
   "revision": 1,
   "status": "sending",
   "recipients": 1204,
+  "skippedByCeiling": 0,
   "queued": true
 }
 ```
 
 - `recipients` is how many emails were saved. It is the number that was found at the moment of the send, so it can differ from the number that the person saw when they approved.
+- `skippedByCeiling` is how many people with a stored opt-in were left out because each had got the most marketing emails that one person may get this month (D-131). It is `0` when there is no ceiling. The number that a person saw when they approved does not take the ceiling into account, so it can be higher than `recipients`.
 - `queued` is `false` when the emails were saved but the queue did not take them. The emails stay saved. Do not call this route again: the approval is used, and the answer would be `409 broadcast_not_draft`. A later piece re-queues emails that nobody picked up (D-106).
 - The delivery of these emails to SES is a later piece (D-106). Until then they stay `queued`.
+
+**The marketing ceiling (D-131).** The most marketing emails that one person gets in a calendar month (UTC). The number is the setting `MARKETING_CEILING_PER_MONTH` (the plan is 30). It is optional: without it there is no ceiling. It counts the marketing emails that were saved for the person this month, from the send records: queued, sent, delivered, bounced and complained, and not an email that failed before it left. **It never counts a transactional email and never holds one.** The same rule applies to a send with a time (D-127), with the month of the moment the job runs. If every person is over the ceiling, the answer is `409 broadcast_no_recipients`, and the approval is free again. A bad value in the setting answers `500 server_misconfigured` before the approval is used.
 
 **Errors**
 
@@ -2395,7 +2399,8 @@ If anything fails, nothing is kept and the approval is free again. After the tra
 | 409 | `approval_required` | No person approved this draft and this revision, the approval is still pending, it was rejected, or it was used. A key in the mode `blocked` also gets this. |
 | 403 | `sender_domain_not_verified` | The domain of the sender is not verified. The `field` is `senderId`. |
 | 409 | `stream_paused` | The marketing stream is paused. A person lifts the pause. |
-| 409 | `broadcast_no_recipients` | Nobody has a stored opt-in and no suppression now. The approval is not used. |
+| 409 | `broadcast_no_recipients` | Nobody has a stored opt-in and no suppression now, or everyone who has is over the marketing ceiling this month (the message says which). The approval is not used. |
+| 500 | `server_misconfigured` | The setting `MARKETING_CEILING_PER_MONTH` is not a whole number above 0. The approval is not used. |
 | 409 | `broadcast_scheduled` | The draft has a send time (D-127). A person approved it for that time, so a call cannot send it now. Use `POST /v1/broadcasts/{id}/schedule`, or take the time away with `PATCH` and `scheduledFor: null`. The approval is not used. |
 | 429 | `key_limit_reached` | The key used its daily limit (D-100). |
 
@@ -2463,7 +2468,7 @@ Arms a draft that has a send time (D-127). Scope: `broadcasts:send`. The request
 
 **What it does.** In one transaction it locks the draft, checks that it is a draft with a time that has not passed and that the domain of the sender is `verified`, uses the approval, and marks the draft as armed. **It saves no email, it queues nothing and it never calls SES.** The draft stays a `draft`, and `scheduleApproved` is `true`.
 
-**What happens at the time.** A timed job (it runs every five minutes, and it is off until `SCHEDULED_SEND_MAX_LATE_HOURS` is set) finds each armed draft whose time has come. It checks again that the draft is still a draft and still armed, that the domain is `verified` and that the marketing stream is not paused. Then it does what a send does: it saves one queued marketing email for each person who has a stored opt-in and no suppression **at that moment**, so a person who unsubscribed after the approval is not reached. The status becomes `sending`, and the activity log gets `broadcast.send_started` with the actor `system`. If the domain is not verified, marketing is paused, or nobody is left, the job waits and tries again at the next run. If the draft is later than the limit, it is **not sent**: the arming ends, the activity log gets `broadcast.schedule_lapsed`, and a person has to approve again. A pause of the transactional stream does not matter, and transactional mail never waits for a scheduled send.
+**What happens at the time.** A timed job (it runs every five minutes, and it is off until `SCHEDULED_SEND_MAX_LATE_HOURS` is set) finds each armed draft whose time has come. It checks again that the draft is still a draft and still armed, that the domain is `verified` and that the marketing stream is not paused. Then it does what a send does: it saves one queued marketing email for each person who has a stored opt-in and no suppression **at that moment**, so a person who unsubscribed after the approval is not reached. The status becomes `sending`, and the activity log gets `broadcast.send_started` with the actor `system`. If the domain is not verified, marketing is paused, or nobody is left (also when everyone left is over the marketing ceiling, D-131), the job waits and tries again at the next run. The same ceiling setting applies: people who got the most emails this month are left out. If the draft is later than the limit, it is **not sent**: the arming ends, the activity log gets `broadcast.schedule_lapsed`, and a person has to approve again. A pause of the transactional stream does not matter, and transactional mail never waits for a scheduled send.
 
 **Answer: `202 Accepted`** when it was armed now, `200 OK` when it was armed already (the call is safe to repeat and uses no second approval).
 

@@ -98,6 +98,7 @@ export {
   type ReleaseDueResult,
   releaseDueBroadcasts,
   type ScheduleBroadcastResult,
+  type SendBroadcastAsInput,
   type SendBroadcastInput,
   type SendBroadcastResult,
   scheduleBroadcastAs,
@@ -319,6 +320,7 @@ export {
 } from "./lists.js";
 export type { SegmentRead, SegmentSummary } from "./load-segment.js";
 export { loadSenderDomainConfig } from "./load-sender-domain-config.js";
+export { readMarketingCeiling } from "./marketing-ceiling.js";
 export {
   type PauseReason,
   type PauseStreamInput,

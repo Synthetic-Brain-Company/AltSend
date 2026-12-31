@@ -974,6 +974,7 @@ export const ROUTES: readonly ContractRoute[] = [
           revision: z.int(),
           status: z.literal("sending"),
           recipients: z.int(),
+          skippedByCeiling: z.int(),
           queued: z.boolean(),
         }),
       },

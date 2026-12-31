@@ -11,6 +11,7 @@ import {
   findActiveStreams,
   findStaleQueuedMessages,
   markMessagesQueued,
+  readMarketingCeiling,
   recheckPendingDomains,
   recordEmailEventByMessageId,
   releaseDueBroadcasts,
@@ -393,6 +394,8 @@ export default {
 async function runScheduledSendJob(env: PipelineEnv): Promise<void> {
   const config = readScheduledSendConfig(env);
   if (config === null) return;
+  // Read before the database is opened, so a bad value stops the run and nothing is started.
+  const marketingCeiling = readMarketingCeiling(env.MARKETING_CEILING_PER_MONTH);
   const connectionString = env.HYPERDRIVE?.connectionString;
   if (typeof connectionString !== "string" || connectionString === "") {
     throw new Error("The HYPERDRIVE binding is not set. Add it in the Worker settings and retry.");
@@ -403,6 +406,7 @@ async function runScheduledSendJob(env: PipelineEnv): Promise<void> {
       now: new Date(),
       maxLateMs: config.maxLateMs,
       limit: config.batchSize,
+      marketingCeiling,
     });
     let queueFailed = false;
     // The line takes at most 100 jobs in one call.
@@ -419,6 +423,7 @@ async function runScheduledSendJob(env: PipelineEnv): Promise<void> {
       JSON.stringify({
         event: "scheduled_send",
         started: summary.started,
+        skippedByCeiling: summary.skippedByCeiling,
         lapsed: summary.lapsed,
         waiting: summary.waiting,
         emails: summary.jobs.length,

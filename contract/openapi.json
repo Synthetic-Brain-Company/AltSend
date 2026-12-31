@@ -12211,11 +12211,21 @@
                     "recipients": {
                       "type": "integer"
                     },
+                    "skippedByCeiling": {
+                      "type": "integer"
+                    },
                     "queued": {
                       "type": "boolean"
                     }
                   },
-                  "required": ["id", "revision", "status", "recipients", "queued"]
+                  "required": [
+                    "id",
+                    "revision",
+                    "status",
+                    "recipients",
+                    "skippedByCeiling",
+                    "queued"
+                  ]
                 }
               }
             }

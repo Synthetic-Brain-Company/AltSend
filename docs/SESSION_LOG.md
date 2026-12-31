@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 131: The marketing ceiling (branch `feat/marketing-ceiling`)
+
+**Date:** 2026-12-31
+**Scope:** Piece 3 of "Pick next five." (D-129 to D-133). Stacked on piece 2 (session 130).
+**Done:**
+- `packages/core`: `marketing-ceiling.ts` (the reader of the setting, the month start and the count), the filter in `saveMessages` for the send now and the scheduled send, and `skippedByCeiling` in both results.
+- `apps/api`: the setting is read in the send route (scope first, before the approval); the send answer has `skippedByCeiling`. `apps/pipeline`: the scheduled send job reads the same setting.
+- Docs: `docs/API.md`, `docs/DEPLOYMENT.md` (new setting), `docs/GLOSSARY.md`, D-131, the roadmap.
+- Tests: unit (15), core database (18), a Workers test for the send route (5), a Workers test for the timed job (6), a scan test (9).
+
+**Packages:** none. **Migrations:** none. **Workflow files:** none. **API changes:** additive (one answer field).
+**Decisions:** D-131 (Proposed).
+**Not done:** the ceiling is not shown to the person who approves, no override, the first-broadcast review and the free-plan card rule.
+**Mridu must do:** answer the open questions in D-131. Set `MARKETING_CEILING_PER_MONTH` (the plan is `30`) in both the `api` and the `pipeline` Worker when you want the ceiling on.
+
+---
+
 ## Session 130: Pull back a send time (branch `feat/schedule-pullback`)
 
 **Date:** 2026-12-31

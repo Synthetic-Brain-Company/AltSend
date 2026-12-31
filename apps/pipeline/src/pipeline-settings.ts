@@ -61,6 +61,10 @@ export type PipelineSettings = {
   SCHEDULED_SEND_MAX_LATE_HOURS?: string;
   // The most scheduled sends one run looks at.
   SCHEDULED_SEND_BATCH_SIZE?: string;
+  // The marketing ceiling (D-131): the most marketing emails one person gets in a calendar month
+  // (UTC). It is optional: when it is not set, there is no ceiling. The scheduled send job reads
+  // it. A bad value stops that job before it starts anything.
+  MARKETING_CEILING_PER_MONTH?: string;
 };
 
 type SettingName = keyof PipelineSettings;

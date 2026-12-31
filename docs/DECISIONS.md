@@ -2,6 +2,38 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-131: The marketing ceiling per contact
+
+**Date:** 2026-12-31
+**Status:** Proposed. Third of five pieces of the round "Pick next five" (D-129 to D-133). It is stacked on D-130. It builds the safeguard that item 14 of D-016 asked for: "The 30 email marketing ceiling is per contact."
+
+**Why.** A person who is on many lists, or who is on a list that gets many broadcasts, can get a flood of marketing mail. The ceiling is a safeguard for the people who get the mail, and for the reputation of the sending domain.
+
+**What was built (no migration, no new scope, no new package)**
+- **One place.** `saveMessages` in `broadcast-send.ts` chooses the people of every marketing send, both the send now and the scheduled send. The ceiling is a filter there and nowhere else.
+- **The rule.** A person who already got `ceiling` marketing emails or more since the first moment of this calendar month (UTC) is left out. The count is made from the `messages` table (stream `marketing`, status not `failed`, made this month), never from a counter. A transactional email does not count and is never held.
+- **The number is a setting:** `MARKETING_CEILING_PER_MONTH`. Not set, or empty, means no ceiling. The plan is `30`. A value that is not a whole number above 0 is refused (a ceiling of 0 would stop all marketing silently). The two Workers that start a broadcast read it with the same function, `readMarketingCeiling`.
+- **Where a bad value stops.** The send route answers `500 server_misconfigured` before the approval is used, so the approval stays free. The scheduled send job fails the run before it opens the database. A key that cannot send never sees the error.
+- **The answer** of `POST /v1/broadcasts/{id}/send` has a new field, `skippedByCeiling`: the number of people left out. If everyone is left out, the answer is `409 broadcast_no_recipients`, with a message that names the ceiling, and the approval is free again. In the scheduled job, that draft waits.
+- **Two sends at the same moment.** With a ceiling, `saveMessages` takes a lock for the account (`pg_advisory_xact_lock`) before it counts. Two broadcasts of one account wait for each other, so both cannot give the same person the last email.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** The ceiling only removes people from a send. It adds no route, no tool and no way around the approval. The send still needs the approval, and the approval is used in the same transaction as before.
+- **Transactional mail is never held.** The count looks at the marketing stream only. No transactional file knows the setting. A test sends a transactional email to a person who is over the ceiling, and it goes.
+
+**Old tests changed on purpose.** None. Two typed fakes in old route tests got the new field `skippedByCeiling: 0`.
+
+**Not done**
+- The number that a person sees when they approve (`recipients` in the request) does not take the ceiling into account. It is the upper bound. The real number is in `recipients` and `skippedByCeiling` of the send.
+- No ceiling per account, and no override for one person or one send.
+- The people who were left out are not listed. Only their number is given.
+- The dashboard and the results do not show the ceiling yet.
+
+**Open questions for Mridu** (the default is built)
+1. **The period.** D-016 says "30 marketing emails per contact" and names no period. Default: a calendar month (UTC), as billing counts active contacts. Other choices: a rolling 30 days, or 30 in total, for ever.
+2. **Should the ceiling be on without a setting?** Default: no, there is no ceiling until `MARKETING_CEILING_PER_MONTH` is set, because no number is in the code (CLAUDE.md, rule 9). Say if the plan number `30` should be the default.
+3. **Should the approver see the ceiling?** Default: no, the request shows the number of people with a stored opt-in. A later piece can show how many the ceiling would leave out.
+
 ## D-130: Pull back an approved send time, and a filter for send times
 
 **Date:** 2026-12-31

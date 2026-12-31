@@ -204,8 +204,10 @@ describe("the timed job starts only what a person approved, and only on time", (
     expect(all).toContain(
       "audienceRule(row.audienceRule == null ? null : savedRule(row.audienceRule))",
     );
-    expect(releaseCode()).toContain("saveMessages(tx, accountId, row, sender)");
-    expect(all.match(/saveMessages\(tx, accountId, row, sender\)/g)).toHaveLength(2);
+    // D-131: both calls also pass the marketing ceiling and the time of the run, as a fifth
+    // argument. Both still call the one function with the same audience.
+    expect(releaseCode()).toContain("saveMessages(tx, accountId, row, sender, {");
+    expect(all.match(/saveMessages\(tx, accountId, row, sender, \{/g)).toHaveLength(2);
   });
 
   it("is too late after the limit: the arming ends, nothing is sent, and a new approval is needed", () => {
