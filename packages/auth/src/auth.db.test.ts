@@ -242,11 +242,19 @@ describe("sign-in", () => {
 
     it("does not make a second person, or a second workspace, for the same address", async () => {
       const { email } = await signUp("twice");
-      const before = await db.select().from(accounts);
+      // Only the rows of this person. Other tests share the database and make accounts too.
+      const person = await userOf(email);
+      const rowsOf = () =>
+        db
+          .select()
+          .from(members)
+          .where(eq(members.userId, person?.id ?? ""));
+      const before = await rowsOf();
       const again = await post("/sign-up/email", { name: "Example", email, password: PASSWORD });
       expect(again.status).toBeGreaterThanOrEqual(400);
       expect(await db.select().from(user).where(eq(user.email, email))).toHaveLength(1);
-      expect((await db.select().from(accounts)).length).toBe(before.length);
+      expect(before).toHaveLength(1);
+      expect(await rowsOf()).toEqual(before);
     });
 
     it("takes an address in capitals as the same address", async () => {
