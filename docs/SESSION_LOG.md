@@ -4,6 +4,24 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 137: A preview of a template (branch `feat/template-preview`)
+
+**Date:** 2026-12-31
+**Scope:** Piece 4 of "Pick next five." (D-134 to D-138). Stacked on piece 3 (session 136).
+**Done:**
+- `packages/core`: `previewTemplateAs` fills a template with the values that the caller gives, through the same function as a send. It sends nothing, saves nothing and writes no log entry.
+- `apps/api`: the route `POST /v1/templates/{id}/preview`, its dependency, its method guard, the contract entry and the answer.
+- Docs: `docs/API.md`, D-137, the roadmap.
+- Tests: core (database, 13), route with fakes (31), route in the Workers runtime (5). Every old route test got one throwing fake, and the two lists in the contract test got one row each.
+- Break tests: 23 planted mistakes, 23 caught.
+
+**Packages:** none. **Migrations:** none. **Workflow files:** none. **API changes:** one new route. Additive.
+**Decisions:** D-137 (Proposed).
+**Not done:** a preview from a real contact, an HTML view, a list of the names that a template uses.
+**Mridu must do:** answer the open questions in D-137.
+
+---
+
 ## Session 136: Open and click tracking (branch `feat/engagement-tracking`)
 
 **Date:** 2026-12-31

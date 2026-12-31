@@ -26,6 +26,7 @@ import {
   type StatsView,
   type StreamStatus,
   type SuppressionRead,
+  type TemplatePreview,
   type TemplateRead,
   type TemplateSummary,
   type UsageView,
@@ -244,6 +245,12 @@ export const templateFields = {
   bodyHtml: z.string().nullable(),
 };
 export const template = z.strictObject(templateFields);
+export const templatePreview = z.strictObject({
+  id: z.string(),
+  subject: z.string(),
+  text: z.string(),
+  html: z.string().nullable(),
+});
 
 const segmentSummaryFields = {
   id: z.string(),
@@ -403,6 +410,7 @@ export type AnswersMatchCore = AllTrue<
     Matches<typeof broadcast, BroadcastRead>,
     Matches<typeof templateSummary, TemplateSummary>,
     Matches<typeof template, TemplateRead>,
+    Matches<typeof templatePreview, TemplatePreview>,
     Matches<typeof segmentSummary, SegmentSummary>,
     Matches<typeof segment, SegmentRead>,
     Matches<typeof segmentCount, SegmentCount>,

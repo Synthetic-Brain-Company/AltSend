@@ -11355,6 +11355,146 @@
         }
       }
     },
+    "/v1/templates/{id}/preview": {
+      "post": {
+        "operationId": "previewTemplate",
+        "summary": "See how a template reads with the values that you give. It sends nothing.",
+        "tags": ["templates"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": ["templates:read"],
+        "x-altsend-errors": [
+          "invalid_key",
+          "key_expired",
+          "key_paused",
+          "missing_scope",
+          "internal_error",
+          "server_misconfigured",
+          "invalid_request",
+          "request_too_large",
+          "template_not_found",
+          "invalid_template_values"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "values": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "subject": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "html": {
+                      "type": ["string", "null"]
+                    }
+                  },
+                  "required": ["id", "subject", "text", "html"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not in the right shape. `invalid_template_values`: The values for the template are not right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`template_not_found`: There is no such template in your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`request_too_large`: The request body is too big.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/broadcasts/{id}": {
       "get": {
         "operationId": "getBroadcast",

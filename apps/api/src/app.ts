@@ -86,6 +86,7 @@ import type {
   ListTemplatesResult,
   MergeContactsResult,
   PreviewBroadcastResult,
+  PreviewTemplateResult,
   ReadActivityInput,
   ReadActivityResult,
   RemoveDomainResult,
@@ -288,6 +289,10 @@ export type AppDeps = {
   ) => Promise<ListTemplatesResult>;
   getTemplate: (caller: KeyCaller, input: { templateId: string }) => Promise<GetTemplateResult>;
   updateTemplate: (caller: KeyCaller, input: UpdateTemplateInput) => Promise<ChangeTemplateResult>;
+  previewTemplate: (
+    caller: KeyCaller,
+    input: { templateId: string; values?: Record<string, string> },
+  ) => Promise<PreviewTemplateResult>;
   changeContactDetails: (
     caller: KeyCaller,
     input: ChangeContactInput,
@@ -331,6 +336,12 @@ export const sendEmailSchema = z
     message: "is required, unless you send a templateId",
     path: ["subject"],
   });
+
+// The body of POST /v1/templates/{id}/preview (D-137). It can be `{}`. Core checks the values, in the
+// same way as for a send.
+export const previewTemplateSchema = z.strictObject({
+  values: z.record(z.string(), z.string()).optional(),
+});
 
 // The most emails in one call of POST /v1/emails/batch (D-119).
 export const MAX_BATCH_EMAILS = 100;
@@ -2865,6 +2876,29 @@ export function createApp(deps: AppDeps) {
     return c.json(found.template, 200);
   });
 
+  // Shows how a template reads with the values that the caller gives (D-137). It only reads: it
+  // sends nothing, saves nothing and writes no log entry.
+  app.post("/v1/templates/:id/preview", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("templates:read")) return reply(c, READ_TEMPLATES_SCOPE);
+    const id = c.req.param("id");
+    if (!TEMPLATE_ID.test(id)) return reply(c, TEMPLATE_NOT_FOUND);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      previewTemplateSchema,
+      "The request body is too big. Send a smaller request.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const shown = await deps.previewTemplate(auth.caller, {
+      templateId: id,
+      ...(body.data.values === undefined ? {} : { values: body.data.values }),
+    });
+    if (!shown.ok) return reply(c, shown.error);
+    return c.json(shown.preview, 200);
+  });
+
   // Changes a template (D-125). Safe to repeat: a call that changes nothing says `changed: false`.
   app.patch("/v1/templates/:id", async (c) => {
     const auth = await callerOf(c.req.header("authorization"));
@@ -3024,6 +3058,14 @@ export function createApp(deps: AppDeps) {
     return reply(c, {
       code: "method_not_allowed",
       message: "Use GET to list segments, or POST to save one.",
+    });
+  });
+
+  app.all("/v1/templates/:id/preview", (c) => {
+    c.header("Allow", "POST");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use POST to preview a template.",
     });
   });
 

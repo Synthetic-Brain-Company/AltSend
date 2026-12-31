@@ -68,6 +68,9 @@ function makeFakes(options: { caller?: KeyCaller; get?: AppDeps["get"] } = {}): 
     getTemplate: async () => {
       throw new Error("The route should not call getTemplate.");
     },
+    previewTemplate: async () => {
+      throw new Error("The route should not call previewTemplate.");
+    },
     updateTemplate: async () => {
       throw new Error("The route should not call updateTemplate.");
     },

@@ -2,6 +2,34 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-137: A preview of a template
+
+**Date:** 2026-12-31
+**Status:** Proposed. Fourth of five pieces of the round "Pick next five" (D-134 to D-138). It is stacked on D-136. A broadcast already has a preview (D-116). A template did not, so the only way to see how a template reads was to send an email.
+
+**Why.** "Agents prepare, people approve" works best when an agent can show a person exactly what will go out before anything is sent. An agent that writes a template with `{{firstName|friend}}` should be able to show the result for a made-up person, and a person should be able to check it, with no email sent and no draft saved.
+
+**What was built (no migration, no setting, no new package, no MCP tool)**
+- **One new route, `POST /v1/templates/{id}/preview`.** Scope `templates:read`. Body: `{ "values": { … } }`, or `{}`. The answer is `{ id, subject, text, html }`.
+- **The same words as a send.** It calls the same function as a send with a `templateId` (`fillTemplateForSend`). So the same checks on the values, the same escaping, the same refusal for a name with no value and no fallback. The preview cannot show one thing while a send does another.
+- **It only reads.** It sends nothing, saves nothing, and is not written to the activity log (D-054). Tests check that the template, the messages and the log are the same after a preview.
+- **Tenant isolation.** A template of another account, a missing template and a bad ID all give the same `404 template_not_found`. A key without `templates:read` gets `403` before the ID and the body are read.
+- **The built-in name `email` is not filled** by a preview, because there is no address. Give it in `values`. `firstName` and `lastName` are plain values for a preview, as for a send.
+- The answer has no footer and no unsubscribe link. Those belong to a broadcast, and `GET /v1/broadcasts/{id}/preview` shows them.
+
+**How it keeps the two promises**
+- **Transactional mail is never held.** It touches no send path, no queue, no limit and no pause.
+- **Agents prepare, people approve.** It cannot send, queue or approve anything. It makes it easier for a person to check what an agent prepared.
+- **Personal data.** The error for a bad value says which value, never what it holds. The log has nothing new.
+
+**Old tests changed on purpose.** Every old route test builds the whole list of dependencies of the app, so each one got one more throwing entry, `previewTemplate`, which proves that the old routes never call it. The two lists in `apps/api/src/contract-app.test.ts` (the body of each route, and what each dependency answers with) got one row each. No check was removed or loosened.
+
+**Open questions for Mridu**
+1. **Should a preview take a contact ID** and fill the placeholders from that contact's real name and fields, as a broadcast does? I left it out: the details of a real person would go into an answer, and an agent could use it to read a contact in a way no other route allows. Values you give are enough for now.
+2. **Should a preview take the HTML in a `Content-Type: text/html` form**, to open it in a browser? Not built.
+3. **Should the preview list the names that the template uses**, so a person knows which values to give? Now an error names the ones that are missing (up to 10).
+4. **The error text says "A send can have at most 20 values"** because the check is shared with the send. It is true here too, but a preview-only message is a small change.
+
 ## D-136: Open and click tracking, with a mark for likely programs
 
 **Date:** 2026-12-31
