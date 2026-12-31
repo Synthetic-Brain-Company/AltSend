@@ -229,6 +229,8 @@ function coreResult(route: ContractRoute, status: number, body: AnswerBody): obj
     deleteContact: "contactId",
     deleteList: "listId",
     deleteSender: "senderId",
+    deleteTemplate: "templateId",
+    deleteSegment: "segmentId",
   };
   const goneId = gone[route.deps];
   if (goneId) {

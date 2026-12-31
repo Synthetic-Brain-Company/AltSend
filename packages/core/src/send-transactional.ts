@@ -92,6 +92,7 @@ export type ServiceError = {
     | "list_not_found"
     | "list_name_taken"
     | "list_in_use"
+    | "segment_in_use"
     | "invalid_list_members"
     | "invalid_import"
     | "contact_has_history"

@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 129: Delete a template and a segment (branch `feat/template-segment-delete`)
+
+**Date:** 2026-12-30
+**Scope:** Piece 1 of "Pick next five." (D-129 to D-133). Mridu said yes to changing the two old "no delete yet" tests.
+**Done:**
+- `packages/core`: `delete-template-segment.ts` (`deleteTemplateAs`, `deleteSegmentAs`), the error code `segment_in_use`.
+- `apps/api`: `DELETE /v1/templates/{id}` and `DELETE /v1/segments/{id}`, the contract table and text (82 routes).
+- Docs: `docs/API.md`, D-129, the roadmap.
+- Tests: core database tests (21), route tests (13), a Workers test (5), a scan test, and the two old scan tests replaced on purpose.
+
+**Packages:** none. **Migrations:** none. **Workflow files:** none. **API changes:** additive (two routes, one error code).
+**Decisions:** D-129 (Proposed).
+**Not done:** a delete of a broadcast (kept as a record), the first-broadcast review and the free-plan card rule.
+**Mridu must do:** answer the open questions in D-129.
+
+---
+
 ## Session 128: Account and limits (branch `feat/account-limits`)
 
 **Date:** 2026-12-30

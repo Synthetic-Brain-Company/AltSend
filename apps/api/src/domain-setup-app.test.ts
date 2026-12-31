@@ -142,6 +142,8 @@ function makeFakes(
     getList: never("read a list"),
     renameList: never("rename a list"),
     deleteList: never("delete a list"),
+    deleteTemplate: never("delete a template"),
+    deleteSegment: never("delete a segment"),
     addListContacts: never("add contacts to a list"),
     removeListContact: never("remove a contact from a list"),
     listListContacts: never("list the contacts of a list"),

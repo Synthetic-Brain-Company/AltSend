@@ -2127,6 +2127,39 @@ The number is for now. It changes when contacts change. A read is not written to
 
 **Errors:** `invalid_key` (401), `key_paused` (403), `missing_scope` (403, no `segments:read`), `segment_not_found` (404, with the `field` `id`), `internal_error` and `server_misconfigured` (500).
 
+## `DELETE /v1/templates/{id}`
+
+Deletes a template (D-129). Scope: `templates:write`. **Deleting data needs a person to approve it first** (D-098). The first call saves the request and answers `202`. It deletes nothing. After a person approved it, **send the same call again** and the template is deleted, once.
+
+**Answer: `202 Accepted`** when a person has to approve: `{ "id": "tpl_...", "approval": { "id": "apr_...", "status": "pending" } }`. A second call gives the same request.
+
+**Answer: `200 OK`** when the template was deleted: `{ "id": "tpl_...", "deleted": true }`. Asking again gives `404 template_not_found`.
+
+- **Nothing else changes.** A draft or an email that was made from the template keeps its own copy of the words, so none of them changes.
+- The approval is for this one template. An approval for another template does not work.
+- A key in the approval mode `blocked` (D-100) cannot ask. It gets `409 approval_required`.
+- The request says the name of the template. It has no words and no address.
+- The activity log gets `template.deleted`, with the template ID.
+
+**Errors.** `invalid_key`, `key_paused`, `missing_scope` (no `templates:write`, checked before the ID), `404 template_not_found` (also for a template of another account), `409 approval_required`, `429 key_limit_reached`, `internal_error`.
+
+## `DELETE /v1/segments/{id}`
+
+Deletes a segment (D-129). Scope: `segments:write`. **Deleting data needs a person to approve it first** (D-098). The first call saves the request and answers `202`. It deletes nothing. After a person approved it, **send the same call again** and the segment is deleted, once.
+
+**Answer: `202 Accepted`** when a person has to approve: `{ "id": "seg_...", "approval": { "id": "apr_...", "status": "pending" } }`. A second call gives the same request.
+
+**Answer: `200 OK`** when the segment was deleted: `{ "id": "seg_...", "deleted": true }`. Asking again gives `404 segment_not_found`.
+
+- **A segment that a broadcast uses is kept.** The answer is `409 segment_in_use`, and no request is saved. A broadcast keeps the segment ID, and it is the record of whom it went to. If a broadcast starts to use the segment after the approval and before the delete, the call also answers `409 segment_in_use` and the approval stays good.
+- No contact and no list changes.
+- The approval is for this one segment. An approval for another segment does not work.
+- A key in the approval mode `blocked` (D-100) cannot ask. It gets `409 approval_required`.
+- The request says the name of the segment. It has no rule and no address.
+- The activity log gets `segment.deleted`, with the segment ID.
+
+**Errors.** `invalid_key`, `key_paused`, `missing_scope` (no `segments:write`, checked before the ID), `404 segment_not_found` (also for a segment of another account), `409 segment_in_use`, `409 approval_required`, `429 key_limit_reached`, `internal_error`.
+
 ## `POST /v1/broadcasts`
 
 Makes a broadcast draft: one marketing email that is prepared now and sent to many people later. Scope: `broadcasts:write` (D-101). **A draft sends nothing and needs no approval.** A send needs a person to approve it first (see `POST /v1/broadcasts/{id}/request-send`).

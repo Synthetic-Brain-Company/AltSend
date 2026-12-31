@@ -287,9 +287,11 @@ describe("PATCH /v1/templates/{id}", () => {
     expect(reader.updates).toEqual([]);
   });
 
-  it("has no DELETE route yet, and answers 405 for other methods on the list", async () => {
+  // D-129: a template can be deleted after a person approved, so there is a DELETE route on one
+  // template (tested in delete-template-segment-app.test.ts). The list takes no DELETE.
+  it("answers 405 for other methods on the list, and has no PUT route on one template", async () => {
     const { send } = makeApp();
-    expect((await send("DELETE", `/v1/templates/${TEMPLATE_ID}`)).status).toBe(404);
+    expect((await send("PUT", `/v1/templates/${TEMPLATE_ID}`)).status).toBe(404);
     const other = await send("DELETE", "/v1/templates");
     expect(other.status).toBe(405);
     expect(other.headers.get("allow")).toBe("GET, POST");

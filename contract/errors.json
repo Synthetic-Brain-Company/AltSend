@@ -199,6 +199,12 @@
       "action": "Change or finish that broadcast first."
     },
     {
+      "code": "segment_in_use",
+      "status": 409,
+      "meaning": "A broadcast still needs this segment.",
+      "action": "Change or finish that broadcast first."
+    },
+    {
       "code": "invalid_list_members",
       "status": 400,
       "meaning": "The list of contact IDs is empty or too long.",

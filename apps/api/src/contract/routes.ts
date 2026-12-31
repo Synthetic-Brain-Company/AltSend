@@ -801,6 +801,16 @@ export const ROUTES: readonly ContractRoute[] = [
     errors: ["segment_not_found", "invalid_segment", "list_not_found"],
   },
   {
+    method: "delete",
+    path: "/v1/segments/{id}",
+    summary: "Delete a segment. A person approves it first.",
+    deps: "deleteSegment",
+    scopes: ["segments:write"],
+    dailyLimit: true,
+    answers: deletedOrWaiting,
+    errors: ["segment_not_found", "segment_in_use", "approval_required"],
+  },
+  {
     method: "get",
     path: "/v1/segments/{id}/count",
     summary:
@@ -851,6 +861,16 @@ export const ROUTES: readonly ContractRoute[] = [
     dailyLimit: true,
     answers: ok(withChanged(answers.templateFields)),
     errors: ["template_not_found", "invalid_template"],
+  },
+  {
+    method: "delete",
+    path: "/v1/templates/{id}",
+    summary: "Delete a template. A person approves it first.",
+    deps: "deleteTemplate",
+    scopes: ["templates:write"],
+    dailyLimit: true,
+    answers: deletedOrWaiting,
+    errors: ["template_not_found", "approval_required"],
   },
   {
     method: "get",

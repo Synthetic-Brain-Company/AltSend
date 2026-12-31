@@ -45,10 +45,11 @@ describe("a big import and a delete of a contact need a person", () => {
 
   it("opens each kind of request in one place", () => {
     expect(where(/kind:\s*"contact_import"/)).toEqual([CHANGES]);
-    // A list (D-103) and a sender (D-113) are deleted with the same kind of request. Each file
-    // opens it for its own data.
+    // A list (D-103), a sender (D-113), and a template and a segment (D-129) are deleted with the
+    // same kind of request. Each file opens it for its own data.
     expect(where(/kind:\s*"delete_data"/).sort()).toEqual([
       CHANGES,
+      "packages/core/src/delete-template-segment.ts",
       "packages/core/src/lists.ts",
       "packages/core/src/sender-control.ts",
     ]);

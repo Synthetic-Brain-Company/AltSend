@@ -41,15 +41,22 @@ describe("segments are written in one place", () => {
     expect(files.map(rel)).toContain("packages/core/src/segments.ts");
   });
 
-  it("saves and changes a segment only in segments.ts", () => {
-    expect(where(/\.(insert|update|delete)\(segments\)/)).toEqual([
-      "packages/core/src/segments.ts",
-    ]);
+  it("saves and changes a segment only in segments.ts, and deletes one only in the delete file", () => {
+    // D-129: a delete goes through the approval gate, so it lives in its own file. That file is
+    // checked in tests/approval/delete-template-segment.test.ts.
+    expect(where(/\.(insert|update)\(segments\)/)).toEqual(["packages/core/src/segments.ts"]);
+    expect(where(/\.delete\(segments\)/)).toEqual(["packages/core/src/delete-template-segment.ts"]);
   });
 
-  it("has no way to delete a segment yet: that needs the approval gate", () => {
-    expect(where(/\.delete\(segments\)/)).toEqual([]);
-    expect(text("apps/api/src/app.ts")).not.toMatch(/app\.delete\("\/v1\/segments/);
+  it("deletes a segment only after a person approved: the route only calls core", () => {
+    const routes = text("apps/api/src/app.ts");
+    expect(routes.match(/app\.delete\("\/v1\/segments[^"]*"/g)).toEqual([
+      'app.delete("/v1/segments/:id"',
+    ]);
+    expect(routes).toContain("deps.deleteSegment(");
+    const core = text("packages/core/src/delete-template-segment.ts");
+    expect(core.indexOf("useApproval(")).toBeGreaterThan(0);
+    expect(core.indexOf("useApproval(")).toBeLessThan(core.indexOf(".delete(segments)"));
   });
 
   it("logs a segment by ID only", () => {
