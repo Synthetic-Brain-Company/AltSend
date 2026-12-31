@@ -6,6 +6,10 @@ import type { SesConfig } from "@altsend/email";
 // message, so the queue tries the batch again later and nothing is claimed or sent (D-032).
 // The three AWS values are secrets. An error here names the setting and never shows a value.
 export type PipelineSettings = {
+  // `test` switches on the test outbox (D-143): emails are saved and not sent to SES, and no SES
+  // setting is needed. Only the exact text `test` does it. No committed Worker config sets this, and
+  // a scan test checks it. Left out or any other value, the Worker sends through SES.
+  ENV?: string;
   SES_REGION?: string;
   SES_ACCESS_KEY_ID?: string;
   SES_SECRET_ACCESS_KEY?: string;

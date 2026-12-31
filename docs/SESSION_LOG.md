@@ -4,6 +4,20 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 143: A test outbox (branch `feat/test-outbox`)
+
+**Date:** 2026-12-31
+**Scope:** Piece 3 of the round D-141 to D-145. Stacked on piece 2 (session 142). No new package, no migration.
+**Done:**
+- A test outbox: when `ENV` is exactly `test`, both queue paths save the raw email in R2 and do not call SES. `GET /test/outbox/{message ID}` reads it, only in that environment.
+- Scan tests keep it out of production: one check, no committed config or workflow sets `ENV`, a fixed list of files.
+- Tests: 8 email package tests, 4 sender tests, 4 door tests, 3 door tests in the runtime, 4 queue Worker tests and 2 marketing queue tests in the runtime, 7 scan tests.
+- Docs: D-143, DEPLOYMENT.md, glossary, roadmap.
+**Not done / open:** the domain check still needs SES. See the open questions in D-143.
+**Next:** D-144.
+
+---
+
 ## Session 142: Opens and clicks in the results of a broadcast (branch `feat/broadcast-engagement`)
 
 **Date:** 2026-12-31

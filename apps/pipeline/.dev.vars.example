@@ -1,5 +1,9 @@
 # Copy this file to `.dev.vars` for local work. These are made-up values, not the real limits.
 # The real numbers are set in the Cloudflare settings for each environment (D-029).
+# Optional. `test` saves each email in the test outbox and does not call SES (D-143). Only the exact
+# text `test` does it. Local runs and tests only: never set it in Cloudflare. Without it, the Worker
+# needs the SES settings and sends through SES.
+# ENV=test
 SES_RATE_PER_SECOND=1
 SES_BURST=1
 MARKETING_DAILY_CAP=0

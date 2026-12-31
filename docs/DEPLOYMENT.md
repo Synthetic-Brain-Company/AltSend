@@ -210,7 +210,7 @@ If a queue is missing, the deploy fails with a clear error. The names come from 
 - Deployment branches: only `main`. This way a pull request or another branch can never use the token.
 - Environment secrets: `CLOUDFLARE_API_TOKEN` (the token from step 2) and `CLOUDFLARE_ACCOUNT_ID` (your Cloudflare account ID).
 
-**4. Set the Worker settings by hand.** In the dashboard, open each Worker, then Settings, Variables and Secrets. Use the type **Secret** for keys. The values are not in the repo. Example values are in each app's `.dev.vars.example`. **Do not set `ENV` in production.**
+**4. Set the Worker settings by hand.** In the dashboard, open each Worker, then Settings, Variables and Secrets. Use the type **Secret** for keys. The values are not in the repo. Example values are in each app's `.dev.vars.example`. **Do not set `ENV` in production.** `ENV=test` switches on the test outbox (D-143): emails are saved and not sent. A scan test fails if a committed Worker config or workflow sets `ENV`.
 
 | Worker | Name | Type | What it is |
 |---|---|---|---|

@@ -95,11 +95,13 @@ import {
   withdrawApprovalAs,
 } from "@altsend/core";
 import { createDb } from "@altsend/db";
+import { isTestEnvironment } from "@altsend/email";
 import { type ApiSettings, readApiSettings } from "./api-settings.js";
 import { createApp } from "./app.js";
 import { createAuthApp } from "./auth-app.js";
 import { createDomainIdentityClient, type DomainIdentitySettings } from "./domain-identity.js";
 import { errorBody, statusFor } from "./errors.js";
+import { serveTestOutbox, TEST_OUTBOX_PATH } from "./test-outbox-app.js";
 import { createTrackingApp } from "./tracking-app.js";
 import { readTrackingSettings, type TrackingSettings } from "./tracking-settings.js";
 import { createUnsubscribeApp } from "./unsubscribe-app.js";
@@ -121,7 +123,11 @@ type ApiEnv = Env &
   TrackingSettings &
   UsageSettings &
   MarketingCeilingSettings &
-  DomainIdentitySettings & { HYPERDRIVE?: { connectionString: string } };
+  DomainIdentitySettings & {
+    HYPERDRIVE?: { connectionString: string };
+    // `test` mounts the read door of the test outbox (D-143). Only the exact text `test` does it.
+    ENV?: string | undefined;
+  };
 
 function notSetUp(reason: string): Response {
   // The reason names a setting and shows no value. The caller gets no detail.
@@ -252,6 +258,11 @@ export default {
       return unsubscribe(request, env, ctx);
     }
     if (pathname.startsWith(TRACKING_PREFIX)) return tracking(request, env, ctx);
+    // The test outbox is read here, and only here, when ENV is exactly `test`. In any other
+    // environment this path is not special: it falls through and is an unknown route (D-143).
+    if (isTestEnvironment(env.ENV) && pathname.startsWith(TEST_OUTBOX_PATH)) {
+      return serveTestOutbox(request, env.BODIES);
+    }
     if (pathname === AUTH_PREFIX || pathname.startsWith(`${AUTH_PREFIX}/`)) {
       return signIn(request, env, ctx);
     }

@@ -18,13 +18,7 @@ import {
   releaseDueBroadcasts,
 } from "@altsend/core";
 import { createDb } from "@altsend/db";
-import {
-  addTracking,
-  buildUnsubscribeLink,
-  getEmailIdentity,
-  identityState,
-  sendRawEmail,
-} from "@altsend/email";
+import { addTracking, buildUnsubscribeLink, getEmailIdentity, identityState } from "@altsend/email";
 import { AUTO_PAUSE_RULES, reportAutoPause, runAutoPause } from "./auto-pause.js";
 import {
   type MarketingSettings,
@@ -46,6 +40,7 @@ import {
 } from "./pipeline-settings.js";
 import { handleBatch } from "./queue-handler.js";
 import { SEND_LIMITER_NAME } from "./send-limiter.js";
+import { senderFor } from "./sender.js";
 import { handleEventBatch } from "./ses-events-handler.js";
 import { runSweep } from "./sweep.js";
 
@@ -118,7 +113,7 @@ async function deliverMarketingBatch(
   batch: MessageBatch<unknown>,
   env: PipelineEnv,
 ): Promise<void> {
-  const sesConfig = readSesConfig(env);
+  const send = senderFor(env);
   const config = { ...readDeliverConfig(env), sesBlockErrorTypes: readSesBlockErrorTypes(env) };
   const unsubscribe = await readMarketingConfig(env);
   const trackingEnabled = readTrackingEnabled(env);
@@ -136,7 +131,7 @@ async function deliverMarketingBatch(
           {
             now: () => new Date(),
             takeSlot: (stream) => limiter.trySlot(stream),
-            send: (input) => sendRawEmail(sesConfig, input),
+            send,
             unsubscribeUrl: (messageId) => buildUnsubscribeLink(unsubscribe, messageId),
             trackHtml: trackingEnabled
               ? (messageId, html) => addTracking(unsubscribe, messageId, html)
@@ -332,7 +327,7 @@ export default {
 
     // Settings first. A missing or bad one throws before the database is opened or a message is
     // claimed, so the queue tries the whole batch again later and nothing is lost.
-    const sesConfig = readSesConfig(env);
+    const send = senderFor(env);
     const config = { ...readDeliverConfig(env), sesBlockErrorTypes: readSesBlockErrorTypes(env) };
     const connectionString = env.HYPERDRIVE?.connectionString;
     if (typeof connectionString !== "string" || connectionString === "") {
@@ -354,7 +349,7 @@ export default {
               now: () => new Date(),
               loadBody: (ref) => bodies.get(ref),
               takeSlot: (stream) => limiter.trySlot(stream),
-              send: (input) => sendRawEmail(sesConfig, input),
+              send,
             },
             config,
             job,
