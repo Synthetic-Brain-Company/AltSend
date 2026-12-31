@@ -95,6 +95,9 @@ function makeFakes(overrides: Partial<AppDeps> = {}): Fakes {
     deleteTemplate: async () => {
       throw new Error("The route should not call deleteTemplate.");
     },
+    pullBackSendTime: async () => {
+      throw new Error("The route should not call pullBackSendTime.");
+    },
     deleteSegment: async () => {
       throw new Error("The route should not call deleteSegment.");
     },

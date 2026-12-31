@@ -178,7 +178,8 @@ describe("POST /v1/broadcasts/{id}/schedule", () => {
 
   it("answers 405 for another method", async () => {
     const { call } = makeApp();
-    for (const method of ["GET", "PUT", "DELETE"]) {
+    // D-130: DELETE on this path pulls back a send time now, so it has its own test file.
+    for (const method of ["GET", "PUT"]) {
       const response = await call(`/v1/broadcasts/${BCT}/schedule`, { method });
       expect([404, 405]).toContain(response.status);
     }

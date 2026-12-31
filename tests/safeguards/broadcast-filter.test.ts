@@ -54,6 +54,8 @@ describe("the broadcastId filter stays a read inside the account", () => {
     expect(routes.filter((route) => /broadcast/.test(route)).sort()).toEqual([
       "ALL /v1/broadcasts",
       "DELETE /v1/broadcasts/:id",
+      // D-130: pulls back an approved send time. It sends nothing and uses no approval.
+      "DELETE /v1/broadcasts/:id/schedule",
       "GET /v1/broadcasts",
       "GET /v1/broadcasts/:id",
       // D-116: a read that shows how a broadcast will read. It sends nothing.

@@ -136,6 +136,9 @@ function makeFakes(options: { caller?: KeyCaller; getEvent?: AppDeps["getEvent"]
     deleteTemplate: async () => {
       throw new Error("This test must not call deleteTemplate.");
     },
+    pullBackSendTime: async () => {
+      throw new Error("This test must not call pullBackSendTime.");
+    },
     deleteSegment: async () => {
       throw new Error("This test must not call deleteSegment.");
     },

@@ -119,6 +119,9 @@ function makeFakes(
     deleteTemplate: async () => {
       throw new Error("The route should not call deleteTemplate.");
     },
+    pullBackSendTime: async () => {
+      throw new Error("The route should not call pullBackSendTime.");
+    },
     deleteSegment: async () => {
       throw new Error("The route should not call deleteSegment.");
     },

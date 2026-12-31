@@ -9,6 +9,8 @@ import {
   domains,
   eq,
   gte,
+  isNotNull,
+  isNull,
   listMembers,
   lists,
   lt,
@@ -448,7 +450,23 @@ export type ListBroadcastsInput = {
   since?: Date;
   // Only drafts made before this time.
   until?: Date;
+  // Only broadcasts in this state of the send time (D-130). See `BROADCAST_SCHEDULE_FILTERS`.
+  schedule?: BroadcastScheduleFilter;
 };
+
+// The states of a send time, to filter the list (D-130).
+// - `none`: the broadcast has no send time.
+// - `needs_approval`: a draft with a send time that no person approved yet.
+// - `armed`: a draft with a send time that a person approved. The timed job sends it.
+export const BROADCAST_SCHEDULE_FILTERS = ["none", "needs_approval", "armed"] as const;
+export type BroadcastScheduleFilter = (typeof BROADCAST_SCHEDULE_FILTERS)[number];
+
+function scheduleCondition(schedule: BroadcastScheduleFilter) {
+  if (schedule === "none") return isNull(broadcasts.scheduledFor);
+  const draft = eq(broadcasts.status, "draft");
+  if (schedule === "armed") return and(draft, isNotNull(broadcasts.scheduleApprovalId));
+  return and(draft, isNotNull(broadcasts.scheduledFor), isNull(broadcasts.scheduleApprovalId));
+}
 
 export type ListBroadcastsResult =
   { ok: true; broadcasts: BroadcastSummary[]; nextCursor: string | null } | Failure;
@@ -477,6 +495,7 @@ export async function listBroadcastsAs(
         input.listId === undefined ? undefined : eq(broadcasts.listId, input.listId),
         input.since === undefined ? undefined : gte(broadcasts.createdAt, input.since),
         input.until === undefined ? undefined : lt(broadcasts.createdAt, input.until),
+        input.schedule === undefined ? undefined : scheduleCondition(input.schedule),
         after === null
           ? undefined
           : sql`(${broadcasts.createdAt}, ${broadcasts.id}) < (${after.time}::timestamptz, ${after.id})`,
@@ -756,6 +775,55 @@ export async function discardBroadcastAs(
     // A broadcast that is sending cannot be dropped. Only a discarded one answers "no change".
     if (row.status !== "discarded") return notDraft();
     return { ok: true, changed: false, broadcast: row };
+  });
+}
+
+// Pulls back an approved send time (D-130). It needs `broadcasts:write`. A draft that a person
+// armed (D-127) goes back to a draft that has a time and no approval: the timed job will not send
+// it. The change makes a new revision, so the old approval can never be used again, and a person
+// must approve again before it can be armed. It sends nothing and uses no approval: stopping is
+// the safe direction. The time and the words stay as they were. Safe to repeat: a draft that is
+// not armed answers `changed: false`.
+export async function pullBackSendTimeAs(
+  db: Db,
+  caller: KeyCaller,
+  input: { broadcastId: string },
+): Promise<ChangeBroadcastResult> {
+  if (!caller.scopes.includes("broadcasts:write")) return writeScope();
+  const stopped = await checkWriteLimit(db, caller);
+  if (stopped) return { ok: false, error: stopped };
+  if (!BROADCAST_ID.test(input.broadcastId)) return notFound();
+  const { accountId } = caller;
+  return db.transaction(async (tx): Promise<ChangeBroadcastResult> => {
+    // The row is locked, so the timed job and this call cannot cross: the job finds a draft that
+    // is no longer armed, or this call finds a broadcast that already started.
+    const [before] = await tx
+      .select(readColumns)
+      .from(broadcasts)
+      .where(and(eq(broadcasts.accountId, accountId), eq(broadcasts.id, input.broadcastId)))
+      .for("update");
+    if (!before) return notFound();
+    if (before.status !== "draft") return notDraft();
+    if (!before.scheduleApproved) return { ok: true, changed: false, broadcast: before };
+    const [after] = await tx
+      .update(broadcasts)
+      .set({
+        scheduleApprovalId: null,
+        revision: sql`${broadcasts.revision} + 1`,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(broadcasts.accountId, accountId), eq(broadcasts.id, input.broadcastId)))
+      .returning(readColumns);
+    if (!after) return notFound();
+    await tx.insert(activityLogEntries).values({
+      accountId,
+      actorType: "key",
+      actorId: caller.keyId,
+      action: "broadcast.schedule_ended",
+      targetType: "broadcast",
+      targetId: after.id,
+    });
+    return { ok: true, changed: true, broadcast: after };
   });
 }
 
