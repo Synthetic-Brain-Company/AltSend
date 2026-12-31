@@ -19,6 +19,7 @@ import { type KeyCaller, mayAskApproval } from "./api-keys.js";
 import { useApproval } from "./approvals.js";
 import { audienceCondition, audienceRule } from "./broadcasts.js";
 import { checkWriteLimit } from "./key-control.js";
+import { ceilingMonthStart, reachedCeiling } from "./marketing-ceiling.js";
 import { savedRule } from "./segment-rule.js";
 import type { ServiceError } from "./send-transactional.js";
 
@@ -39,6 +40,11 @@ const INSERT_CHUNK = 1000;
 
 export type SendBroadcastInput = { broadcastId: string };
 
+// What a send takes: the ID, and the marketing ceiling (D-131). The door reads the ceiling from
+// the settings and passes it, so the call itself stays the same for a caller. `null` or nothing
+// means no ceiling.
+export type SendBroadcastAsInput = SendBroadcastInput & { marketingCeiling?: number | null };
+
 export type SendBroadcastResult =
   | {
       ok: true;
@@ -48,6 +54,9 @@ export type SendBroadcastResult =
       recipients: number;
       // The saved emails, for the door to queue.
       messageIds: string[];
+      // How many people with a stored opt-in were left out, because each had got the most
+      // marketing emails that one person may get this month (D-131). 0 when there is no ceiling.
+      skippedByCeiling: number;
     }
   | { ok: false; error: ServiceError };
 
@@ -70,7 +79,7 @@ const notFound = () =>
 export async function sendBroadcastAs(
   db: Db,
   caller: KeyCaller,
-  input: SendBroadcastInput,
+  input: SendBroadcastAsInput,
 ): Promise<SendBroadcastResult> {
   if (!caller.scopes.includes("broadcasts:send")) {
     return fail(
@@ -179,7 +188,10 @@ export async function sendBroadcastAs(
       });
       if (!used.ok) return used;
 
-      const messageIds = await saveMessages(tx, accountId, row, sender);
+      const saved = await saveMessages(tx, accountId, row, sender, {
+        ceiling: input.marketingCeiling ?? null,
+        now: new Date(),
+      });
       await tx.insert(activityLogEntries).values({
         accountId,
         actorType: "key",
@@ -192,8 +204,9 @@ export async function sendBroadcastAs(
         ok: true,
         broadcastId: row.id,
         revision: row.revision,
-        recipients: messageIds.length,
-        messageIds,
+        recipients: saved.messageIds.length,
+        messageIds: saved.messageIds,
+        skippedByCeiling: saved.skipped,
       };
     });
   } catch (error) {
@@ -208,6 +221,12 @@ type SendTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 // `sending`. A caller uses this only after its own checks and after the approval gate said yes. If
 // nobody is left to send to, it throws `Rollback`, so the caller's transaction ends and the
 // approval is free again.
+//
+// This is the one place that chooses the people of a marketing send, so it is the one place that
+// applies the marketing ceiling (D-131). A person who already got `ceiling` marketing emails this
+// month (UTC) is left out, and the number of people left out is given back. The count comes from
+// the send records. With a ceiling, two sends of one account wait for each other here, so two
+// broadcasts at the same moment cannot both give a person the last email.
 async function saveMessages(
   tx: SendTx,
   accountId: string,
@@ -218,16 +237,30 @@ async function saveMessages(
     audienceRule: { conditions: unknown[] } | null;
   },
   sender: { domainId: string; fromEmail: string; fromName: string | null },
-): Promise<string[]> {
-  const people = await tx
-    .select({ id: contacts.id })
-    .from(contacts)
-    .where(
-      and(
-        audienceCondition(accountId, row.listId),
-        audienceRule(row.audienceRule == null ? null : savedRule(row.audienceRule)),
-      ),
-    );
+  limits: { ceiling: number | null; now: Date },
+): Promise<{ messageIds: string[]; skipped: number }> {
+  const audience = and(
+    audienceCondition(accountId, row.listId),
+    audienceRule(row.audienceRule == null ? null : savedRule(row.audienceRule)),
+  );
+  let skipped = 0;
+  let people: { id: string }[];
+  if (limits.ceiling === null) {
+    people = await tx.select({ id: contacts.id }).from(contacts).where(audience);
+  } else {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`ceiling:${accountId}`}))`);
+    const since = ceilingMonthStart(limits.now);
+    const over = reachedCeiling(limits.ceiling, since);
+    people = await tx
+      .select({ id: contacts.id })
+      .from(contacts)
+      .where(and(audience, sql`not ${over}`));
+    const [left] = await tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(contacts)
+      .where(and(audience, over));
+    skipped = left?.count ?? 0;
+  }
   const messageIds: string[] = [];
   for (let start = 0; start < people.length; start += INSERT_CHUNK) {
     const saved = await tx
@@ -252,14 +285,16 @@ async function saveMessages(
     throw new Rollback({
       code: "broadcast_no_recipients",
       message:
-        "Nobody has a stored opt-in and no suppression, so there is nobody to send this to. Add subscribed contacts first.",
+        skipped > 0
+          ? "Everyone with a stored opt-in has already got the most marketing emails that one person may get this month. Try again next month."
+          : "Nobody has a stored opt-in and no suppression, so there is nobody to send this to. Add subscribed contacts first.",
     });
   }
   await tx
     .update(broadcasts)
     .set({ status: "sending", updatedAt: new Date() })
     .where(and(eq(broadcasts.accountId, accountId), eq(broadcasts.id, row.id)));
-  return messageIds;
+  return { messageIds, skipped };
 }
 
 export type ScheduleBroadcastResult =
@@ -399,12 +434,16 @@ export type ReleaseDueInput = {
   maxLateMs: number;
   // The most drafts that one run looks at.
   limit: number;
+  // The marketing ceiling (D-131), as the setting gives it. `null` or nothing means no ceiling.
+  marketingCeiling?: number | null;
 };
 
 export type ReleaseDueResult = {
   // The saved emails of the drafts that started, for the Worker to put on the line.
   jobs: { accountId: string; messageId: string }[];
   started: number;
+  // How many people were left out of the drafts that started, because of the marketing ceiling.
+  skippedByCeiling: number;
   // Drafts that were too late, so their arming ended.
   lapsed: number;
   // Drafts that are due but could not start now: the domain is not verified, marketing is paused,
@@ -434,11 +473,18 @@ export async function releaseDueBroadcasts(
     .orderBy(asc(broadcasts.scheduledFor), asc(broadcasts.id))
     .limit(input.limit);
 
-  const result: ReleaseDueResult = { jobs: [], started: 0, lapsed: 0, waiting: 0 };
+  const result: ReleaseDueResult = {
+    jobs: [],
+    started: 0,
+    skippedByCeiling: 0,
+    lapsed: 0,
+    waiting: 0,
+  };
   for (const item of due) {
     const outcome = await releaseOne(db, input, item.accountId, item.id);
     if (outcome.kind === "started") {
       result.started += 1;
+      result.skippedByCeiling += outcome.skipped;
       for (const messageId of outcome.messageIds) {
         result.jobs.push({ accountId: item.accountId, messageId });
       }
@@ -449,7 +495,7 @@ export async function releaseDueBroadcasts(
 }
 
 type ReleaseOutcome =
-  | { kind: "started"; messageIds: string[] }
+  | { kind: "started"; messageIds: string[]; skipped: number }
   | { kind: "lapsed" }
   | { kind: "waiting" }
   | { kind: "skipped" };
@@ -536,7 +582,10 @@ async function releaseOne(
         );
       if (paused) return { kind: "waiting" };
 
-      const messageIds = await saveMessages(tx, accountId, row, sender);
+      const saved = await saveMessages(tx, accountId, row, sender, {
+        ceiling: input.marketingCeiling ?? null,
+        now: input.now,
+      });
       await tx.insert(activityLogEntries).values({
         accountId,
         actorType: "system",
@@ -544,7 +593,7 @@ async function releaseOne(
         targetType: "broadcast",
         targetId: row.id,
       });
-      return { kind: "started", messageIds };
+      return { kind: "started", messageIds: saved.messageIds, skipped: saved.skipped };
     });
   } catch (error) {
     if (error instanceof Rollback) return { kind: "waiting" };

@@ -2380,6 +2380,7 @@ export function createApp(deps: AppDeps) {
         revision: sent.revision,
         status: "sending",
         recipients: sent.recipients,
+        skippedByCeiling: sent.skippedByCeiling,
         queued,
       },
       202,

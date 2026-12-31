@@ -65,6 +65,7 @@ import {
   previewBroadcastAs,
   pullBackSendTimeAs,
   readActivityAs,
+  readMarketingCeiling,
   removeDomainAs,
   removeListContactAs,
   renameListAs,
@@ -96,6 +97,10 @@ import { errorPage } from "./unsubscribe-page.js";
 import { readUnsubscribeSettings, type UnsubscribeSettings } from "./unsubscribe-settings.js";
 import { readUsageSettings, type UsageSettings } from "./usage-settings.js";
 
+// The marketing ceiling (D-131): the most marketing emails one person gets in a calendar month. It
+// is optional. Without it there is no ceiling.
+type MarketingCeilingSettings = { MARKETING_CEILING_PER_MONTH?: string | undefined };
+
 // The setting `MAX_REQUEST_BYTES` is not in `wrangler.jsonc`. See the note there and D-035. The
 // HYPERDRIVE binding is there (D-041), and the Worker still checks for it, so a bad setup gives a
 // clear answer and not a crash.
@@ -103,6 +108,7 @@ type ApiEnv = Env &
   ApiSettings &
   UnsubscribeSettings &
   UsageSettings &
+  MarketingCeilingSettings &
   DomainIdentitySettings & { HYPERDRIVE?: { connectionString: string } };
 
 function notSetUp(reason: string): Response {
@@ -254,7 +260,31 @@ export default {
         }
         return getLimitsAs(db, caller, { activeContactsLimit });
       },
-      sendBroadcast: (caller, input) => sendBroadcastAs(db, caller, input),
+      sendBroadcast: async (caller, input) => {
+        // The scope is checked first, so a bad setting never shows to a key that may not send.
+        if (!caller.scopes.includes("broadcasts:send")) return sendBroadcastAs(db, caller, input);
+        // Only the read of the setting is in the try. It is read before the approval is used, so a
+        // bad setting stops the send and the approval stays free.
+        let marketingCeiling: number | null;
+        try {
+          marketingCeiling = readMarketingCeiling(env.MARKETING_CEILING_PER_MONTH);
+        } catch (error) {
+          console.error(
+            JSON.stringify({ event: "api_not_set_up", reason: "MARKETING_CEILING_PER_MONTH" }),
+          );
+          return {
+            ok: false,
+            error: {
+              code: "server_misconfigured",
+              message:
+                error instanceof Error
+                  ? error.message
+                  : "The setting MARKETING_CEILING_PER_MONTH is bad.",
+            },
+          };
+        }
+        return sendBroadcastAs(db, caller, { ...input, marketingCeiling });
+      },
       scheduleBroadcast: (caller, input) => scheduleBroadcastAs(db, caller, input),
       enqueueMarketing: async (jobs) => {
         // The queue takes at most 100 messages in one call.

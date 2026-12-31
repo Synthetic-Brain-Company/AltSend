@@ -25,6 +25,7 @@ const saved = (count: number): SendBroadcastResult => ({
   revision: 3,
   recipients: count,
   messageIds: Array.from({ length: count }, (_, i) => `msg_${i}`),
+  skippedByCeiling: 0,
 });
 
 function makeApp(
@@ -121,6 +122,8 @@ describe("POST /v1/broadcasts/:id/send", () => {
       revision: 3,
       status: "sending",
       recipients: 2,
+      // D-131: how many people the marketing ceiling left out. The fake gives 0.
+      skippedByCeiling: 0,
       queued: true,
     });
     expect(seen.sent).toEqual([{ broadcastId: BCT }]);

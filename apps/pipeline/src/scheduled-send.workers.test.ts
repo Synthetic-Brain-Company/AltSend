@@ -364,6 +364,8 @@ describe("the scheduled send job", () => {
       "event",
       "lapsed",
       "queueFailed",
+      // D-131: a count of the people that the marketing ceiling left out. A number, no names.
+      "skippedByCeiling",
       "started",
       "waiting",
     ]);
