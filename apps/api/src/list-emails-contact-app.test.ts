@@ -24,6 +24,8 @@ const item: MessageListItem = {
   status: "delivered",
   from: "hello@verified.example.com",
   fromName: "Example Team",
+  replyTo: null,
+  tags: [],
   to: "person@example.org",
   subject: "Example subject",
   createdAt: new Date("2026-12-22T09:00:00.000Z"),

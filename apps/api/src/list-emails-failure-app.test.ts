@@ -24,6 +24,8 @@ const item: MessageListItem = {
   status: "delivered",
   from: "hello@verified.example.com",
   fromName: "Example Team",
+  replyTo: null,
+  tags: [],
   to: "person@example.org",
   subject: "Example subject",
   createdAt: new Date("2026-12-22T09:00:00.000Z"),
@@ -386,6 +388,51 @@ describe("GET /v1/emails by failure code", () => {
     const fakes = makeFakes({ caller: SENDER_ONLY });
     const response = await call(fakes, "?failureCode=NONSENSE");
     expect(response.status).toBe(403);
+    expect(fakes.lists).toEqual([]);
+  });
+});
+
+describe("GET /v1/emails by tag (D-134)", () => {
+  it.each(["receipt", "Order_1", "v1.2", "a-b", "x", `a${"b".repeat(39)}`])(
+    "gives core the tag %s",
+    async (tag) => {
+      const fakes = makeFakes();
+      const response = await call(fakes, `?tag=${tag}`);
+      expect(response.status).toBe(200);
+      expect(fakes.lists).toEqual([{ caller: READER, input: { tag } }]);
+    },
+  );
+
+  it("works with the other filters", async () => {
+    const fakes = makeFakes();
+    await call(fakes, "?tag=receipt&status=sent&limit=3");
+    expect(fakes.lists[0]?.input).toEqual({ tag: "receipt", status: "sent", limit: 3 });
+  });
+
+  it.each([
+    ["an empty tag", "?tag="],
+    ["a tag with a space", "?tag=two%20words"],
+    ["a tag with an at sign", "?tag=a%40example.org"],
+    ["a tag that starts with a dot", "?tag=.x"],
+    ["a tag that is 41 characters long", `?tag=a${"b".repeat(40)}`],
+    ["a tag that comes twice", "?tag=a&tag=b"],
+    ["a tag with a comma", "?tag=a,b"],
+  ])(
+    "answers 400 invalid_request for %s, naming the field, without asking core",
+    async (_name, query) => {
+      const fakes = makeFakes();
+      const response = await call(fakes, query);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        error: { code: "invalid_request", field: "tag" },
+      });
+      expect(fakes.lists).toEqual([]);
+    },
+  );
+
+  it("still checks the scope before the tag", async () => {
+    const fakes = makeFakes({ caller: SENDER_ONLY });
+    expect((await call(fakes, "?tag=bad%20tag")).status).toBe(403);
     expect(fakes.lists).toEqual([]);
   });
 });

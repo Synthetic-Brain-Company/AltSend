@@ -133,6 +133,7 @@ describe("deliverMessage", () => {
       domainId?: string;
       fromAddress?: string;
       fromName?: string | null;
+      replyTo?: string;
       subject?: string;
       status?: "queued" | "sent" | "delivered" | "bounced" | "complained" | "failed";
       stream?: "transactional" | "marketing";
@@ -164,6 +165,7 @@ describe("deliverMessage", () => {
         stream: overrides.stream ?? "transactional",
         fromAddress: overrides.fromAddress ?? "hello@verified.example.com",
         fromName: overrides.fromName === undefined ? "Example Team" : overrides.fromName,
+        ...(overrides.replyTo === undefined ? {} : { replyTo: overrides.replyTo }),
         subject: overrides.subject ?? "Example subject",
         status: overrides.status ?? "queued",
         ...(overrides.sendingStartedAt === undefined
@@ -231,6 +233,22 @@ describe("deliverMessage", () => {
       });
       expect(row.sentAt?.toISOString()).toBe(NOW.toISOString());
       expect(row.sendingStartedAt?.toISOString()).toBe(NOW.toISOString());
+    });
+
+    it("adds a Reply-To header when the message has a reply-to, and none when it has not (D-134)", async () => {
+      const setup = await makeAccount();
+      const withReply = await queue(setup, { replyTo: "help@example.com" });
+      const without = await queue(setup);
+      const fakes = makeFakes();
+      for (const message of [withReply, without]) {
+        await deliverMessage(db, fakes.deps, config, {
+          accountId: setup.accountId,
+          messageId: message.id,
+        });
+      }
+      expect(fakes.sent).toHaveLength(2);
+      expect(fakes.sent[0]?.mime).toContain("\r\nReply-To: help@example.com\r\n");
+      expect(fakes.sent[1]?.mime).not.toContain("Reply-To:");
     });
 
     it("writes the plain address when the message has no from name", async () => {

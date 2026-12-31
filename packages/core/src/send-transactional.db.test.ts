@@ -115,6 +115,84 @@ describe("sendTransactional", () => {
     expect(contact?.subscriptionStatus).toBe("never_subscribed");
   });
 
+  describe("reply-to and tags (D-134)", () => {
+    const rowOf = async (id: string) => {
+      const [row] = await db.select().from(messages).where(eq(messages.id, id));
+      if (!row) throw new Error("The message is gone.");
+      return row;
+    };
+
+    it("saves nothing extra when they are not given", async () => {
+      const result = await sendTransactional(db, input(), deps);
+      if (!result.ok) throw new Error("Send should work.");
+      expect(await rowOf(result.messageId)).toMatchObject({ replyTo: null, tags: [] });
+    });
+
+    it("saves the reply-to in lower case and the tags in order, without repeats", async () => {
+      const result = await sendTransactional(
+        db,
+        input({ replyTo: " Help@Example.COM ", tags: ["receipt", "order", "receipt"] }),
+        deps,
+      );
+      if (!result.ok) throw new Error("Send should work.");
+      expect(await rowOf(result.messageId)).toMatchObject({
+        replyTo: "help@example.com",
+        tags: ["receipt", "order"],
+      });
+    });
+
+    it("refuses a bad reply-to or bad tags and saves nothing", async () => {
+      const before = await countMessages(a);
+      const putsBefore = memory.puts.length;
+      expect(await sendTransactional(db, input({ replyTo: "nope" }), deps)).toMatchObject({
+        ok: false,
+        error: { code: "invalid_reply_to", field: "replyTo" },
+      });
+      expect(await sendTransactional(db, input({ tags: ["has space"] }), deps)).toMatchObject({
+        ok: false,
+        error: { code: "invalid_tags", field: "tags" },
+      });
+      expect(await countMessages(a)).toBe(before);
+      expect(memory.puts).toHaveLength(putsBefore);
+    });
+
+    it("keeps the first email on a repeat of the same idempotency key", async () => {
+      const to = recipient();
+      const key = `reply-key-${Date.now()}`;
+      const first = await sendTransactional(
+        db,
+        input({ to, idempotencyKey: key, replyTo: "first@example.com", tags: ["one"] }),
+        deps,
+      );
+      const second = await sendTransactional(
+        db,
+        input({ to, idempotencyKey: key, replyTo: "second@example.com", tags: ["two"] }),
+        deps,
+      );
+      if (!first.ok || !second.ok) throw new Error("Both sends should work.");
+      expect(second.messageId).toBe(first.messageId);
+      expect(await rowOf(first.messageId)).toMatchObject({
+        replyTo: "first@example.com",
+        tags: ["one"],
+      });
+    });
+
+    it("does not stop a send for a suppressed or free-mailbox reply-to", async () => {
+      const blocked = `blocked${Date.now()}@example.org`;
+      await db
+        .insert(suppressions)
+        .values({ accountId: a, email: blocked, reason: "bounce", scope: "all" });
+      const result = await sendTransactional(db, input({ replyTo: blocked }), deps);
+      expect(result).toMatchObject({ ok: true });
+      const free = await sendTransactional(
+        db,
+        input({ replyTo: "someone@freemail.example.net" }),
+        deps,
+      );
+      expect(free).toMatchObject({ ok: true });
+    });
+  });
+
   it("writes one activity entry that names the message and holds no address", async () => {
     const result = await sendTransactional(db, input(), deps);
     if (!result.ok) throw new Error("Send should work.");

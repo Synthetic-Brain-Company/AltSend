@@ -547,6 +547,34 @@ describe("POST /v1/emails", () => {
       expect(fakes.sent[0]?.input).toEqual(email);
     });
 
+    it("passes a reply-to and tags to core as given (D-134)", async () => {
+      const fakes = makeFakes();
+      const email = {
+        ...goodEmail,
+        replyTo: "help@example.com",
+        tags: ["receipt", "order"],
+      };
+      expect((await post(fakes, email)).status).toBe(202);
+      expect(fakes.sent[0]?.input).toEqual(email);
+    });
+
+    it.each([
+      ["a reply-to that is not text", { replyTo: 5 }, "replyTo"],
+      ["a reply-to list", { replyTo: ["a@example.com"] }, "replyTo"],
+      ["tags that are not a list", { tags: "receipt" }, "tags"],
+      ["a tag that is not text", { tags: [1] }, "tags.0"],
+      ["a null tag list", { tags: null }, "tags"],
+    ])("answers 400 invalid_request for %s, and does not ask core", async (_name, extra, field) => {
+      const fakes = makeFakes();
+      const response = await post(fakes, { ...goodEmail, ...extra });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        error: { code: "invalid_request", field },
+      });
+      expect(fakes.sent).toEqual([]);
+      expect(fakes.jobs).toEqual([]);
+    });
+
     it("the account in a job is the key's account, never one from the request", async () => {
       const fakes = makeFakes();
       await post(fakes, goodEmail);
@@ -585,6 +613,8 @@ describe("POST /v1/emails", () => {
       ["missing_scope", 403],
       ["invalid_email", 400],
       ["invalid_subject", 400],
+      ["invalid_reply_to", 400],
+      ["invalid_tags", 400],
       ["invalid_body", 400],
       ["invalid_sender", 400],
       ["sender_domain_not_allowed", 403],

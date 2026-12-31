@@ -62,6 +62,8 @@ const messageItem = {
   status: messageStatus,
   from: z.string(),
   fromName: z.string().nullable(),
+  replyTo: z.string().nullable(),
+  tags: z.array(z.string()),
   to: z.string(),
   subject: z.string(),
   createdAt: time,

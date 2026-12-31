@@ -2,6 +2,35 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-134: A reply-to and tags on a transactional email
+
+**Date:** 2026-12-31
+**Status:** Proposed. First of five pieces of the round "Pick next five" (D-134 to D-138). It is the first branch of a new stack. It comes from `main`.
+
+**Why.** A company that sends a receipt wants a reply to reach its support team, not a no-reply address. It also wants to group emails ("receipts", "password resets") and find them later. `POST /v1/emails` had neither.
+
+**What was built (additive, no new scope, no new package, no MCP tool)**
+- **`replyTo` on `POST /v1/emails` and on each email of `POST /v1/emails/batch`.** One plain address, lower case. It is built as the `Reply-To` header by the one MIME builder. The builder refuses a bad address, a name, a list, or a line break, so a header cannot be added by text.
+- **`tags` on the same two routes.** At most 5, each 1 to 40 characters from a small set (letters, digits, `_`, `-`, `.`). A tag that comes twice is kept once. Case matters.
+- **Both are saved on the message** (migration 0038: `messages.reply_to`, `messages.tags`, both additive). The queue job reads them from Postgres, so a retry builds the same email. The database also refuses more than 5 tags and a reply-to with capital letters.
+- **Read back:** `replyTo` and `tags` are in `GET /v1/emails` and `GET /v1/emails/{id}`.
+- **Find by tag:** `GET /v1/emails?tag=receipt`. An exact match on the whole tag. It is a value in a query, never a pattern.
+- **Two new error codes:** `invalid_reply_to` and `invalid_tags`, both 400, and the `field` names the input. The error never repeats the tag.
+
+**How it keeps the two promises**
+- **Transactional mail is never held.** Both fields are checked before anything is read from the database. Neither reads a plan, a limit or a stream setting. A reply-to is never a recipient, so a suppressed or free-mailbox reply-to does not stop a send. Only the usual stops do.
+- **Agents prepare, people approve.** Nothing here sends a broadcast or releases a hold. A tag or a reply-to cannot trigger a tool.
+- **Personal data.** A tag is never written to the activity log or to any log, and the docs say it is not a place for personal data. The reply-to is saved on the message, as the from address is.
+
+**Old tests changed on purpose.** Eight old tests list the exact fields of an email, so the two new fields were added: six API fixtures and two exact-shape tests in `packages/core` (`get-message.db.test.ts`, `list-messages.db.test.ts`), and two new rows were added to the list of core error codes in `apps/api/src/app.test.ts`. No check was removed or loosened, and the counts only grew.
+
+**Open questions for Mridu**
+1. **Should a sender identity have a default reply-to?** It would save repeating the field. It needs a column on `sender_identities` and a change in the sender routes. Not built.
+2. **Should a broadcast have a reply-to?** Not built. A marketing email has the from address only.
+3. **Are 5 tags and 40 characters enough?** They are numbers in code, so a change is one line. They should move to a setting if you want them different per plan.
+4. **Should tags be case-blind?** Now `Receipt` and `receipt` are two tags.
+5. **Attachments and a CC or BCC** are not built.
+
 ## D-133: Merging two contacts, through the approval gate
 
 **Date:** 2026-12-31

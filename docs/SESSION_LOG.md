@@ -4,6 +4,26 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 134: A reply-to and tags on emails (branch `feat/email-options`)
+
+**Date:** 2026-12-31
+**Scope:** Piece 1 of "Pick next five." (D-134 to D-138). It comes from `main`, and the next four are stacked on it.
+**Done:**
+- `packages/db`: migration 0038 adds `messages.reply_to` and `messages.tags` (additive), with two checks.
+- `packages/email`: the MIME builder writes a `Reply-To` header and refuses a bad address.
+- `packages/core`: `email-options.ts` checks the reply-to and the tags once for every door. `sendTransactional` saves them. `deliverMessage` sends the header. The email views and the list filter `tag` use them. New error codes `invalid_reply_to` and `invalid_tags`.
+- `apps/api`: `replyTo` and `tags` on `POST /v1/emails` and the batch, `tag` on `GET /v1/emails`, the contract and the answers.
+- Docs: `docs/API.md`, `docs/GLOSSARY.md`, D-134, the roadmap.
+- Tests: option checks (unit), MIME, send, delivery, list and view (database), route tests.
+- Old tests changed on purpose: fixtures and exact-shape tests that list the fields of an email (named in D-134).
+
+**Packages:** none. **Migrations:** 0038, additive. **Workflow files:** none. **API changes:** two new body fields, one new query field, two new fields in the answer, two new error codes. All additive.
+**Decisions:** D-134 (Proposed).
+**Not done:** a default reply-to on a sender, a reply-to on a broadcast, attachments, CC and BCC. A change of plan: I dropped the Idempotency-Key idea for this round, because the send and broadcast routes already have one, and the rest need a design talk first.
+**Mridu must do:** answer the open questions in D-134.
+
+---
+
 ## Session 133: Merging two contacts (branch `feat/contact-merge`)
 
 **Date:** 2026-12-31

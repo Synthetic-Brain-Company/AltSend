@@ -32,6 +32,8 @@ Sends one transactional email. Scope: `emails:send`.
 | `text` | string | The plain text body. |
 | `html` | string | The HTML body. Give `text`, `html` or both. Not needed with a `templateId`. |
 | `templateId` | string | Optional. A template of your account (`tpl_...`, D-125). The subject, the text and the HTML then come from the template, so **leave out `subject`, `text` and `html`**: a call with both is refused with `invalid_template_values`. |
+| `replyTo` | string | Optional (D-134). Where a reply goes. One plain address, such as `help@example.com`, with no name in it. We save it in lower case. It is sent as the `Reply-To` header. Without it, a reply goes to the from address. It can be on any site, a free mailbox too, because we never send to it. A bad address is refused with `invalid_reply_to`. |
+| `tags` | array of strings | Optional (D-134). Words that group your emails, such as `["receipt", "order"]`. At most 5. A tag is 1 to 40 characters: letters, digits, `_`, `-` and `.`, starting with a letter or a digit. A tag that comes twice is kept once. Case matters. A tag is not a place for personal data, and it is never logged. A bad tag, or more than 5, is refused with `invalid_tags`. Find emails by tag with `GET /v1/emails?tag=`. |
 | `values` | object | Optional, and only with a `templateId`. The words for the placeholders of the template, such as `{ "firstName": "Ann" }`. At most 20 entries. A name is 1 to 40 characters (letters, digits and `_`, starting with a letter). A value is 1 to 500 characters of plain text, with no line breaks or control characters. `{{email}}` is the address in `to`, and needs no value. |
 
 **A template on a send (D-125).** The placeholders are filled with `values`, once, and the email is then sent like any other. A placeholder with no value uses its fallback. A placeholder with no value and no fallback is an error that names it (`invalid_template_values`), and nothing is saved. A value is escaped in the HTML. A value is not filled again, so a value that looks like `{{email}}` stays as text. Using a template needs no scope beyond `emails:send`. It never holds, delays or limits a transactional email.
@@ -53,6 +55,7 @@ Sends one transactional email. Scope: `emails:send`.
 | 400 | `invalid_request` | The body is not a JSON object, a field has the wrong type, a field is not known, or the `Idempotency-Key` is bad. The `field` names it. |
 | 413 | `request_too_large` | The body is over the limit. |
 | 400 | `invalid_email`, `invalid_subject`, `invalid_body`, `invalid_sender` | Core refused the input. The `field` names it. |
+| 400 | `invalid_reply_to`, `invalid_tags` | The `replyTo` is not one plain address, or a tag breaks the rules above (D-134). The `field` is `replyTo` or `tags`. |
 | 400 | `invalid_template_values` | `values` without a `templateId`, a `templateId` together with `subject`, `text` or `html`, a bad name or value in `values`, or a placeholder with no value and no fallback. The `field` names it. |
 | 404 | `template_not_found` | No template with this ID in your account. A template of another account gets the same answer. The `field` is `templateId`. |
 | 403 | `sender_domain_not_allowed`, `sender_domain_not_verified` | A free-mailbox sender, or a domain that is not verified. |
@@ -129,6 +132,7 @@ Lists the emails of your account, newest first, one page at a time. Scope: `emai
 | `contactId` | Only emails to this contact. It must be a contact ID, such as `ctc_` and 24 letters or digits. An address is not accepted (D-071). |
 | `domainId` | Only emails sent from this domain. It must be a domain ID, such as `dom_` and 24 letters or digits. A domain name is not accepted. |
 | `broadcastId` | Only the emails of this broadcast (D-110). It must be a broadcast ID, such as `bct_` and 24 letters or digits. Use it with `status=failed` and `failureCode` to see who did not get a broadcast, and why. A broadcast of another account, or one that does not exist, gives an empty page and no error. The two cases look the same. |
+| `tag` | Only the emails with this tag (D-134). It must be a tag as `POST /v1/emails` describes: 1 to 40 characters, letters, digits, `_`, `-` and `.`, starting with a letter or a digit. It matches the whole tag and the exact case. A tag that no email has gives an empty page. |
 | `since` | Only emails made at or after this time. |
 | `until` | Only emails made before this time. |
 
@@ -147,6 +151,8 @@ A contact or a domain of another account, or one that does not exist, gives an e
       "status": "delivered",
       "from": "hello@example.com",
       "fromName": "Example Team",
+      "replyTo": null,
+      "tags": [],
       "to": "person@example.org",
       "subject": "Your receipt",
       "createdAt": "2026-12-22T09:00:00.000Z",
@@ -189,6 +195,8 @@ Reads one email of your account. Scope: `emails:read` (D-054). A key with only `
   "status": "delivered",
   "from": "hello@example.com",
   "fromName": "Example Team",
+  "replyTo": null,
+  "tags": [],
   "to": "person@example.org",
   "subject": "Your receipt",
   "createdAt": "2026-12-22T09:00:00.000Z",
@@ -200,6 +208,7 @@ Reads one email of your account. Scope: `emails:read` (D-054). A key with only `
 ```
 
 - `status` is `queued`, `sent`, `delivered`, `bounced`, `complained` or `failed`. It only moves up: a late "delivered" never undoes a bounce. The one exception is a reject, which moves `queued` or `sent` to `failed`.
+- `replyTo` is the address that a reply goes to, or `null` when it goes to the from address. `tags` is the list of tags that the sender gave, or an empty list (D-134).
 - `fromName` is `null` when the email was sent from a plain address. `sentAt` is `null` until SES takes the email. `failureCode` is a short code such as `recipient_suppressed`, or `null`.
 - `broadcastId` is the ID of the broadcast that the email belongs to (D-119), or `null` for a transactional email. Use it with `GET /v1/broadcasts/{id}` or the `broadcastId` filter of `GET /v1/emails`, `GET /v1/events` and `GET /v1/stats`.
 - `events` is what SES told us, oldest first, at most 100. `type` is `delivered`, `hard_bounce`, `soft_bounce`, `complaint`, `reject` or `delivery_delay`. A `reject` means SES took the email and then refused to send it, and the status is then `failed` with the failure code `ses_reject_event`. A `delivery_delay` means SES will try again, and changes nothing else (D-055).

@@ -43,6 +43,18 @@
       "action": "Fix the subject."
     },
     {
+      "code": "invalid_reply_to",
+      "status": 400,
+      "meaning": "The reply-to is not a valid email address.",
+      "action": "Send one plain address, such as help@example.com."
+    },
+    {
+      "code": "invalid_tags",
+      "status": 400,
+      "meaning": "A tag is not valid, or there are more than 5 tags.",
+      "action": "Use at most 5 tags of 1 to 40 characters: letters, digits, `_`, `-` and `.`."
+    },
+    {
       "code": "invalid_body",
       "status": 400,
       "meaning": "The text or HTML of the email is not valid.",

@@ -26,6 +26,8 @@ export type ListMessagesInput = {
   domainId?: string;
   // Only the emails of this broadcast (D-110). A broadcast of another account matches nothing.
   broadcastId?: string;
+  // Only the emails with this tag (D-134). Exact, and case matters.
+  tag?: string;
   // Only emails made at or after this time (D-077).
   since?: Date;
   // Only emails made before this time (D-077).
@@ -67,6 +69,8 @@ export async function listMessagesAs(
       status: messages.status,
       from: messages.fromAddress,
       fromName: messages.fromName,
+      replyTo: messages.replyTo,
+      tags: messages.tags,
       to: contacts.email,
       subject: messages.subject,
       createdAt: messages.createdAt,
@@ -89,6 +93,7 @@ export async function listMessagesAs(
         input.contactId === undefined ? undefined : eq(messages.contactId, input.contactId),
         input.domainId === undefined ? undefined : eq(messages.domainId, input.domainId),
         input.broadcastId === undefined ? undefined : eq(messages.broadcastId, input.broadcastId),
+        input.tag === undefined ? undefined : sql`${input.tag} = any(${messages.tags})`,
         input.since === undefined ? undefined : gte(messages.createdAt, input.since),
         input.until === undefined ? undefined : lt(messages.createdAt, input.until),
         after === null

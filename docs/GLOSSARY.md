@@ -45,6 +45,8 @@
 | Segment | A saved rule for who a broadcast reaches (D-126), such as "on this list, and the plan is pro". ID prefix `seg_`. A rule has 1 to 10 conditions, and a contact must meet all of them. A segment adds no consent and only makes the audience smaller. A broadcast draft keeps its own copy of the rule. |
 | Sender identity | Who an email comes from: a from email on one of the account's domains, and a from name that people see in their inbox. ID prefix `snd_`. |
 | Stream pause | A stored stop on one stream of one account, made by auto-pause. Each stream pauses on its own. Only a person who is an owner or an admin can lift it (D-052). The check counts only mail sent after the lift. ID prefix `pau_`. |
+| Reply-to | The address that a reply goes to, when it is not the from address (D-134). Given with `replyTo` on `POST /v1/emails`, saved on the message, and sent as the `Reply-To` header. It is never mailed, so a suppressed or free-mailbox address is fine. |
+| Tag | A short word that a sender puts on a transactional email to group it, such as `receipt` (D-134). At most 5 on one email. Case matters. Find emails with `GET /v1/emails?tag=`. It is not a place for personal data. |
 | Stream | A separate path for one kind of mail: transactional or marketing. Each has its own queue and its own auto-pause. |
 | Template | A saved subject and words, with placeholders, to use again (D-125). ID prefix `tpl_`. A send or a draft copies its words. A change to a template never changes an email or a draft that was made from it before. |
 | Suppression | A block on one address after an unsubscribe, bounce or complaint. Nothing re-adds a suppressed address. ID prefix `sup_`. Its scope says what it blocks (see Suppression scope). |

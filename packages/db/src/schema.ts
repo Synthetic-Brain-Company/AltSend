@@ -323,6 +323,13 @@ export const messages = pgTable(
     // The name people saw in their inbox, copied from the sender identity when the email was
     // queued. Empty when the email was sent from a plain address. See D-021.
     fromName: text("from_name"),
+    // Where a reply goes (D-134). Empty means the reply goes to the from address. One address,
+    // lower case. Set when the email was queued.
+    replyTo: text("reply_to"),
+    // Words that the sender gave to group emails, such as `receipt` (D-134). At most 5, each 1 to
+    // 40 characters. Empty for most emails. They hold no personal data by rule, and are never
+    // logged.
+    tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
     subject: text("subject").notNull(),
     status: messageStatus("status").notNull().default("queued"),
     // Same key twice in one account is the same send. Many NULLs are allowed.
@@ -371,6 +378,9 @@ export const messages = pgTable(
     index("messages_body_cleanup_idx")
       .on(t.createdAt)
       .where(sql`${t.status} <> 'queued' and ${t.bodyDeletedAt} is null`),
+    // A reply-to is one lower-case address (D-134), and a message has at most 5 tags.
+    check("messages_reply_to_lowercase", sql`${t.replyTo} = lower(${t.replyTo})`),
+    check("messages_tags_count", sql`cardinality(${t.tags}) <= 5`),
     // The domain and the contact must belong to the same account as the message.
     foreignKey({
       name: "messages_domain_fk",

@@ -14,6 +14,7 @@ import {
 import { checkSenderDomain } from "@altsend/safeguards";
 import { type BodyStore, isEmptyBody } from "./body-store.js";
 import { domainOf, normalizeEmail } from "./email.js";
+import { checkReplyTo, checkTags } from "./email-options.js";
 import { loadSenderDomainConfig } from "./load-sender-domain-config.js";
 
 export type Actor = { type: "person" | "agent" | "key" | "system"; id?: string };
@@ -26,6 +27,10 @@ export type SendTransactionalInput = {
   from?: string | undefined;
   senderId?: string | undefined;
   to: string;
+  // Where a reply goes (D-134). One plain address. Without it, a reply goes to the from address.
+  replyTo?: string | undefined;
+  // Words that group emails, such as `receipt` (D-134). At most 5.
+  tags?: readonly string[] | undefined;
   subject: string;
   // The body. Give text, html or both. It is saved in the body store, not in Postgres (D-031).
   text?: string | undefined;
@@ -44,6 +49,8 @@ export type ServiceError = {
   code:
     | "invalid_email"
     | "invalid_subject"
+    | "invalid_reply_to"
+    | "invalid_tags"
     | "invalid_body"
     | "invalid_note"
     | "invalid_name"
@@ -190,6 +197,19 @@ export async function sendTransactional(
       "The to address is not a valid email address. Fix it and try again.",
       "to",
     );
+  }
+  // The options come after the address and before anything is read from the database.
+  let replyTo: string | null = null;
+  if (input.replyTo !== undefined) {
+    const checked = checkReplyTo(input.replyTo);
+    if (!checked.ok) return { ok: false, error: checked.error };
+    replyTo = checked.value;
+  }
+  let tags: string[] = [];
+  if (input.tags !== undefined) {
+    const checked = checkTags(input.tags);
+    if (!checked.ok) return { ok: false, error: checked.error };
+    tags = checked.value;
   }
   const subject = input.subject.trim();
   if (subject === "") {
@@ -342,6 +362,8 @@ export async function sendTransactional(
           stream: "transactional",
           fromAddress,
           fromName,
+          replyTo,
+          tags,
           subject,
           ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
         })
