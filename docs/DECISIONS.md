@@ -2,6 +2,45 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-139: Sign-in for people, with Better Auth
+
+**Date:** 2026-12-31
+**Status:** Proposed. First of five pieces of the round "Pick next five" (D-139 to D-143). It starts from `main`. Until now only a key could call the API. A person had no way to sign in, so the four roles (owner, admin, developer, marketer) had no use outside tests.
+
+**Package approval.** Mridu approved three new packages in this round, and no others: **Better Auth** (this entry), the **Cloudflare Agents SDK** and **Polar**. `better-auth` is pinned to the exact version 1.7.32 in `packages/auth`. The other two are not added yet.
+
+**What was built**
+- **Four sign-in routes under `/auth`:** `POST /auth/sign-up/email`, `POST /auth/sign-in/email`, `POST /auth/sign-out` and `GET /auth/get-session`. They are for the dashboard. Every other path of the library (change email, list sessions, reset by email, social sign-in) answers `404 not_found`, because none of those is a promise of this API. The list is in `apps/api/src/auth-app.ts`. A new route needs a new entry and a decision.
+- **One error shape.** The library answers in its own shape. The door changes every refusal to ours: `invalid_credentials` (401), `invalid_origin` (403), `too_many_requests` (429), `invalid_request` (400), `not_found`, `method_not_allowed`. A fault of the library gives `internal_error` and no detail. The log names the kind of fault and nothing a person typed.
+- **`GET /v1/me`** says who is signed in: user ID, account ID, role, name and email. It is the first route for a person. A key gets `401 not_signed_in` there, and a cookie gets nothing on a key route. A key never has a role and a person never has a scope.
+- **Roles in the contract.** A route in the contract table can have `roles` instead of `scopes`. The bundle shows it with a second kind of login (`session`, a cookie) and `x-altsend-roles`.
+- **One workspace per person.** A new person gets an account and a `members` row with the role `owner`, made in one transaction with one log entry (`account.created`, no name or address in it). A lock per person makes sure two calls at once make one workspace. If a sign-up stopped before the workspace was made, the next call repairs it.
+- **The role comes from Postgres, never from the request.** `members` holds the role. A change there is seen on the next call. The cookie only proves who the person is.
+- **A call that changes something needs a trusted `Origin`.** The list is `AUTH_TRUSTED_ORIGINS` plus the address of the API. A cookie alone is not enough, so another web page cannot use a person's browser to change things. A call that only reads can come from anywhere.
+- **Cookies:** `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`, and the `__Secure-` start. Sessions last 7 days and renew once a day.
+- **Passwords:** 12 to 128 characters. Only a hash is stored. Guesses are slowed down: 5 sign-in tries a minute and 10 sign-ups an hour from one network address. The count is kept in Postgres (table `rate_limit`), not in memory and not in KV.
+- **Own settings, own "not set up" answer:** `BETTER_AUTH_SECRET` (secret, 32 characters or more), `AUTH_BASE_URL` (the public address of the API, https) and `AUTH_TRUSTED_ORIGINS` (optional). A bad setting stops sign-in only, and a bad `/v1` setting never stops sign-in. A key call never reads these settings.
+- **Telemetry is off.** Nothing goes to the makers of the library.
+- **Database (additive only, migration 0041):** tables `user`, `session`, `account`, `verification`, `rate_limit`, `members` and the type `member_role`. IDs use our prefixes (`usr_`, `ses_`, `aut_`, `vrf_`, `rlm_`, `mem_`), made by `generateId`. `CLAUDE.md` has the new rows.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** A person route is never reachable by a key, and a key route never by a cookie. No route here sends a broadcast or releases a hold. The next piece (D-140) adds the person routes that approve, and they will need this origin check.
+- **Transactional mail is never held.** Nothing in the send path changed.
+- **Personal data.** The tests use made-up people at `example.org`. The log holds IDs only.
+
+**Tested in the real runtime.** `apps/api/src/sign-in.workers.test.ts` signs up, signs in and calls `/v1/me` through the real Worker in workerd, with the real password hash and a real Postgres. The same flows run with plain Node in `packages/auth`. `tests/access/person-access.db.test.ts` is the access test for person routes.
+
+**Old tests changed on purpose.** `tests/access/route-access.db.test.ts` now loops over the routes that a key can call. Before, it looped over all routes, and a person route has no key to test. Every key route stays in it, and the person routes have their own test file. The test that lists the ID prefixes, and the contract tests, got the new items.
+
+**Open questions for Mridu**
+1. **No email check and no reset by email yet.** Nothing can send a system email until SES is set up. Anyone can sign up with any address, and a person who forgets a password has no way back. When should we build it? It needs a sender for our own mail.
+2. **Open sign-up.** Today anyone can make an account. Should it stay open for the beta, or need an invite?
+3. **Password hashing in a Worker costs CPU.** It works in the tests. We must check the time on the real platform before the first deploy.
+4. **The network address of a person is stored** in the session and in the rate limit rows. That is personal data. Ask a lawyer how long to keep it. The rate limit rows should be cleaned by a job. This is not built.
+5. **One workspace per person.** The tables allow many, and the lookup takes the oldest. There is no way to pick one yet.
+6. **Sign-in events are not in the activity log.** Only the first workspace is. Do you want a log of sign-ins?
+7. **A `Secure` cookie needs https.** On this machine, with http, the dashboard cannot sign in unless it runs on `localhost`. The dashboard is not built yet.
+
 ## D-138: Access tests for every route
 
 **Date:** 2026-12-31

@@ -8,6 +8,9 @@ import { type ContractRoute, ROUTES } from "./contract/routes.js";
 // Holds the contract table (contract/routes.ts) to the real routes and to core (D-120).
 
 const name = (route: ContractRoute) => `${route.method.toUpperCase()} ${route.path}`;
+// A route for a signed-in person has a role and no scope, and core has no function behind it that
+// takes a key. The tests that call core with a key skip it. The person routes have their own tests.
+const KEY_ROUTES = ROUTES.filter((route) => route.roles === undefined);
 const UUID = "0123456789abcdefABCDEF01";
 const PREFIX: Record<string, string> = {
   emails: "msg",
@@ -305,7 +308,7 @@ describe("the contract table", () => {
     expect([...new Set(real)].sort()).toEqual(ROUTES.map(name).sort());
   });
 
-  it.each(ROUTES.map((route) => [name(route), route] as const))(
+  it.each(KEY_ROUTES.map((route) => [name(route), route] as const))(
     "%s asks for exactly the scopes that the table says",
     async (_, route) => {
       const all = core.API_KEY_SCOPES;
@@ -323,7 +326,7 @@ describe("the contract table", () => {
     },
   );
 
-  it.each(ROUTES.map((route) => [name(route), route] as const))(
+  it.each(KEY_ROUTES.map((route) => [name(route), route] as const))(
     "%s answers as the table says",
     async (_, route) => {
       for (const answer of route.answers) {
@@ -344,13 +347,68 @@ describe("the contract table", () => {
   );
 
   // A key with a daily limit is stopped by the routes that core counts, and by no other.
-  it.each(ROUTES.map((route) => [name(route), route] as const))(
+  it.each(KEY_ROUTES.map((route) => [name(route), route] as const))(
     "%s counts against the daily limit as the table says",
     (_, route) => {
       const source = String((core as unknown as Record<string, unknown>)[coreName(route)]);
       // A rotation is stopped by the call that makes the new key.
       const counted = source.includes("checkWriteLimit") || route.deps === "rotateKey";
       expect(counted).toBe(route.dailyLimit === true);
+    },
+  );
+
+  // A person route (D-139) has roles and no scopes. A key never opens it.
+  const PERSON_ROUTES = ROUTES.filter((route) => route.roles !== undefined);
+
+  it("has at least one person route, and each has roles and no scope", () => {
+    expect(PERSON_ROUTES.length).toBeGreaterThan(0);
+    for (const route of PERSON_ROUTES) {
+      expect(route.scopes, name(route)).toEqual([]);
+      expect(route.moreScopes, name(route)).toBeUndefined();
+      expect(route.roles?.length, name(route)).toBeGreaterThan(0);
+      expect(route.dailyLimit, name(route)).toBeUndefined();
+    }
+  });
+
+  it.each(PERSON_ROUTES.map((route) => [name(route), route] as const))(
+    "%s answers a signed-in person as the table says, and refuses a key",
+    async (_, route) => {
+      for (const answer of route.answers) {
+        const body = sample(
+          z.toJSONSchema(answer.body) as z.core.JSONSchema.BaseSchema,
+        ) as AnswerBody;
+        const person = {
+          kind: "person" as const,
+          accountId: String(body.accountId ?? `acc_${UUID}`),
+          userId: String(body.userId ?? `usr_${UUID}`),
+          role: "owner" as const,
+        };
+        const deps = {
+          authenticate: async () => {
+            throw new Error("A person route must not look for a key.");
+          },
+          authenticatePerson: async () => ({
+            ok: true,
+            person,
+            user: {
+              id: person.userId,
+              name: String(body.name ?? "x"),
+              email: String(body.email ?? "x"),
+            },
+          }),
+        } as unknown as Partial<AppDeps>;
+        const got = await call(route, deps);
+        expect(got.status, JSON.stringify(got.answer)).toBe(answer.status);
+        expect(() => answer.body.parse(got.answer)).not.toThrow();
+      }
+      const refused = await call(route, {
+        authenticatePerson: async () => ({
+          ok: false,
+          error: { code: "not_signed_in", message: "Sign in." },
+        }),
+      } as unknown as Partial<AppDeps>);
+      expect(refused.status).toBe(401);
+      expect(refused.code).toBe("not_signed_in");
     },
   );
 

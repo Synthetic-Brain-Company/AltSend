@@ -78,6 +78,9 @@ function makeApp(options: { caller?: KeyCaller; maxRequestBytes?: number } = {})
     previewTemplate: async () => {
       throw new Error("The route should not call previewTemplate.");
     },
+    authenticatePerson: async () => {
+      throw new Error("The route should not call authenticatePerson.");
+    },
     updateTemplate: async (
       _caller: KeyCaller,
       input: UpdateTemplateInput,

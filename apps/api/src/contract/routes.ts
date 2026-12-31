@@ -1,4 +1,4 @@
-import type { ApiKeyScope } from "@altsend/core";
+import type { ApiKeyScope, PersonRole } from "@altsend/core";
 import { z } from "zod";
 import {
   type AppDeps,
@@ -66,6 +66,9 @@ export type ContractRoute = {
   deps: keyof AppDeps;
   // Every one of these scopes is needed.
   scopes: readonly ApiKeyScope[];
+  // A route for a signed-in person (D-139). A person with one of these roles may call it, and a
+  // key never may. `scopes` is empty for such a route.
+  roles?: readonly PersonRole[];
   // A scope that is needed only for some requests. `body` is a request that needs it.
   moreScopes?: readonly { scope: ApiKeyScope; when: string; body: unknown }[];
   query?: z.ZodType;
@@ -472,6 +475,17 @@ export const ROUTES: readonly ContractRoute[] = [
     query: getStatsQuery,
     answers: ok(answers.stats),
     errors: ["invalid_window"],
+  },
+  {
+    method: "get",
+    path: "/v1/me",
+    summary: "See who is signed in: the person, the account and the role.",
+    deps: "authenticatePerson",
+    scopes: [],
+    roles: ["owner", "admin", "developer", "marketer"],
+    query: getAccountQuery,
+    answers: ok(answers.me),
+    errors: [],
   },
   {
     method: "get",
@@ -1202,6 +1216,13 @@ export const ROUTES: readonly ContractRoute[] = [
 
 // The codes of one route: its own, and the ones that come from what the route does.
 export function errorsOf(route: ContractRoute): ApiErrorCode[] {
+  if (route.roles) {
+    const person: ApiErrorCode[] = ["not_signed_in", "internal_error", "server_misconfigured"];
+    if (route.method !== "get") person.push("invalid_origin", "missing_role");
+    if (route.body) person.push("invalid_request", "request_too_large");
+    if (route.query) person.push("invalid_request");
+    return [...new Set([...person, ...route.errors])];
+  }
   const shared: ApiErrorCode[] = [
     "invalid_key",
     "key_expired",

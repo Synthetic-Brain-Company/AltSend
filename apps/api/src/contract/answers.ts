@@ -344,6 +344,15 @@ export const stats = z.strictObject({
 
 export const account = z.strictObject({ id: z.string(), name: z.string(), createdAt: time });
 
+// The person who is signed in (D-139).
+export const me = z.strictObject({
+  userId: z.string(),
+  accountId: z.string(),
+  role: z.enum(["owner", "admin", "developer", "marketer"]),
+  name: z.string(),
+  email: z.string(),
+});
+
 export const limits = z.strictObject({
   activeContacts: z.strictObject({ limit: count.nullable() }),
   key: z.strictObject({

@@ -85,6 +85,7 @@ import type {
   ListSuppressionsResult,
   ListTemplatesResult,
   MergeContactsResult,
+  PersonCaller,
   PreviewBroadcastResult,
   PreviewTemplateResult,
   ReadActivityInput,
@@ -119,11 +120,19 @@ import { type ApiError, errorBody, statusFor } from "./errors.js";
 // A queue job is two IDs and nothing else (D-032).
 export type Job = { accountId: string; messageId: string };
 
+// The answer to "which person is calling" (D-139). A person calls with the cookie of a sign-in, not
+// with a key. A key never has a role, and a person never has a scope.
+export type PersonAuthResult =
+  | { ok: true; person: PersonCaller; user: { id: string; name: string; email: string } }
+  | { ok: false; error: ApiError };
+
 // Everything the door needs from outside comes in here, so the tests never touch a database,
 // R2 or a queue. The Worker (index.ts) builds the real ones.
 export type AppDeps = {
   maxRequestBytes: number;
   authenticate: (secret: string) => Promise<AuthenticateResult>;
+  // Reads the person from the whole request: the cookie, the method and the `Origin` header.
+  authenticatePerson: (request: Request) => Promise<PersonAuthResult>;
   send: (caller: KeyCaller, input: SendAsInput) => Promise<SendTransactionalResult>;
   get: (caller: KeyCaller, input: { messageId: string }) => Promise<GetMessageResult>;
   list: (caller: KeyCaller, input: ListMessagesInput) => Promise<ListMessagesResult>;
@@ -1935,6 +1944,25 @@ export function createApp(deps: AppDeps) {
     return c.json(result.stats, 200);
   });
 
+  // Who is signed in (D-139). It is for a person with the cookie of a sign-in. A key gets
+  // `not_signed_in`: a key asks `GET /v1/account` instead. It reads and changes nothing.
+  app.get("/v1/me", async (c) => {
+    const who = await deps.authenticatePerson(c.req.raw);
+    if (!who.ok) return reply(c, who.error);
+    const query = readQuery(new URL(c.req.url).searchParams, getAccountQuery);
+    if (!query.ok) return reply(c, query.error);
+    return c.json(
+      {
+        userId: who.person.userId,
+        accountId: who.person.accountId,
+        role: who.person.role,
+        name: who.user.name,
+        email: who.user.email,
+      },
+      200,
+    );
+  });
+
   // Three reads about the account of the key (D-128). Each needs `account:read`, checked before the
   // query is read. None changes anything or writes to the activity log.
   app.get("/v1/account", async (c) => {
@@ -3364,6 +3392,14 @@ export function createApp(deps: AppDeps) {
     const done = await deps.unsubscribeContact(auth.caller, { contactId: c.req.param("id") });
     if (!done.ok) return reply(c, done.error);
     return c.json(done.suppression, done.created ? 201 : 200);
+  });
+
+  app.all("/v1/me", (c) => {
+    c.header("Allow", "GET");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use GET for this route.",
+    });
   });
 
   app.all("/v1/account", (c) => {

@@ -55,5 +55,8 @@
 | Open, click | An event that we saw on a marketing email (D-136): a one-pixel picture was loaded (`opened`), or a link was followed (`clicked`). Saved in the same table as the news from SES, with `likelyMachine`. It never bills, blocks, pauses or sends. |
 | Likely machine | A mark on an open or a click that looks like a program: Apple Mail Privacy Protection, a link scanner, a tool, or a request that came too soon after the send (D-136). It is a guess. A marked event is saved and shown, and nothing acts on it. |
 | Tracking link | A signed link in a marketing email that records an open (`/t/o/`) or a click (`/t/c/`) and, for a click, sends the person to the address inside the link. Same host and secrets as the unsubscribe link (D-136). |
+| Person | Someone who signs in to the dashboard with an email address and a password (D-139). A person has a role in a workspace (owner, admin, developer or marketer). A person is not an agent and has no scope. |
+| Workspace | The account of a person, in the words of the dashboard. A new person gets one, as its owner. The table is `accounts`. A `members` row says which person has which role in it (D-139). |
+| Sign-in | The proof that a person is who they say: a cookie with a short signed code. It lasts 7 days. It is for people only. An agent uses an API key (D-139). |
 | Suppression scope | What a suppression blocks. `marketing` (from an unsubscribe or a run of soft bounces) blocks marketing mail only. `all` (from a bounce, a complaint or a manual entry) blocks all mail. |
 | Transactional | Mail a person triggers by an action, such as a password reset. Never held by billing limits or marketing safeguards. |

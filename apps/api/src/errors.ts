@@ -10,7 +10,12 @@ export type ApiErrorCode =
   | "internal_error"
   | "server_misconfigured"
   | "not_found"
-  | "method_not_allowed";
+  | "method_not_allowed"
+  // For a person who is not signed in, and for a call from a web address that is not trusted (D-139).
+  | "not_signed_in"
+  | "invalid_origin"
+  | "invalid_credentials"
+  | "too_many_requests";
 
 export type ApiError = { code: ApiErrorCode; message: string; field?: string | undefined };
 
@@ -86,6 +91,10 @@ const STATUS: Record<ApiErrorCode, number> = {
   invalid_key_expiry: 400,
   not_found: 404,
   method_not_allowed: 405,
+  not_signed_in: 401,
+  invalid_origin: 403,
+  invalid_credentials: 401,
+  too_many_requests: 429,
   sender_domain_not_allowed: 403,
   sender_domain_not_verified: 403,
   sender_not_on_domain: 422,

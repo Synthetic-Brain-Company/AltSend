@@ -115,6 +115,8 @@ function operation(route: ContractRoute): Json {
     tags: [route.path.split("/")[2]],
     "x-altsend-status": "live",
     "x-altsend-scopes": route.scopes,
+    // A route for a signed-in person is called with the cookie of the sign-in, never with a key.
+    ...(route.roles ? { security: [{ session: [] }], "x-altsend-roles": route.roles } : {}),
     ...(route.moreScopes
       ? {
           "x-altsend-conditional-scopes": route.moreScopes.map(({ scope, when }) => ({
@@ -148,7 +150,16 @@ function openapi(): Json {
     security: [{ apiKey: [] }],
     paths,
     components: {
-      securitySchemes: { apiKey: { type: "http", scheme: "bearer" } },
+      securitySchemes: {
+        apiKey: { type: "http", scheme: "bearer" },
+        session: {
+          type: "apiKey",
+          in: "cookie",
+          name: "session",
+          description:
+            "The cookie of a person who is signed in. The dashboard uses it. Agents use an API key.",
+        },
+      },
       schemas: {
         Error: {
           type: "object",

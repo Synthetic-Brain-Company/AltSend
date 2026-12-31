@@ -19,6 +19,7 @@ export {
 } from "drizzle-orm";
 export { createDb, type Db } from "./client.js";
 export {
+  account,
   accounts,
   activityLogEntries,
   apiKeys,
@@ -35,10 +36,16 @@ export {
   keyApprovalMode,
   listMembers,
   lists,
+  memberRole,
+  members,
   messages,
+  rateLimit,
   segments,
   senderIdentities,
+  session,
   streamPauses,
   suppressions,
   templates,
+  user,
+  verification,
 } from "./schema.js";

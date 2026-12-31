@@ -44,6 +44,9 @@ if (!connectionString) {
 type Scope = core.ApiKeyScope;
 const ALL_SCOPES: readonly Scope[] = core.API_KEY_SCOPES;
 const name = (route: ContractRoute) => `${route.method.toUpperCase()} ${route.path}`;
+// A route for a signed-in person (D-139) has roles and no scope. It has its own tests in
+// `person-access.db.test.ts`. Every route that a key can call stays in the loop below.
+const KEY_ROUTES = ROUTES.filter((route) => route.roles === undefined);
 
 // The function of core behind each call of AppDeps. Most are the same name with "As".
 const OTHER_NAMES: Record<string, string> = {
@@ -402,7 +405,7 @@ describe("who may do what, on every route", () => {
     expect([...kinds].sort()).toEqual(Object.keys(PREFIX).sort());
   });
 
-  describe.each(ROUTES.map((route) => [name(route), route] as const))("%s", (_name, route) => {
+  describe.each(KEY_ROUTES.map((route) => [name(route), route] as const))("%s", (_name, route) => {
     const ids = () => ({
       id: hasId(route) ? absent(route) : "unused",
       contactId: contactOfA,

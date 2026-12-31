@@ -75,6 +75,9 @@ function makeFakes(options: { caller?: KeyCaller; list?: AppDeps["list"] } = {})
     previewTemplate: async () => {
       throw new Error("The route should not call previewTemplate.");
     },
+    authenticatePerson: async () => {
+      throw new Error("The route should not call authenticatePerson.");
+    },
     updateTemplate: async () => {
       throw new Error("The route should not call updateTemplate.");
     },

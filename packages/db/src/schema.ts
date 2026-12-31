@@ -1,6 +1,7 @@
 import { generateId } from "@altsend/ids";
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   check,
   foreignKey,
@@ -752,4 +753,120 @@ export const activityLogEntries = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("activity_log_entries_account_id_created_at_idx").on(t.accountId, t.createdAt)],
+);
+
+// People and sign-in (D-139). Better Auth owns these four tables and keeps its singular names
+// (CLAUDE.md, Conventions). The property names are the ones that it reads and writes. The columns
+// are in our `snake_case`. Our own code never writes to them: sign-in goes through `packages/auth`.
+export const user = pgTable("user", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => generateId("usr")),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const session = pgTable(
+  "session",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId("ses")),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    // The cookie holds this token. It is a secret: never log it.
+    token: text("token").notNull().unique(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("session_user_id_idx").on(t.userId)],
+);
+
+// How a user signs in: a password here, or a provider later. This is not our `accounts` table (the
+// workspace of a customer). The name is Better Auth's.
+export const account = pgTable(
+  "account",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId("aut")),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+    scope: text("scope"),
+    // A hash. Never the password.
+    password: text("password"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("account_user_id_idx").on(t.userId)],
+);
+
+export const verification = pgTable(
+  "verification",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId("vrf")),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("verification_identifier_idx").on(t.identifier)],
+);
+
+// How often one caller has hit a sign-in route, so that guessing passwords is slow. Better Auth
+// reads and writes it. The key holds the network address of the caller and the path, so a row is
+// personal data: keep it short-lived.
+export const rateLimit = pgTable("rate_limit", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => generateId("rlm")),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+});
+
+// The roles of D-016. An agent key never has one (CLAUDE.md, Conventions).
+export const memberRole = pgEnum("member_role", ["owner", "admin", "developer", "marketer"]);
+
+// Who belongs to which workspace, and with what role. One person can belong to many workspaces.
+// The workspace of a signed-in person comes from this table and from nowhere else.
+export const members = pgTable(
+  "members",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId("mem")),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    role: memberRole("role").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique("members_account_id_user_id_key").on(t.accountId, t.userId),
+    // To find the workspaces of a person.
+    index("members_user_id_created_at_idx").on(t.userId, t.createdAt, t.id),
+  ],
 );

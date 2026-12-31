@@ -1,3 +1,4 @@
+import { type AuthSettings, createAuth, personFromRequest, readAuthSettings } from "@altsend/auth";
 import {
   addDomainAs,
   addListContactsAs,
@@ -93,6 +94,7 @@ import {
 import { createDb } from "@altsend/db";
 import { type ApiSettings, readApiSettings } from "./api-settings.js";
 import { createApp } from "./app.js";
+import { createAuthApp } from "./auth-app.js";
 import { createDomainIdentityClient, type DomainIdentitySettings } from "./domain-identity.js";
 import { errorBody, statusFor } from "./errors.js";
 import { createTrackingApp } from "./tracking-app.js";
@@ -111,6 +113,7 @@ type MarketingCeilingSettings = { MARKETING_CEILING_PER_MONTH?: string | undefin
 // clear answer and not a crash.
 type ApiEnv = Env &
   ApiSettings &
+  AuthSettings &
   UnsubscribeSettings &
   TrackingSettings &
   UsageSettings &
@@ -167,6 +170,35 @@ async function unsubscribe(
   }
 }
 
+// The sign-in routes (D-139). They have their own settings and their own "not set up" answer, so a
+// bad sign-in setting never stops `/v1` for keys, and a bad `/v1` setting never stops a sign-in.
+async function signIn(request: Request, env: ApiEnv, ctx: ExecutionContext): Promise<Response> {
+  const notSetUp = (reason: string): Response => {
+    console.error(JSON.stringify({ event: "auth_not_set_up", reason }));
+    return Response.json(
+      errorBody({
+        code: "server_misconfigured",
+        message: "Sign-in is not set up yet. Try again later.",
+      }),
+      { status: statusFor("server_misconfigured"), headers: { "Cache-Control": "no-store" } },
+    );
+  };
+  const settings = readAuthSettings(env);
+  if (!settings.ok) return notSetUp(settings.reason);
+  const connectionString = env.HYPERDRIVE?.connectionString;
+  if (typeof connectionString !== "string" || connectionString === "") {
+    return notSetUp("The HYPERDRIVE binding is not set.");
+  }
+  const { db, close } = createDb(connectionString);
+  const auth = createAuth({ db, config: settings.config });
+  const app = createAuthApp({ handle: (incoming) => auth.handler(incoming) });
+  try {
+    return await app.fetch(request);
+  } finally {
+    ctx.waitUntil(close());
+  }
+}
+
 // The open and click routes (D-136). They have their own settings and their own "not set up"
 // answer, so a bad setting here never stops the API, and a bad setting for the API never stops a
 // click. With a bad setup, both an open and a click get a plain 500 and a log line that names the
@@ -208,6 +240,7 @@ async function tracking(request: Request, env: ApiEnv, ctx: ExecutionContext): P
 const QUEUE_BATCH_LIMIT = 100;
 const UNSUBSCRIBE_PREFIX = "/unsubscribe";
 const TRACKING_PREFIX = "/t/";
+const AUTH_PREFIX = "/auth";
 
 export default {
   async fetch(request: Request, env: ApiEnv, ctx: ExecutionContext): Promise<Response> {
@@ -216,6 +249,9 @@ export default {
       return unsubscribe(request, env, ctx);
     }
     if (pathname.startsWith(TRACKING_PREFIX)) return tracking(request, env, ctx);
+    if (pathname === AUTH_PREFIX || pathname.startsWith(`${AUTH_PREFIX}/`)) {
+      return signIn(request, env, ctx);
+    }
     let maxRequestBytes: number;
     try {
       maxRequestBytes = readApiSettings(env).maxRequestBytes;
@@ -234,6 +270,39 @@ export default {
     const app = createApp({
       maxRequestBytes,
       authenticate: (secret) => authenticateApiKey(db, secret),
+      // The cookie of a sign-in. The sign-in settings are read only for a call that needs them, so
+      // a key call never depends on them (D-139).
+      authenticatePerson: async (incoming) => {
+        const settings = readAuthSettings(env);
+        if (!settings.ok) {
+          console.error(JSON.stringify({ event: "auth_not_set_up", reason: settings.reason }));
+          return {
+            ok: false,
+            error: {
+              code: "server_misconfigured",
+              message: "Sign-in is not set up yet. Try again later.",
+            },
+          };
+        }
+        const auth = createAuth({ db, config: settings.config });
+        const found = await personFromRequest(auth, db, incoming, settings.config.trustedOrigins);
+        if (found.ok) return found;
+        return found.reason === "invalid_origin"
+          ? {
+              ok: false,
+              error: {
+                code: "invalid_origin",
+                message: "This call must come from the dashboard.",
+              },
+            }
+          : {
+              ok: false,
+              error: {
+                code: "not_signed_in",
+                message: "Sign in to do this. Agents use an API key instead.",
+              },
+            };
+      },
       send: (caller, input) => sendTransactionalAs(db, caller, input, { bodies }),
       upsertContact: (caller, input) => upsertContactAs(db, caller, input),
       changeContactDetails: (caller, input) => changeContactDetailsAs(db, caller, input),

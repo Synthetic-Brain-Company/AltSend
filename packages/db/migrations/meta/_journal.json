@@ -288,6 +288,13 @@
       "when": 1798695153690,
       "tag": "0040_tiresome_the_fallen",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798704293211,
+      "tag": "0041_cloudy_kid_colt",
+      "breakpoints": true
     }
   ]
 }
