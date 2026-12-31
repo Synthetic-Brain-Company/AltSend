@@ -98,6 +98,9 @@ function makeFakes(overrides: Partial<AppDeps> = {}): Fakes {
     pullBackSendTime: async () => {
       throw new Error("The route should not call pullBackSendTime.");
     },
+    mergeContacts: async () => {
+      throw new Error("The route should not call mergeContacts.");
+    },
     deleteSegment: async () => {
       throw new Error("The route should not call deleteSegment.");
     },

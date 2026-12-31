@@ -96,6 +96,7 @@ export type ServiceError = {
     | "invalid_list_members"
     | "invalid_import"
     | "contact_has_history"
+    | "invalid_merge"
     | "invalid_broadcast"
     | "broadcast_not_found"
     | "broadcast_not_draft"

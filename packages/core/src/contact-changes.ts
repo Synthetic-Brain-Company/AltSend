@@ -18,8 +18,10 @@ import {
   type CheckedDetails,
   type ContactDetailsInput,
   checkContactDetails,
+  MAX_ATTRIBUTES,
   newContactColumns,
 } from "./contact-details.js";
+import { applyDetails } from "./contact-update.js";
 import { normalizeEmail } from "./email.js";
 import { checkWriteLimit } from "./key-control.js";
 import { MAX_CONSENT_NOTE_LENGTH } from "./record-opt-in.js";
@@ -503,4 +505,225 @@ export async function deleteContactAs(
   });
   if (!asked.ok) return asked;
   return { ok: true, outcome: "approval_pending", contactId, approvalId: asked.approvalId };
+}
+
+export type MergeContactsResult =
+  | {
+      ok: true;
+      outcome: "merged";
+      contactId: string;
+      intoId: string;
+      listsMoved: number;
+      detailsFilled: boolean;
+    }
+  | { ok: true; outcome: "approval_pending"; contactId: string; intoId: string; approvalId: string }
+  | Failure;
+
+// An approval is for one pair: this contact into that one. Approving a merge into one contact
+// never allows a merge into another. IDs are letters, digits and "_", so the dot is safe.
+const mergeSubject = (contactId: string, intoId: string) => `${contactId}.${intoId}`;
+
+const sameContact = () =>
+  fail(
+    "invalid_merge",
+    "A contact cannot be merged into itself. Send the ID of a different contact in `into`.",
+    "into",
+  );
+const mergeTooManyFields = () =>
+  fail(
+    "invalid_attributes",
+    `The merged contact would have more than ${MAX_ATTRIBUTES} fields. Remove a field from one of the two contacts first.`,
+    "into",
+  );
+const mergeHasHistory = () =>
+  fail(
+    "contact_has_history",
+    "This contact has emails or a stored opt-in, so it cannot be merged. A stored opt-in is for one address and is never moved to another. Keep it, or ask for it to be suppressed.",
+    "id",
+  );
+const targetNotFound = () =>
+  fail("contact_not_found", "No contact with this ID. Check the ID and try again.", "into");
+
+type MergeRow = {
+  firstName: string | null;
+  lastName: string | null;
+  attributes: Record<string, string>;
+};
+
+// What the kept contact gets from the one that goes. The kept contact always wins: a value is
+// filled only where the kept contact has none. The subscription status of the kept contact is
+// never changed, because an opt-in is for one address. The write itself is `applyDetails`, which
+// locks the row and writes only what is different.
+function fillFrom(kept: MergeRow, gone: MergeRow): CheckedDetails {
+  const attributes: Record<string, string> = {};
+  for (const [key, value] of Object.entries(gone.attributes)) {
+    if (!(key in kept.attributes)) attributes[key] = value;
+  }
+  return {
+    firstName: kept.firstName === null ? (gone.firstName ?? undefined) : undefined,
+    lastName: kept.lastName === null ? (gone.lastName ?? undefined) : undefined,
+    attributes: Object.keys(attributes).length > 0 ? attributes : undefined,
+  };
+}
+
+// Merges one contact into another (D-133). `contactId` goes away. `intoId` stays. It needs
+// `contacts:write` and `contacts:delete`, because one contact is erased. A merge goes through the
+// approval gate (CLAUDE.md, rule 2): the first call saves a request and changes nothing. After an
+// owner or an admin approved it, the same call merges, once. The approval is for this pair only.
+//
+// The kept contact gets the lists of the other one, and its first name, last name and fields where
+// it has none. Only a contact with no emails and no stored opt-in can go (`contact_has_history`),
+// as for a delete: an opt-in is for one address, and moving it to another address would let us
+// email a person who never agreed. A suppression is never touched.
+export async function mergeContactsAs(
+  db: Db,
+  caller: KeyCaller,
+  input: { contactId: string; intoId: string },
+): Promise<MergeContactsResult> {
+  for (const scope of ["contacts:write", "contacts:delete"] as const) {
+    if (!caller.scopes.includes(scope)) {
+      return fail(
+        "missing_scope",
+        `This API key cannot merge contacts. Use a key with the ${scope} scope.`,
+      );
+    }
+  }
+  const stopped = await checkWriteLimit(db, caller);
+  if (stopped) return { ok: false, error: stopped };
+  if (!CONTACT_ID.test(input.contactId)) return notFound();
+  if (!CONTACT_ID.test(input.intoId)) return targetNotFound();
+  if (input.contactId === input.intoId) return sameContact();
+  const { accountId } = caller;
+  const { contactId, intoId } = input;
+  const actor = { type: "key" as const, id: caller.keyId };
+
+  // Reads both contacts of this account. A contact of another account is not found.
+  // Inside the transaction the two rows are locked, in the order of their IDs, so two merges at
+  // once cannot deadlock and a change of the kept contact cannot be lost.
+  const readBoth = async (reader: Pick<Db, "select">, lock: boolean) => {
+    const query = reader
+      .select({
+        id: contacts.id,
+        firstName: contacts.firstName,
+        lastName: contacts.lastName,
+        attributes: contacts.attributes,
+      })
+      .from(contacts)
+      .where(and(eq(contacts.accountId, accountId), inArray(contacts.id, [contactId, intoId])))
+      .orderBy(contacts.id);
+    const rows = await (lock ? query.for("update") : query);
+    return {
+      gone: rows.find((row) => row.id === contactId),
+      kept: rows.find((row) => row.id === intoId),
+    };
+  };
+  // The checks that need no approval. A person is not asked to approve something that cannot
+  // happen.
+  const check = async (reader: Pick<Db, "select">, lock = false) => {
+    const { gone, kept } = await readBoth(reader, lock);
+    if (!gone) return { error: notFound().error };
+    if (!kept) return { error: targetNotFound().error };
+    if (await historyOf(reader, accountId, contactId)) return { error: mergeHasHistory().error };
+    const fill = fillFrom(kept, gone);
+    if (
+      Object.keys(kept.attributes).length + Object.keys(fill.attributes ?? {}).length >
+      MAX_ATTRIBUTES
+    ) {
+      return { error: mergeTooManyFields().error };
+    }
+    return { fill };
+  };
+
+  const before = await check(db);
+  if ("error" in before) return { ok: false, error: before.error };
+
+  try {
+    const done = await db.transaction(async (tx) => {
+      const approval = await useApproval(tx, {
+        accountId,
+        actor,
+        kind: "merge_data",
+        subjectType: "contact",
+        subjectId: mergeSubject(contactId, intoId),
+      });
+      if (!approval.ok) return null;
+      // Checked again inside the transaction. The rollback gives the approval back.
+      const now = await check(tx, true);
+      if ("error" in now) throw new Rollback(now.error);
+
+      const filled = await applyDetails(tx, accountId, { id: intoId }, now.fill, actor);
+      if (!filled.ok) {
+        throw new Rollback(filled.error === "not_found" ? targetNotFound().error : filled.error);
+      }
+      const detailsFilled = filled.changed;
+
+      // The lists of the contact that goes. The kept contact may be on some of them already.
+      const links = await tx
+        .select({ listId: listMembers.listId })
+        .from(listMembers)
+        .where(and(eq(listMembers.accountId, accountId), eq(listMembers.contactId, contactId)));
+      let listsMoved = 0;
+      for (let start = 0; start < links.length; start += CHUNK_SIZE) {
+        const added = await tx
+          .insert(listMembers)
+          .values(
+            links
+              .slice(start, start + CHUNK_SIZE)
+              .map((link) => ({ accountId, listId: link.listId, contactId: intoId })),
+          )
+          .onConflictDoNothing()
+          .returning({ listId: listMembers.listId });
+        listsMoved += added.length;
+      }
+
+      // The links of the contact that goes are removed with it.
+      const [removed] = await tx
+        .delete(contacts)
+        .where(and(eq(contacts.accountId, accountId), eq(contacts.id, contactId)))
+        .returning({ id: contacts.id });
+      if (!removed) throw new Rollback(notFound().error);
+
+      await tx.insert(activityLogEntries).values([
+        {
+          accountId,
+          actorType: actor.type,
+          actorId: actor.id,
+          action: "contact.merged",
+          targetType: "contact",
+          targetId: intoId,
+        },
+        {
+          accountId,
+          actorType: actor.type,
+          actorId: actor.id,
+          action: "contact.merged_away",
+          targetType: "contact",
+          targetId: contactId,
+        },
+      ]);
+      return { listsMoved, detailsFilled };
+    });
+    if (done) return { ok: true, outcome: "merged", contactId, intoId, ...done };
+  } catch (error) {
+    if (error instanceof Rollback) return { ok: false, error: error.error };
+    throw error;
+  }
+
+  // A call at the same moment may have merged them with the approval just now.
+  const after = await check(db);
+  if ("error" in after) return { ok: false, error: after.error };
+
+  // A key in the mode `blocked` never asks a person (D-100). The action is refused.
+  if (!mayAskApproval(caller)) return fail("approval_required", BLOCKED_MESSAGE);
+
+  const asked = await openApproval(db, {
+    accountId,
+    actor,
+    kind: "merge_data",
+    subjectType: "contact",
+    subjectId: mergeSubject(contactId, intoId),
+    summary: `Merge the contact ${contactId} into the contact ${intoId}. The first contact is erased and this cannot be undone.`,
+  });
+  if (!asked.ok) return asked;
+  return { ok: true, outcome: "approval_pending", contactId, intoId, approvalId: asked.approvalId };
 }

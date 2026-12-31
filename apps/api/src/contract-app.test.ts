@@ -55,6 +55,7 @@ const BODIES: Record<string, unknown> = {
   "POST /v1/lists": { name: "A" },
   "PATCH /v1/lists/{id}": { name: "A" },
   "POST /v1/lists/{id}/contacts": { contactIds: [`ctc_${UUID}`] },
+  "POST /v1/contacts/{id}/merge": { into: `ctc_${UUID}` },
 };
 const QUERIES: Record<string, string> = {
   "GET /v1/stats": "?since=2026-12-01T00:00:00Z&until=2026-12-02T00:00:00Z",
@@ -268,6 +269,21 @@ function coreResult(route: ContractRoute, status: number, body: AnswerBody): obj
         approvalId: approval?.id,
         approvalStatus: approval?.status,
       };
+    case "mergeContacts":
+      return status === 200
+        ? {
+            outcome: "merged",
+            contactId: id,
+            intoId: body.into,
+            listsMoved: body.listsMoved,
+            detailsFilled: body.detailsFilled,
+          }
+        : {
+            outcome: "approval_pending",
+            contactId: id,
+            intoId: body.into,
+            approvalId: approval?.id,
+          };
     case "scheduleBroadcast":
       return { ...body, broadcastId: id, changed: status === 202 };
     case "sendBroadcast":

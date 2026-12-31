@@ -223,6 +223,12 @@
       "action": "Keep the contact. Unsubscribe it if needed."
     },
     {
+      "code": "invalid_merge",
+      "status": 400,
+      "meaning": "A contact cannot be merged into itself.",
+      "action": "Send the ID of a different contact in `into`."
+    },
+    {
       "code": "invalid_broadcast",
       "status": 400,
       "meaning": "A value of the broadcast is not valid.",

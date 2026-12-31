@@ -119,6 +119,9 @@ function makeFakes(
     pullBackSendTime: async () => {
       throw new Error("This test must not call pullBackSendTime.");
     },
+    mergeContacts: async () => {
+      throw new Error("This test must not call mergeContacts.");
+    },
     deleteSegment: async () => {
       throw new Error("This test must not call deleteSegment.");
     },
