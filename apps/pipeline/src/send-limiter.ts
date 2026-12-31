@@ -5,7 +5,11 @@ import {
   type Stream,
   trySendSlot,
 } from "@altsend/safeguards";
-import { readSendLimiterConfig, type SendLimiterSettings } from "./send-limiter-settings.js";
+import {
+  readMarketingWarmUp,
+  readSendLimiterConfig,
+  type SendLimiterSettings,
+} from "./send-limiter-settings.js";
 
 // Every call to SES goes through one limiter for our whole SES account (D-011, D-029).
 // Get it with the same name every time, so all sends share one set of slots.
@@ -30,7 +34,12 @@ export class SendLimiter extends DurableObject<SendLimiterSettings> {
     if (stream !== "transactional" && stream !== "marketing") {
       throw new Error("The stream must be transactional or marketing.");
     }
-    const config = readSendLimiterConfig(this.env);
+    const base = readSendLimiterConfig(this.env);
+    // The warm-up schedule (D-132) is read for a marketing send only. A mistake in its two
+    // settings can stop marketing mail. It can never stop a transactional send, which does not
+    // read it at all (CLAUDE.md, rule 3).
+    const config =
+      stream === "marketing" ? { ...base, marketingWarmUp: readMarketingWarmUp(this.env) } : base;
     const now = Date.now();
     const saved = await this.ctx.storage.get<SendLimiterState>(STATE_KEY);
     const decision = trySendSlot(

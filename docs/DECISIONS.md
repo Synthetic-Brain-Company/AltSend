@@ -2,6 +2,39 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-132: A warm-up schedule for marketing, by day
+
+**Date:** 2026-12-31
+**Status:** Proposed. Fourth of five pieces of the round "Pick next five" (D-129 to D-133). It is stacked on D-131. It answers question 3 of D-011: "How does the warm-up schedule grow the cap by day?"
+
+**Why.** A new SES account that suddenly sends thousands of emails gets blocked. The send limiter had one flat daily cap for marketing (D-011). A real warm-up grows the number each day.
+
+**What was built (no migration, no new scope, no new package)**
+- **A schedule of numbers, one for each day.** `MARKETING_WARMUP_START` (the first day, UTC, `YYYY-MM-DD`) and `MARKETING_WARMUP_DAILY_CAPS` (for example `50,100,200,500`). Both or neither. On day 1 the first number holds, on day 2 the second, and so on.
+- **It works with the old cap.** `MARKETING_DAILY_CAP` stays as it was, and is still required. On a day with a number, the lower of the two holds. After the last number the warm-up is over, and only `MARKETING_DAILY_CAP` holds (a number, or `none`).
+- **Before the start day, the first number holds.** A start day that is wrong by mistake never makes the account faster than the plan.
+- **A day may be 0.** It holds all marketing that day, like `MARKETING_DAILY_CAP=0`.
+- **The rules are pure**, in `packages/safeguards` (`marketingCapForDay` and `trySendSlot`). The day count is made from the date, with no new stored state, so a restart of the Durable Object loses nothing and the state of the old limiter is not changed.
+- **A held send is the same as before.** A capped marketing send takes no rate slot and is told to wait until the next UTC midnight. The queue job already does this for the old cap.
+- **A bad value stops marketing only.** The schedule settings are read apart from the three old ones, and only for a marketing send. So a mistake in them can stop marketing mail with an error that names the setting, and can never stop a transactional send. The old settings keep their rule: a mistake in them stops the limiter.
+
+**How it keeps the two promises**
+- **Transactional mail is never held.** The schedule is a number for marketing only. A test with a day of 0 sends 20 transactional emails, all allowed. A test with a bad schedule sends transactional emails, all allowed. A scan test checks that the one place that reads the schedule is the marketing branch.
+- **Agents prepare, people approve.** Nothing here sends. It adds no route, no tool and no approval. It only limits how fast approved marketing mail goes out.
+
+**Old tests changed on purpose.** None. `readSendLimiterConfig` still gives exactly its three keys (an old test pins that), so the schedule has its own reader.
+
+**Not done**
+- The start day is a setting. The limiter does not start the warm-up by itself on the first marketing send.
+- One schedule for the whole SES account. A schedule per customer domain is a later piece, and D-011 question 2 is still open.
+- No route or screen that shows today's cap and how much is left.
+- No automatic step back when the bounce rate rises. Auto-pause (D-049) still stops a stream.
+
+**Open questions for Mridu** (the default is built)
+1. **What are the numbers?** The code has none. A common plan for a new account is to double each day, for example `50,100,200,400,800,1600,3200,6400,12800,25600`. Say which numbers to set.
+2. **Before the start day, the first number holds.** Should marketing be held completely before the start day instead? Default: no.
+3. **Should the start day be set by hand?** Default: yes, in the settings. The other choice is "the day of the first marketing send", kept in the limiter.
+
 ## D-131: The marketing ceiling per contact
 
 **Date:** 2026-12-31

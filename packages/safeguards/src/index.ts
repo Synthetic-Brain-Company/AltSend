@@ -11,6 +11,8 @@ export {
 export {
   assertSendLimiterConfig,
   initialSendLimiterState,
+  type MarketingWarmUp,
+  marketingCapForDay,
   type SendLimiterConfig,
   type SendLimiterDecision,
   type SendLimiterState,

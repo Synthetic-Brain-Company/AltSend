@@ -1,4 +1,8 @@
-import { assertSendLimiterConfig, type SendLimiterConfig } from "@altsend/safeguards";
+import {
+  assertSendLimiterConfig,
+  type MarketingWarmUp,
+  type SendLimiterConfig,
+} from "@altsend/safeguards";
 
 // The three settings of the send limiter. Cloudflare gives every setting as text.
 // None has a default: a missing setting must stop the limiter, so a wrong number can never
@@ -10,7 +14,17 @@ export type SendLimiterSettings = {
   SES_BURST?: string;
   // Marketing sends allowed per UTC day: a whole number, or "none" for no cap.
   MARKETING_DAILY_CAP?: string;
+  // The warm-up schedule of the marketing stream (D-132). Both are optional, and both must be set
+  // together. `MARKETING_WARMUP_START` is the first day, as YYYY-MM-DD in UTC, such as
+  // "2026-12-22". `MARKETING_WARMUP_DAILY_CAPS` is the most marketing sends for each day, from
+  // that day on, as whole numbers separated by commas, such as "50,100,200,500". After the last
+  // day, only `MARKETING_DAILY_CAP` holds. Only marketing reads them.
+  MARKETING_WARMUP_START?: string;
+  MARKETING_WARMUP_DAILY_CAPS?: string;
 };
+
+// The most days that a schedule may have. A plain bound on the size of the setting.
+const MAX_WARMUP_DAYS = 366;
 
 // A plain number: digits, and at most one dot with digits after it. No sign, no spaces, no
 // exponent and no hex, so "1e3" or " 5 " cannot slip in as a different number than it looks.
@@ -50,4 +64,59 @@ export function readSendLimiterConfig(settings: SendLimiterSettings): SendLimite
   // The limits that are not about the text: a rate above 0 and a burst of at least 1.
   assertSendLimiterConfig(config);
   return config;
+}
+
+// Reads the warm-up schedule of the marketing stream (D-132). Not set (both empty) means no
+// schedule: `null`. A schedule needs both settings. This is read apart from
+// `readSendLimiterConfig`, and only for a marketing send, so a mistake in these two settings can
+// stop marketing mail and can never stop a transactional send. An error names the setting and
+// never shows the value.
+export function readMarketingWarmUp(settings: SendLimiterSettings): MarketingWarmUp | null {
+  const start = settings.MARKETING_WARMUP_START ?? "";
+  const caps = settings.MARKETING_WARMUP_DAILY_CAPS ?? "";
+  if (start === "" && caps === "") return null;
+  if (start === "") {
+    throw new Error(
+      "The setting MARKETING_WARMUP_START is not set, but MARKETING_WARMUP_DAILY_CAPS is. Set both, or remove both.",
+    );
+  }
+  if (caps === "") {
+    throw new Error(
+      "The setting MARKETING_WARMUP_DAILY_CAPS is not set, but MARKETING_WARMUP_START is. Set both, or remove both.",
+    );
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) {
+    throw new Error(
+      "The setting MARKETING_WARMUP_START must be a day as YYYY-MM-DD, such as 2026-12-22. Fix it.",
+    );
+  }
+  if (!/^\d+(,\d+)*$/.test(caps)) {
+    throw new Error(
+      "The setting MARKETING_WARMUP_DAILY_CAPS must be whole numbers separated by commas, with no spaces, such as 50,100,200. Fix it.",
+    );
+  }
+  const dailyCaps = caps.split(",").map(Number);
+  if (
+    dailyCaps.length > MAX_WARMUP_DAYS ||
+    dailyCaps.some((value) => !Number.isSafeInteger(value))
+  ) {
+    throw new Error(
+      "The setting MARKETING_WARMUP_DAILY_CAPS has too many days, or a number that is too big. Fix it.",
+    );
+  }
+  const warmUp: MarketingWarmUp = { startDay: start, dailyCaps };
+  try {
+    // The same checks that the limiter makes, so a day that does not exist (2026-02-30) is found.
+    assertSendLimiterConfig({
+      ratePerSecond: 1,
+      burst: 1,
+      marketingDailyCap: null,
+      marketingWarmUp: warmUp,
+    });
+  } catch {
+    throw new Error(
+      "The setting MARKETING_WARMUP_START must be a day that exists, such as 2026-12-22. Fix it.",
+    );
+  }
+  return warmUp;
 }

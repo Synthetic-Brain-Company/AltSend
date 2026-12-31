@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 132: The marketing warm-up schedule (branch `feat/warmup-schedule`)
+
+**Date:** 2026-12-31
+**Scope:** Piece 4 of "Pick next five." (D-129 to D-133). Stacked on piece 3 (session 131).
+**Done:**
+- `packages/safeguards`: `marketingCapForDay`, the schedule in `trySendSlot`, and the checks of the config.
+- `apps/pipeline`: `readMarketingWarmUp` (two new settings), and the limiter object reads the schedule for a marketing send only.
+- Docs: `docs/DEPLOYMENT.md` (two new settings), `docs/GLOSSARY.md`, D-132, the roadmap.
+- Tests: pure rules (19), settings (28), the real limiter object (10), a scan test (8).
+
+**Packages:** none. **Migrations:** none. **Workflow files:** none. **API changes:** none.
+**Decisions:** D-132 (Proposed).
+**Not done:** a route or screen for today's cap, a schedule per customer domain, an automatic step back.
+**Mridu must do:** answer the open questions in D-132. Pick the numbers, and set `MARKETING_WARMUP_START` and `MARKETING_WARMUP_DAILY_CAPS` in the `pipeline` Worker before the first marketing send.
+
+---
+
 ## Session 131: The marketing ceiling (branch `feat/marketing-ceiling`)
 
 **Date:** 2026-12-31
