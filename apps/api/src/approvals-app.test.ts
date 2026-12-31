@@ -98,6 +98,9 @@ function makeFakes(
     getTemplate: never("use templates"),
     previewTemplate: never("use templates"),
     authenticatePerson: never("use templates"),
+    approveApproval: never("use templates"),
+    rejectApproval: never("use templates"),
+    liftPause: never("use templates"),
     updateTemplate: never("use templates"),
     createSegment: never("use segments"),
     listSegments: never("use segments"),
@@ -403,14 +406,40 @@ describe("GET /v1/approvals/{id}", () => {
     },
   );
 
-  it.each(["approve", "reject", "decide"])(
-    "has no route to %s a request, for a key with every read scope",
+  it("has no route to decide a request, for a key with every read scope", async () => {
+    const fakes = makeFakes();
+    for (const method of ["POST", "PUT", "PATCH"]) {
+      const response = await call(fakes, `/${APPROVAL_ID}/decide`, { method });
+      expect(response.status).toBe(404);
+      expect(await response.json()).toMatchObject({ error: { code: "not_found" } });
+    }
+    expect(fakes.gets).toEqual([]);
+    expect(fakes.lists).toEqual([]);
+  });
+
+  // Changed on purpose (D-140, approved by Mridu). `approve` and `reject` are now routes, but only
+  // for a signed-in person. A key is a caller that has no sign-in cookie, so it is refused with
+  // `not_signed_in`, whatever its scopes. Core is not reached, and the key is not even looked up.
+  it.each(["approve", "reject"])(
+    "gives a key with every read scope 401 not_signed_in on %s, and reads nothing",
     async (verb) => {
       const fakes = makeFakes();
-      for (const method of ["POST", "PUT", "PATCH"]) {
-        const response = await call(fakes, `/${APPROVAL_ID}/${verb}`, { method });
-        expect(response.status).toBe(404);
-        expect(await response.json()).toMatchObject({ error: { code: "not_found" } });
+      const people: Request[] = [];
+      fakes.deps.authenticatePerson = async (request) => {
+        people.push(request);
+        return { ok: false, error: { code: "not_signed_in", message: "Sign in to do this." } };
+      };
+      const response = await call(fakes, `/${APPROVAL_ID}/${verb}`, {
+        method: "POST",
+      });
+      expect(response.status).toBe(401);
+      expect(await response.json()).toMatchObject({ error: { code: "not_signed_in" } });
+      expect(people).toHaveLength(1);
+      expect(fakes.authenticated).toEqual([]);
+      for (const method of ["PUT", "PATCH", "DELETE"]) {
+        const other = await call(fakes, `/${APPROVAL_ID}/${verb}`, { method });
+        expect(other.status).toBe(405);
+        expect(other.headers.get("allow")).toBe("POST");
       }
       expect(fakes.gets).toEqual([]);
       expect(fakes.lists).toEqual([]);

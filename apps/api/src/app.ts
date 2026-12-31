@@ -23,6 +23,7 @@ import type {
   CreateSenderResult,
   CreateTemplateInput,
   CreateTemplateResult,
+  DecideApprovalResult,
   DeleteContactResult,
   DeleteListResult,
   DeleteSegmentResult,
@@ -56,6 +57,7 @@ import type {
   ImportContactsInput,
   ImportContactsResult,
   KeyCaller,
+  LiftPauseByIdResult,
   ListApprovalsInput,
   ListApprovalsResult,
   ListBroadcastsInput,
@@ -113,7 +115,7 @@ import type {
   VerifyDomainResult,
   WithdrawApprovalResult,
 } from "@altsend/core";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { type ApiError, errorBody, statusFor } from "./errors.js";
 
@@ -256,6 +258,17 @@ export type AppDeps = {
     caller: KeyCaller,
     input: { approvalId: string },
   ) => Promise<WithdrawApprovalResult>;
+  // The routes for a person (D-140). Only a person who is an owner or an admin may decide. Core
+  // checks the role, so the dashboard, the API and the MCP server cannot skip it.
+  approveApproval: (
+    caller: PersonCaller,
+    input: { approvalId: string; note?: string | undefined },
+  ) => Promise<DecideApprovalResult>;
+  rejectApproval: (
+    caller: PersonCaller,
+    input: { approvalId: string; note?: string | undefined },
+  ) => Promise<DecideApprovalResult>;
+  liftPause: (caller: PersonCaller, input: { pauseId: string }) => Promise<LiftPauseByIdResult>;
   listConsents: (caller: KeyCaller, input: ListConsentsInput) => Promise<ListConsentsResult>;
   listPauses: (caller: KeyCaller, input: ListPausesInput) => Promise<ListPausesResult>;
   getSender: (caller: KeyCaller, input: { senderId: string }) => Promise<GetSenderResult>;
@@ -348,6 +361,9 @@ export const sendEmailSchema = z
 
 // The body of POST /v1/templates/{id}/preview (D-137). It can be `{}`. Core checks the values, in the
 // same way as for a send.
+// The body of an approve or a reject (D-140). The note is optional and short. Core checks it.
+export const decideApprovalSchema = z.strictObject({ note: z.string().optional() });
+
 export const previewTemplateSchema = z.strictObject({
   values: z.record(z.string(), z.string()).optional(),
 });
@@ -2841,6 +2857,70 @@ export function createApp(deps: AppDeps) {
       code: "method_not_allowed",
       message: "Use GET for this route.",
     });
+  });
+
+  // A person approves or rejects a request (D-140). A key never can: it has no cookie, so it gets
+  // `not_signed_in`. Core checks the role (owner or admin) and the account. The two routes are one
+  // handler with two decisions.
+  const decideRoute = (decision: "approve" | "reject") => async (c: Context) => {
+    const who = await deps.authenticatePerson(c.req.raw);
+    if (!who.ok) return reply(c, who.error);
+    const id = c.req.param("id") ?? "";
+    if (!APPROVAL_ID.test(id)) {
+      return reply(c, {
+        code: "approval_not_found",
+        message: "No approval request with this ID. Check the ID and try again.",
+        field: "id",
+      });
+    }
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      decideApprovalSchema,
+      "The request body is too big. Send a shorter note.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const input = {
+      approvalId: id,
+      ...(body.data.note === undefined ? {} : { note: body.data.note }),
+    };
+    const decided =
+      decision === "approve"
+        ? await deps.approveApproval(who.person, input)
+        : await deps.rejectApproval(who.person, input);
+    if (!decided.ok) return reply(c, decided.error);
+    return c.json({ id, status: decided.status, changed: decided.changed }, 200);
+  };
+  app.post("/v1/approvals/:id/approve", decideRoute("approve"));
+  app.post("/v1/approvals/:id/reject", decideRoute("reject"));
+
+  for (const action of ["approve", "reject"]) {
+    app.all(`/v1/approvals/:id/${action}`, (c) => {
+      c.header("Allow", "POST");
+      return reply(c, { code: "method_not_allowed", message: "Use POST for this route." });
+    });
+  }
+
+  // A person lifts a stream pause by its ID (D-140). The stream sends again at once.
+  app.post("/v1/streams/pauses/:id/lift", async (c) => {
+    const who = await deps.authenticatePerson(c.req.raw);
+    if (!who.ok) return reply(c, who.error);
+    const id = c.req.param("id");
+    if (!PAUSE_ID.test(id)) {
+      return reply(c, {
+        code: "pause_not_found",
+        message: "No pause with this ID. Check the ID and try again.",
+        field: "id",
+      });
+    }
+    const lifted = await deps.liftPause(who.person, { pauseId: id });
+    if (!lifted.ok) return reply(c, lifted.error);
+    return c.json({ ...lifted.pause, changed: lifted.changed }, 200);
+  });
+
+  app.all("/v1/streams/pauses/:id/lift", (c) => {
+    c.header("Allow", "POST");
+    return reply(c, { code: "method_not_allowed", message: "Use POST for this route." });
   });
 
   // Saves a template (D-125): a subject and words with placeholders. It sends nothing.

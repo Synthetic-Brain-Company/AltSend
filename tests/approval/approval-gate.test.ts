@@ -65,8 +65,36 @@ describe("the approval gate stays the only way to decide", () => {
       "ALL /v1/approvals/:id/withdraw",
       "GET /v1/approvals",
       "GET /v1/approvals/:id",
+      // D-140 (approved by Mridu): a signed-in person approves or rejects. These two routes ask
+      // `deps.authenticatePerson`, which knows only the cookie of a sign-in, never a key. The
+      // checks below hold them to that: no key function in the route, and the role is core's.
+      "POST /v1/approvals/:id/approve",
+      "POST /v1/approvals/:id/reject",
       "POST /v1/approvals/:id/withdraw",
     ]);
-    expect(routes.filter((route) => /approve|reject|decide/i.test(route))).toEqual([]);
+    expect(routes.filter((route) => /approve|reject|decide/i.test(route)).sort()).toEqual([
+      "POST /v1/approvals/:id/approve",
+      "POST /v1/approvals/:id/reject",
+    ]);
+  });
+  // D-140: the two routes for a person know nobody but a signed-in person.
+  it("lets only a signed-in person reach approve and reject, and never a key", () => {
+    const app = read(join(root, "apps/api/src/app.ts"));
+    const start = app.indexOf('const decideRoute = (decision: "approve" | "reject")');
+    expect(start).toBeGreaterThan(-1);
+    const handler = app.slice(start, app.indexOf('app.post("/v1/approvals/:id/approve"', start));
+    expect(handler).toContain("deps.authenticatePerson(c.req.raw)");
+    expect(handler).not.toMatch(/callerOf|deps\.authenticate\(|API_KEY_SCOPES|scopes/);
+    expect(handler).toContain("deps.approveApproval(who.person");
+    expect(handler).toContain("deps.rejectApproval(who.person");
+    // The lift route is the same: a person only.
+    const lift = app.slice(app.indexOf('app.post("/v1/streams/pauses/:id/lift"'));
+    const liftHandler = lift.slice(0, lift.indexOf("app.all("));
+    expect(liftHandler).toContain("deps.authenticatePerson(c.req.raw)");
+    expect(liftHandler).not.toMatch(/callerOf|deps\.authenticate\(|scopes/);
+    // The dependencies take a person, never a key, so a key cannot be passed by mistake.
+    expect(app).toMatch(/approveApproval: \(\s*caller: PersonCaller/);
+    expect(app).toMatch(/rejectApproval: \(\s*caller: PersonCaller/);
+    expect(app).toMatch(/liftPause: \(caller: PersonCaller/);
   });
 });

@@ -220,10 +220,14 @@ describe("GET /v1/approvals in the Worker", () => {
     for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
       const list = await request("/v1/approvals", readerA.secret, method);
       expect([404, 405]).toContain(list.status);
-      for (const path of [`/v1/approvals/${ids[0]}`, `/v1/approvals/${ids[0]}/approve`]) {
-        const one = await request(path, readerA.secret, method);
-        expect(one.status).toBe(404);
-      }
+      const one = await request(`/v1/approvals/${ids[0]}`, readerA.secret, method);
+      expect(one.status).toBe(404);
+      // Changed on purpose (D-140, approved by Mridu). `approve` is now a route for a signed-in
+      // person. A key never opens it: a POST gets `server_misconfigured` here, because this test
+      // sets no sign-in settings, and a real Worker gives `not_signed_in`. Both are refusals, and
+      // neither decides. Any other method is `405`.
+      const approve = await request(`/v1/approvals/${ids[0]}/approve`, readerA.secret, method);
+      expect(approve.status).toBe(method === "POST" ? 500 : 405);
     }
     const answer = await list("?status=pending");
     expect(answer.body.data.map((row) => row.id)).toEqual([ids[0], ids[1]]);

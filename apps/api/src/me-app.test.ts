@@ -23,6 +23,15 @@ function makeApp(result?: PersonAuthResult) {
       seen.push(request);
       return result ?? { ok: true, person: PERSON, user: USER };
     },
+    approveApproval: async () => {
+      throw new Error("The route should not call approveApproval.");
+    },
+    rejectApproval: async () => {
+      throw new Error("The route should not call rejectApproval.");
+    },
+    liftPause: async () => {
+      throw new Error("The route should not call liftPause.");
+    },
   } as unknown as AppDeps;
   return { seen, app: createApp(deps) };
 }

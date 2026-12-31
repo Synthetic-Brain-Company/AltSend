@@ -1,8 +1,10 @@
 import { env } from "cloudflare:workers";
+import { openApproval } from "@altsend/core";
 import {
   account,
   accounts,
   activityLogEntries,
+  approvalRequests,
   createDb,
   eq,
   inArray,
@@ -10,6 +12,7 @@ import {
   rateLimit,
   session,
   sql,
+  streamPauses,
   user,
 } from "@altsend/db";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -128,6 +131,8 @@ describe("sign-in in the Worker", () => {
         await db
           .delete(activityLogEntries)
           .where(inArray(activityLogEntries.accountId, accountIds));
+        await db.delete(approvalRequests).where(inArray(approvalRequests.accountId, accountIds));
+        await db.delete(streamPauses).where(inArray(streamPauses.accountId, accountIds));
         await db.delete(accounts).where(inArray(accounts.id, accountIds));
       }
       await db.delete(session).where(inArray(session.userId, userIds));
@@ -234,6 +239,129 @@ describe("sign-in in the Worker", () => {
     const me = await call("/v1/me", { settings: {} });
     expect(me.status).toBe(500);
     expect(json(me.text).error).toMatchObject({ code: "server_misconfigured" });
+  });
+
+  // The routes for a person that decide (D-140), through the real Worker with a real cookie.
+  async function waitingApproval(accountId: string) {
+    const opened = await openApproval(db, {
+      accountId,
+      actor: { type: "system" },
+      kind: "broadcast_send",
+      subjectType: "broadcast",
+      subjectId: `bct_${run}${++counter}`,
+      summary: "Send the example broadcast.",
+    });
+    if (!opened.ok) throw new Error("Setup failed.");
+    return opened.approvalId;
+  }
+  const accountOf = async (email: string) => {
+    const [person] = await db.select().from(user).where(eq(user.email, email));
+    const [member] = await db
+      .select()
+      .from(members)
+      .where(eq(members.userId, person?.id ?? ""));
+    return { userId: person?.id ?? "", accountId: member?.accountId ?? "" };
+  };
+
+  it("lets the owner approve and reject a request, and writes the person in the log", async () => {
+    const { email, cookie } = await signUp("decide");
+    const { userId, accountId } = await accountOf(email);
+    const first = await waitingApproval(accountId);
+    const approved = await call(`/v1/approvals/${first}/approve`, {
+      method: "POST",
+      body: { note: "Checked." },
+      headers: { cookie, origin: APP },
+    });
+    expect(approved.status, approved.text).toBe(200);
+    expect(json(approved.text)).toEqual({ id: first, status: "approved", changed: true });
+    const [row] = await db.select().from(approvalRequests).where(eq(approvalRequests.id, first));
+    expect(row).toMatchObject({
+      status: "approved",
+      decidedById: userId,
+      decisionNote: "Checked.",
+    });
+    const second = await waitingApproval(accountId);
+    const rejected = await call(`/v1/approvals/${second}/reject`, {
+      method: "POST",
+      body: {},
+      headers: { cookie, origin: APP },
+    });
+    expect(json(rejected.text)).toEqual({ id: second, status: "rejected", changed: true });
+    const log = await db
+      .select()
+      .from(activityLogEntries)
+      .where(eq(activityLogEntries.accountId, accountId));
+    expect(log.map((e) => e.action).sort()).toEqual([
+      "account.created",
+      "approval.approved.broadcast_send",
+      "approval.rejected.broadcast_send",
+      "approval.requested.broadcast_send",
+      "approval.requested.broadcast_send",
+    ]);
+    const decisions = log.filter((e) => e.action.startsWith("approval.approved"));
+    expect(decisions[0]).toMatchObject({ actorType: "person", actorId: userId, targetId: first });
+  });
+
+  it("refuses a marketer, a call from an untrusted address and a key, and leaves the request waiting", async () => {
+    const { email, cookie } = await signUp("refused");
+    const { userId, accountId } = await accountOf(email);
+    const id = await waitingApproval(accountId);
+    await db.update(members).set({ role: "marketer" }).where(eq(members.userId, userId));
+    const marketer = await call(`/v1/approvals/${id}/approve`, {
+      method: "POST",
+      body: {},
+      headers: { cookie, origin: APP },
+    });
+    expect(marketer.status).toBe(403);
+    expect(json(marketer.text).error).toMatchObject({ code: "missing_role" });
+    await db.update(members).set({ role: "owner" }).where(eq(members.userId, userId));
+    const evil = await call(`/v1/approvals/${id}/approve`, {
+      method: "POST",
+      body: {},
+      headers: { cookie, origin: "https://evil.example.test" },
+    });
+    expect(evil.status).toBe(403);
+    expect(json(evil.text).error).toMatchObject({ code: "invalid_origin" });
+    const noOrigin = await call(`/v1/approvals/${id}/approve`, {
+      method: "POST",
+      body: {},
+      headers: { cookie },
+    });
+    expect(noOrigin.status).toBe(403);
+    const key = await call(`/v1/approvals/${id}/approve`, {
+      method: "POST",
+      body: {},
+      headers: { authorization: `Bearer sk_${"A".repeat(43)}`, origin: APP },
+    });
+    expect(key.status).toBe(401);
+    const [row] = await db.select().from(approvalRequests).where(eq(approvalRequests.id, id));
+    expect(row?.status).toBe("pending");
+  });
+
+  it("lets the owner lift a pause by its ID", async () => {
+    const { email, cookie } = await signUp("lift");
+    const { accountId } = await accountOf(email);
+    const [pause] = await db
+      .insert(streamPauses)
+      .values({ accountId, stream: "marketing", reason: "complaint_rate" })
+      .returning();
+    const lifted = await call(`/v1/streams/pauses/${pause?.id}/lift`, {
+      method: "POST",
+      headers: { cookie, origin: APP },
+    });
+    expect(lifted.status, lifted.text).toBe(200);
+    expect(json(lifted.text)).toMatchObject({
+      id: pause?.id,
+      stream: "marketing",
+      reason: "complaint_rate",
+      changed: true,
+    });
+    expect(json(lifted.text).liftedAt).not.toBeNull();
+    const again = await call(`/v1/streams/pauses/${pause?.id}/lift`, {
+      method: "POST",
+      headers: { cookie, origin: APP },
+    });
+    expect(json(again.text)).toMatchObject({ changed: false });
   });
 
   it("does not make /v1 depend on the sign-in settings: a key route works without them", async () => {

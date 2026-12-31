@@ -83,6 +83,15 @@ function makeFakes(options: { caller?: KeyCaller; getStats?: AppDeps["getStats"]
     authenticatePerson: async () => {
       throw new Error("The route should not call authenticatePerson.");
     },
+    approveApproval: async () => {
+      throw new Error("The route should not call approveApproval.");
+    },
+    rejectApproval: async () => {
+      throw new Error("The route should not call rejectApproval.");
+    },
+    liftPause: async () => {
+      throw new Error("The route should not call liftPause.");
+    },
     updateTemplate: async () => {
       throw new Error("The route should not call updateTemplate.");
     },

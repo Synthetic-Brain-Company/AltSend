@@ -35,6 +35,8 @@ const BODIES: Record<string, unknown> = {
     emails: [{ from: "a@example.com", to: "b@example.com", subject: "Hi", text: "Hi" }],
   },
   "POST /v1/contacts": { email: "a@example.com" },
+  "POST /v1/approvals/{id}/approve": { note: "Looks fine." },
+  "POST /v1/approvals/{id}/reject": { note: "Not now." },
   "PATCH /v1/contacts/{id}": { firstName: "A" },
   "POST /v1/segments": {
     name: "Pro users",
@@ -229,6 +231,7 @@ function coreResult(route: ContractRoute, status: number, body: AnswerBody): obj
     updateTemplate: "template",
     createSegment: "segment",
     updateSegment: "segment",
+    liftPause: "pause",
   };
   const thing = made[route.deps];
   if (thing) return { ...flags, [thing]: rest };
@@ -396,6 +399,15 @@ describe("the contract table", () => {
               email: String(body.email ?? "x"),
             },
           }),
+          // The core function behind a route other than GET /v1/me.
+          ...(route.deps === "authenticatePerson"
+            ? {}
+            : {
+                [route.deps]: async () => ({
+                  ok: true,
+                  ...coreResult(route, answer.status, body),
+                }),
+              }),
         } as unknown as Partial<AppDeps>;
         const got = await call(route, deps);
         expect(got.status, JSON.stringify(got.answer)).toBe(answer.status);

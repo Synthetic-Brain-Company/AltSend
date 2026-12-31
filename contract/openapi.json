@@ -8914,6 +8914,419 @@
         }
       }
     },
+    "/v1/approvals/{id}/approve": {
+      "post": {
+        "operationId": "approveApproval",
+        "summary": "A person approves a request. Only an owner or an admin can.",
+        "tags": ["approvals"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": [],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-roles": ["owner", "admin"],
+        "x-altsend-errors": [
+          "not_signed_in",
+          "internal_error",
+          "server_misconfigured",
+          "invalid_origin",
+          "missing_role",
+          "invalid_request",
+          "request_too_large",
+          "approval_not_found",
+          "approval_already_decided",
+          "invalid_note"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": ["approved", "rejected"]
+                    },
+                    "changed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["id", "status", "changed"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not in the right shape. `invalid_note`: The consent note is missing or not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`not_signed_in`: No person is signed in, or the sign-in has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`invalid_origin`: A call that changes something came from a web address that is not trusted. `missing_role`: Your role may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`approval_not_found`: No approval request with this ID in your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`approval_already_decided`: The request was decided already.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`request_too_large`: The request body is too big.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/approvals/{id}/reject": {
+      "post": {
+        "operationId": "rejectApproval",
+        "summary": "A person rejects a request. Only an owner or an admin can.",
+        "tags": ["approvals"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": [],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-roles": ["owner", "admin"],
+        "x-altsend-errors": [
+          "not_signed_in",
+          "internal_error",
+          "server_misconfigured",
+          "invalid_origin",
+          "missing_role",
+          "invalid_request",
+          "request_too_large",
+          "approval_not_found",
+          "approval_already_decided",
+          "invalid_note"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": ["approved", "rejected"]
+                    },
+                    "changed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["id", "status", "changed"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not in the right shape. `invalid_note`: The consent note is missing or not valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`not_signed_in`: No person is signed in, or the sign-in has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`invalid_origin`: A call that changes something came from a web address that is not trusted. `missing_role`: Your role may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`approval_not_found`: No approval request with this ID in your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`approval_already_decided`: The request was decided already.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`request_too_large`: The request body is too big.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/streams/pauses/{id}/lift": {
+      "post": {
+        "operationId": "liftPause",
+        "summary": "A person lifts a stream pause. Only an owner or an admin can.",
+        "tags": ["streams"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": [],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-roles": ["owner", "admin"],
+        "x-altsend-errors": [
+          "not_signed_in",
+          "internal_error",
+          "server_misconfigured",
+          "invalid_origin",
+          "missing_role",
+          "pause_not_found"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "stream": {
+                      "type": "string",
+                      "enum": ["transactional", "marketing"]
+                    },
+                    "reason": {
+                      "type": "string",
+                      "enum": ["bounce_rate", "complaint_rate", "ses_block"]
+                    },
+                    "pausedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "liftedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "changed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["id", "stream", "reason", "pausedAt", "liftedAt", "changed"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`not_signed_in`: No person is signed in, or the sign-in has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`invalid_origin`: A call that changes something came from a web address that is not trusted. `missing_role`: Your role may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`pause_not_found`: No pause with this ID in your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/broadcasts": {
       "post": {
         "operationId": "createBroadcast",

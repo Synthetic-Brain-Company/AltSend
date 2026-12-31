@@ -129,7 +129,10 @@ describe("a big import and a delete of a contact need a person", () => {
         (route) =>
           /approv/.test(route) &&
           /^(POST|PUT|PATCH|DELETE) /.test(route) &&
-          route !== "POST /v1/approvals/:id/withdraw",
+          route !== "POST /v1/approvals/:id/withdraw" &&
+          // D-140 (approved by Mridu): the two routes for a signed-in person. A key cannot call them.
+          route !== "POST /v1/approvals/:id/approve" &&
+          route !== "POST /v1/approvals/:id/reject",
       ),
     ).toEqual([]);
   });

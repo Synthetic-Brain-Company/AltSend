@@ -81,6 +81,15 @@ function makeApp(options: { caller?: KeyCaller; maxRequestBytes?: number } = {})
     authenticatePerson: async () => {
       throw new Error("The route should not call authenticatePerson.");
     },
+    approveApproval: async () => {
+      throw new Error("The route should not call approveApproval.");
+    },
+    rejectApproval: async () => {
+      throw new Error("The route should not call rejectApproval.");
+    },
+    liftPause: async () => {
+      throw new Error("The route should not call liftPause.");
+    },
     updateTemplate: async (
       _caller: KeyCaller,
       input: UpdateTemplateInput,
