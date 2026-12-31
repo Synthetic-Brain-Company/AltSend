@@ -189,6 +189,7 @@ describe("GET /v1/events in the Worker", () => {
       messageId: messageA,
       type: "hard_bounce",
       occurredAt: "2026-12-21T09:00:00.000Z",
+      likelyMachine: false,
     });
 
     const second = await get(
@@ -262,7 +263,7 @@ describe("GET /v1/events in the Worker", () => {
     ["?limit=101", 400, "invalid_limit"],
     ["?limit=abc", 400, "invalid_request"],
     ["?cursor=notacursor", 400, "invalid_cursor"],
-    ["?type=opened", 400, "invalid_request"],
+    ["?type=viewed", 400, "invalid_request"],
     ["?messageId=nope", 400, "invalid_request"],
     ["?since=yesterday", 400, "invalid_request"],
     ["?until=2026-02-30T00:00:00Z", 400, "invalid_request"],

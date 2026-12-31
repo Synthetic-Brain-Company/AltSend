@@ -789,8 +789,18 @@ export const searchEventsQuery = z.strictObject({
     .optional(),
   cursor: z.string().max(200).optional(),
   type: z
-    .enum(["delivered", "hard_bounce", "soft_bounce", "complaint", "reject", "delivery_delay"])
+    .enum([
+      "delivered",
+      "hard_bounce",
+      "soft_bounce",
+      "complaint",
+      "reject",
+      "delivery_delay",
+      "opened",
+      "clicked",
+    ])
     .optional(),
+  likelyMachine: z.enum(["true", "false"]).optional(),
   messageId: z
     .string()
     .regex(/^msg_[0-9A-Za-z]{24}$/, "must be an email ID")
@@ -1711,6 +1721,7 @@ export function createApp(deps: AppDeps) {
       limit,
       cursor,
       type,
+      likelyMachine,
       messageId,
       contactId,
       domainId,
@@ -1723,6 +1734,7 @@ export function createApp(deps: AppDeps) {
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
       ...(type === undefined ? {} : { type }),
+      ...(likelyMachine === undefined ? {} : { likelyMachine: likelyMachine === "true" }),
       ...(messageId === undefined ? {} : { messageId }),
       ...(contactId === undefined ? {} : { contactId }),
       ...(domainId === undefined ? {} : { domainId }),

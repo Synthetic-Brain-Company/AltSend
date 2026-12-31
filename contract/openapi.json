@@ -878,8 +878,19 @@
                 "soft_bounce",
                 "complaint",
                 "reject",
-                "delivery_delay"
+                "delivery_delay",
+                "opened",
+                "clicked"
               ]
+            }
+          },
+          {
+            "name": "likelyMachine",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["true", "false"]
             }
           },
           {
@@ -973,15 +984,20 @@
                               "soft_bounce",
                               "complaint",
                               "reject",
-                              "delivery_delay"
+                              "delivery_delay",
+                              "opened",
+                              "clicked"
                             ]
                           },
                           "occurredAt": {
                             "type": "string",
                             "format": "date-time"
+                          },
+                          "likelyMachine": {
+                            "type": "boolean"
                           }
                         },
-                        "required": ["id", "messageId", "type", "occurredAt"]
+                        "required": ["id", "messageId", "type", "occurredAt", "likelyMachine"]
                       }
                     },
                     "nextCursor": {
@@ -1084,15 +1100,20 @@
                         "soft_bounce",
                         "complaint",
                         "reject",
-                        "delivery_delay"
+                        "delivery_delay",
+                        "opened",
+                        "clicked"
                       ]
                     },
                     "occurredAt": {
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "likelyMachine": {
+                      "type": "boolean"
                     }
                   },
-                  "required": ["id", "messageId", "type", "occurredAt"]
+                  "required": ["id", "messageId", "type", "occurredAt", "likelyMachine"]
                 }
               }
             }

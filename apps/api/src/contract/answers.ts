@@ -80,8 +80,9 @@ export const message = z.strictObject({
 export const event = z.strictObject({
   id: z.string(),
   messageId: z.string(),
-  type: eventType,
+  type: z.enum([...eventType.options, "opened", "clicked"]),
   occurredAt: time,
+  likelyMachine: z.boolean(),
 });
 
 const contactView = {

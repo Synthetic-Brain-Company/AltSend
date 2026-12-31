@@ -19,13 +19,18 @@ import {
 } from "@altsend/core";
 import { createDb } from "@altsend/db";
 import {
+  addTracking,
   buildUnsubscribeLink,
   getEmailIdentity,
   identityState,
   sendRawEmail,
 } from "@altsend/email";
 import { AUTO_PAUSE_RULES, reportAutoPause, runAutoPause } from "./auto-pause.js";
-import { type MarketingSettings, readMarketingConfig } from "./marketing-settings.js";
+import {
+  type MarketingSettings,
+  readMarketingConfig,
+  readTrackingEnabled,
+} from "./marketing-settings.js";
 import {
   type PipelineSettings,
   readApprovalExpiryConfig,
@@ -116,6 +121,7 @@ async function deliverMarketingBatch(
   const sesConfig = readSesConfig(env);
   const config = { ...readDeliverConfig(env), sesBlockErrorTypes: readSesBlockErrorTypes(env) };
   const unsubscribe = await readMarketingConfig(env);
+  const trackingEnabled = readTrackingEnabled(env);
   const connectionString = env.HYPERDRIVE?.connectionString;
   if (typeof connectionString !== "string" || connectionString === "") {
     throw new Error("The HYPERDRIVE binding is not set. Add it in the Worker settings and retry.");
@@ -132,6 +138,9 @@ async function deliverMarketingBatch(
             takeSlot: (stream) => limiter.trySlot(stream),
             send: (input) => sendRawEmail(sesConfig, input),
             unsubscribeUrl: (messageId) => buildUnsubscribeLink(unsubscribe, messageId),
+            trackHtml: trackingEnabled
+              ? (messageId, html) => addTracking(unsubscribe, messageId, html)
+              : undefined,
           },
           config,
           job,

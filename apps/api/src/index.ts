@@ -67,6 +67,7 @@ import {
   pullBackSendTimeAs,
   readActivityAs,
   readMarketingCeiling,
+  recordEngagement,
   removeDomainAs,
   removeListContactAs,
   renameListAs,
@@ -93,6 +94,8 @@ import { type ApiSettings, readApiSettings } from "./api-settings.js";
 import { createApp } from "./app.js";
 import { createDomainIdentityClient, type DomainIdentitySettings } from "./domain-identity.js";
 import { errorBody, statusFor } from "./errors.js";
+import { createTrackingApp } from "./tracking-app.js";
+import { readTrackingSettings, type TrackingSettings } from "./tracking-settings.js";
 import { createUnsubscribeApp } from "./unsubscribe-app.js";
 import { errorPage } from "./unsubscribe-page.js";
 import { readUnsubscribeSettings, type UnsubscribeSettings } from "./unsubscribe-settings.js";
@@ -108,6 +111,7 @@ type MarketingCeilingSettings = { MARKETING_CEILING_PER_MONTH?: string | undefin
 type ApiEnv = Env &
   ApiSettings &
   UnsubscribeSettings &
+  TrackingSettings &
   UsageSettings &
   MarketingCeilingSettings &
   DomainIdentitySettings & { HYPERDRIVE?: { connectionString: string } };
@@ -162,9 +166,47 @@ async function unsubscribe(
   }
 }
 
+// The open and click routes (D-136). They have their own settings and their own "not set up"
+// answer, so a bad setting here never stops the API, and a bad setting for the API never stops a
+// click. With a bad setup, both an open and a click get a plain 500 and a log line that names the
+// setting. The picture is hidden in the email (`display:none`), so nobody sees a broken image.
+async function tracking(request: Request, env: ApiEnv, ctx: ExecutionContext): Promise<Response> {
+  const notSetUp = (reason: string): Response => {
+    console.error(JSON.stringify({ event: "tracking_not_set_up", reason }));
+    return new Response("This link does not work right now. Try again later.", {
+      status: 500,
+      headers: { "Content-Type": "text/plain; charset=UTF-8", "Cache-Control": "no-store" },
+    });
+  };
+  let config: ReturnType<typeof readUnsubscribeSettings>;
+  let machine: ReturnType<typeof readTrackingSettings>;
+  try {
+    config = readUnsubscribeSettings(env);
+    machine = readTrackingSettings(env);
+  } catch (error) {
+    return notSetUp(error instanceof Error ? error.message : "settings");
+  }
+  const connectionString = env.HYPERDRIVE?.connectionString;
+  if (typeof connectionString !== "string" || connectionString === "") {
+    return notSetUp("The HYPERDRIVE binding is not set.");
+  }
+  const { db, close } = createDb(connectionString);
+  const app = createTrackingApp({
+    config,
+    now: () => new Date(),
+    record: (input) => recordEngagement(db, { ...input, machine }),
+  });
+  try {
+    return await app.fetch(request);
+  } finally {
+    ctx.waitUntil(close());
+  }
+}
+
 // The most messages that one call of the queue takes (a Cloudflare Queues limit).
 const QUEUE_BATCH_LIMIT = 100;
 const UNSUBSCRIBE_PREFIX = "/unsubscribe";
+const TRACKING_PREFIX = "/t/";
 
 export default {
   async fetch(request: Request, env: ApiEnv, ctx: ExecutionContext): Promise<Response> {
@@ -172,6 +214,7 @@ export default {
     if (pathname === UNSUBSCRIBE_PREFIX || pathname.startsWith(`${UNSUBSCRIBE_PREFIX}/`)) {
       return unsubscribe(request, env, ctx);
     }
+    if (pathname.startsWith(TRACKING_PREFIX)) return tracking(request, env, ctx);
     let maxRequestBytes: number;
     try {
       maxRequestBytes = readApiSettings(env).maxRequestBytes;

@@ -11,9 +11,20 @@ export type EventView = {
   id: string;
   // The email this event is about.
   messageId: string;
-  type: "delivered" | "hard_bounce" | "soft_bounce" | "complaint" | "reject" | "delivery_delay";
-  // When it happened, as SES says. Not when we saved it.
+  type:
+    | "delivered"
+    | "hard_bounce"
+    | "soft_bounce"
+    | "complaint"
+    | "reject"
+    | "delivery_delay"
+    | "opened"
+    | "clicked";
+  // When it happened, as SES says. Not when we saved it. For an open or a click, when we saw it.
   occurredAt: Date;
+  // True when an open or a click looks like a program and not a person (D-136). Always false for
+  // news from SES. Never count it as real engagement.
+  likelyMachine: boolean;
 };
 
 export type SearchEventsInput = {
@@ -21,6 +32,8 @@ export type SearchEventsInput = {
   // The `nextCursor` of the page before.
   cursor?: string;
   type?: EventView["type"];
+  // Only the events that look like a program (`true`) or only the others (`false`) (D-136).
+  likelyMachine?: boolean;
   messageId?: string;
   // Only the events of the emails to this contact (D-079). A contact of another account matches
   // nothing.
@@ -71,6 +84,7 @@ export async function searchEventsAs(
       messageId: emailEvents.messageId,
       type: emailEvents.type,
       occurredAt: emailEvents.occurredAt,
+      likelyMachine: emailEvents.likelyMachine,
       occurredAtText: timeText(emailEvents.occurredAt),
     })
     .from(emailEvents)
@@ -78,6 +92,9 @@ export async function searchEventsAs(
       and(
         eq(emailEvents.accountId, caller.accountId),
         input.type === undefined ? undefined : eq(emailEvents.type, input.type),
+        input.likelyMachine === undefined
+          ? undefined
+          : eq(emailEvents.likelyMachine, input.likelyMachine),
         input.messageId === undefined ? undefined : eq(emailEvents.messageId, input.messageId),
         // The emails are looked up in the caller's account only, so a contact of another account
         // finds no email and so no event. The event query is already scoped to the account, and an
@@ -188,6 +205,7 @@ export async function getEventAs(
       messageId: emailEvents.messageId,
       type: emailEvents.type,
       occurredAt: emailEvents.occurredAt,
+      likelyMachine: emailEvents.likelyMachine,
     })
     .from(emailEvents)
     .where(and(eq(emailEvents.accountId, caller.accountId), eq(emailEvents.id, input.eventId)));

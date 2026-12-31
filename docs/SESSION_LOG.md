@@ -4,6 +4,28 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 136: Open and click tracking (branch `feat/engagement-tracking`)
+
+**Date:** 2026-12-31
+**Scope:** Piece 3 of "Pick next five." (D-134 to D-138). Stacked on piece 2 (session 135).
+**Done:**
+- `packages/db`: migration 0040 adds the values `opened` and `clicked` to `email_event_type` and the column `email_events.likely_machine` (additive).
+- `packages/email`: `tracking.ts` builds and reads the signed open and click links and adds tracking to HTML. Same host and secrets as the unsubscribe link.
+- `packages/safeguards`: `machine-activity.ts` marks a request that looks like a program, and reads its two settings.
+- `packages/core`: `recordEngagement` saves one event for a marketing email. The marketing delivery job can call a function that adds tracking, after the placeholders and before the footer. Stats and the events of one email leave opens and clicks out. Event search shows them with `likelyMachine`.
+- `apps/api`: the routes `GET /t/o/<token>` and `GET /t/c/<token>` on their own door and settings. `GET /v1/events` has the new types, the field `likelyMachine` and the filter `likelyMachine`.
+- `apps/pipeline`: `TRACKING_ENABLED` (off by default) turns tracking on in the marketing queue.
+- Docs: `docs/API.md`, `docs/DEPLOYMENT.md`, `docs/GLOSSARY.md`, D-136, the roadmap, a comment in the `api` Worker config.
+- Tests: links (unit, 67), the mark (unit, 44), recorder (database, 11), reads (database, 9), delivery job (5 more), routes with fakes (24), settings (3 and 13), event query (12), the routes in the Workers runtime (14), the marketing queue with tracking in the Workers runtime (5), a scan test (13). Nine old exact event shapes got one field (named in D-136).
+- Break tests: 97 planted mistakes, 92 caught. The other 5 give the same result as the real code (see the PR).
+
+**Packages:** none. **Migrations:** 0040, additive. **Workflow files:** none. **API changes:** two new values of `type`, one new field and one new filter on `GET /v1/events`. Two public link routes outside `/v1`. Additive.
+**Decisions:** D-136 (Proposed).
+**Not done:** a switch per account or broadcast, opens and clicks in stats, a "top links" view, tracking in plain text, a dashboard view.
+**Mridu must do:** answer the open questions in D-136. Ask a lawyer about tracking before you set `TRACKING_ENABLED`. Make sure the tracking host also routes `/t/*` to the `api` Worker.
+
+---
+
 ## Session 135: Soft-bounce rule (branch `feat/soft-bounce-suppression`)
 
 **Date:** 2026-12-31

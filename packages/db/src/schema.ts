@@ -1,6 +1,7 @@
 import { generateId } from "@altsend/ids";
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   check,
   foreignKey,
   index,
@@ -53,6 +54,10 @@ export const emailEventType = pgEnum("email_event_type", [
   "complaint",
   "reject",
   "delivery_delay",
+  // What a person did with a marketing email (D-136). We make these events ourselves, when the
+  // picture or a link is fetched. They are not news from SES.
+  "opened",
+  "clicked",
 ]);
 export const actorType = pgEnum("actor_type", ["person", "agent", "key", "system"]);
 // The things a person must approve (CLAUDE.md, rule 2). Add a kind here when a new action needs the
@@ -439,6 +444,10 @@ export const emailEvents = pgTable(
     sourceEventId: text("source_event_id").notNull(),
     // When it happened, as the source says. Not when we saved it.
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    // True when an open or a click looks like a program and not a person: a link scanner, a mail
+    // privacy proxy, or a fetch that came too soon after the send (D-136). Such an event is saved
+    // and shown, but nothing ever bills, suppresses or acts on it. Always false for SES news.
+    likelyMachine: boolean("likely_machine").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [

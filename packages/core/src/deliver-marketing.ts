@@ -49,6 +49,9 @@ import { contactValues, fillWords } from "./personalize.js";
 export type DeliverMarketingDeps = Pick<DeliverMessageDeps, "now" | "takeSlot" | "send"> & {
   // The one-click unsubscribe link for this message. The same message always gets the same link.
   unsubscribeUrl: (messageId: string) => Promise<string>;
+  // Adds open and click tracking to the HTML of one email (D-136). Missing means no tracking, which
+  // is the default. It runs before the unsubscribe footer is added, so that link is never wrapped.
+  trackHtml?: ((messageId: string, html: string) => Promise<string>) | undefined;
 };
 
 export async function deliverMarketingMessage(
@@ -112,8 +115,10 @@ async function deliverOne(
     )
     .where(and(eq(messages.accountId, accountId), eq(messages.id, messageId)));
   if (!stored) return { outcome: "skipped", reason: "not_found" };
-  // From here, the subject and the words of `row` are the ones for this contact.
-  const row = {
+  // From here, the subject and the words of `row` are the ones for this contact. When tracking is
+  // on (D-136), the HTML has its links and its picture added here, before the builder adds the
+  // unsubscribe footer, so the unsubscribe link is never wrapped.
+  const filled = {
     ...stored,
     ...fillWords(
       { subject: stored.subject, bodyText: stored.bodyText, bodyHtml: stored.bodyHtml },
@@ -125,6 +130,10 @@ async function deliverOne(
       }),
     ),
   };
+  const row =
+    deps.trackHtml === undefined || filled.bodyHtml === null
+      ? filled
+      : { ...filled, bodyHtml: await deps.trackHtml(messageId, filled.bodyHtml) };
   if (row.status !== "queued") return { outcome: "skipped", reason: "not_queued" };
   if (row.sendingStartedAt !== null) return { outcome: "skipped", reason: "already_started" };
   if (row.stream !== "marketing") return { outcome: "skipped", reason: "unsupported_stream" };

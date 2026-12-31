@@ -17,7 +17,24 @@ export type MarketingSettings = {
   UNSUBSCRIBE_PREVIOUS_SECRETS?: string | undefined;
   // The tracking host, for example https://links.example.com. It must be https.
   UNSUBSCRIBE_BASE_URL?: string | undefined;
+  // Open and click tracking (D-136). `true` adds a one-pixel picture and click links to the HTML of
+  // each marketing email. Not set, empty or `false` means no tracking, which is the default. The
+  // links use the same host and secret as the unsubscribe link.
+  TRACKING_ENABLED?: string | undefined;
 };
+
+// Reads TRACKING_ENABLED. Only the words `true` and `false` are accepted, so a typo cannot turn
+// tracking on or off in silence. An error names the setting and never shows the value.
+export function readTrackingEnabled(
+  settings: Pick<MarketingSettings, "TRACKING_ENABLED">,
+): boolean {
+  const value = settings.TRACKING_ENABLED;
+  if (value === undefined || value === "" || value === "false") return false;
+  if (value === "true") return true;
+  throw new Error(
+    "The setting TRACKING_ENABLED must be true or false. Fix it, or remove it to turn tracking off.",
+  );
+}
 
 const PREVIOUS_HELP =
   'The setting UNSUBSCRIBE_PREVIOUS_SECRETS must be a JSON list of secrets, such as ["first-old-secret"]. Fix it, or leave it empty.';

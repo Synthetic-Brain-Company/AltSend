@@ -33,6 +33,18 @@ export {
   readPlaceholders,
 } from "./template.js";
 export {
+  addTracking,
+  buildClickLink,
+  buildOpenLink,
+  CLICK_PATH,
+  type ClickTarget,
+  MAX_TRACKED_URL_LENGTH,
+  OPEN_PATH,
+  readClickToken,
+  readOpenToken,
+  trackableUrl,
+} from "./tracking.js";
+export {
   buildUnsubscribeLink,
   checkUnsubscribeSecrets,
   readUnsubscribeToken,

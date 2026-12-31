@@ -1,6 +1,6 @@
 # API
 
-**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Twenty-three `/v1` routes exist so far: `POST /v1/emails` (D-035), `POST /v1/emails/batch` (D-119), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054), `GET /v1/events` (D-060), `GET /v1/stats` (D-062), `GET /v1/suppressions` (D-063), `GET /v1/streams` (D-064), `GET /v1/senders` (D-065), `GET /v1/activity` (D-066), `GET /v1/keys` (D-067), `GET /v1/contacts/{id}/consents` (D-068), `GET /v1/streams/pauses` (D-069), `GET /v1/senders/{id}` (D-070), `GET /v1/suppressions/{id}` (D-071), `GET /v1/keys/{id}` (D-072), `GET /v1/activity/{id}` (D-073), `GET /v1/events/{id}` (D-074), `GET /v1/streams/pauses/{id}` (D-075), `GET /v1/domains` (D-061), `GET /v1/domains/{id}` (D-061), `GET /v1/contacts` (D-059), `GET /v1/contacts/{id}` (D-059) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051). Mridu has not confirmed the details.
+**Status: Proposed.** This is the contract for the public API. A route, field, error code or MCP tool in `/v1`, `/switch` or `/mcp` is never removed or renamed (CLAUDE.md, rule 8). New ones are added. A breaking change needs `/v2` and an approved decision. Twenty-three `/v1` routes exist so far: `POST /v1/emails` (D-035), `POST /v1/emails/batch` (D-119), `GET /v1/emails` (D-058), `GET /v1/emails/{id}` (D-054), `GET /v1/events` (D-060), `GET /v1/stats` (D-062), `GET /v1/suppressions` (D-063), `GET /v1/streams` (D-064), `GET /v1/senders` (D-065), `GET /v1/activity` (D-066), `GET /v1/keys` (D-067), `GET /v1/contacts/{id}/consents` (D-068), `GET /v1/streams/pauses` (D-069), `GET /v1/senders/{id}` (D-070), `GET /v1/suppressions/{id}` (D-071), `GET /v1/keys/{id}` (D-072), `GET /v1/activity/{id}` (D-073), `GET /v1/events/{id}` (D-074), `GET /v1/streams/pauses/{id}` (D-075), `GET /v1/domains` (D-061), `GET /v1/domains/{id}` (D-061), `GET /v1/contacts` (D-059), `GET /v1/contacts/{id}` (D-059) and `POST /v1/contacts` (D-056). The unsubscribe page is below them (D-051), and so are the open and click links (D-136). Mridu has not confirmed the details.
 
 ## Rules for every route
 
@@ -226,7 +226,7 @@ Reads one email of your account. Scope: `emails:read` (D-054). A key with only `
 
 ## `GET /v1/events`
 
-Searches what SES told us about your emails: deliveries, bounces, complaints, rejects and delays. Newest first, one page at a time. Scope: `emails:read` (D-060). A key with only `emails:send` gets `403 missing_scope`.
+Searches what SES told us about your emails (deliveries, bounces, complaints, rejects and delays), and the opens and clicks that we saw on your marketing emails (D-136). Newest first, one page at a time. Scope: `emails:read` (D-060). A key with only `emails:send` gets `403 missing_scope`.
 
 **Query.** All fields are optional. A name we do not know is refused, and so is a name that comes twice.
 
@@ -234,7 +234,8 @@ Searches what SES told us about your emails: deliveries, bounces, complaints, re
 |---|---|
 | `limit` | How many events in a page: a whole number from 1 to 100. The default is 20. |
 | `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
-| `type` | Only events of this type: `delivered`, `hard_bounce`, `soft_bounce`, `complaint`, `reject` or `delivery_delay`. |
+| `type` | Only events of this type: `delivered`, `hard_bounce`, `soft_bounce`, `complaint`, `reject`, `delivery_delay`, `opened` or `clicked`. |
+| `likelyMachine` | `true` or `false` (D-136). `true`: only opens and clicks that look like a program (see below). `false`: only the others. Leave it out for all events. Any other value gives `400 invalid_request` with the field `likelyMachine`. |
 | `messageId` | Only events of this email (an ID that starts with `msg_`). |
 | `contactId` | Only events of the emails to this contact. It must be a contact ID, such as `ctc_` and 24 letters or digits. An address is not accepted (D-071). |
 | `domainId` | Only events of the emails sent from this domain. It must be a domain ID, such as `dom_` and 24 letters or digits. A domain name is not accepted. |
@@ -258,7 +259,8 @@ With `stream`, the events are those of emails in that stream (D-092). Any other 
       "id": "evt_...",
       "messageId": "msg_...",
       "type": "hard_bounce",
-      "occurredAt": "2026-12-22T09:00:09.000Z"
+      "occurredAt": "2026-12-22T09:00:09.000Z",
+      "likelyMachine": false
     }
   ],
   "nextCursor": "MjAyNi0xMi0yMlQwOTowMDowOS4wMDAwMDBafGV2dF8uLi4"
@@ -267,6 +269,7 @@ With `stream`, the events are those of emails in that stream (D-092). Any other 
 
 - `occurredAt` is when it happened, as SES says. It is not when we saved it. The list is in that order.
 - An event holds no address and no text from SES. To see the address of the email, read the email (`GET /v1/emails/{id}`).
+- `likelyMachine` is `true` for an open or a click that looks like a program and not a person (D-136). It is always `false` for an event from SES. See "Opens and clicks" below.
 - An email ID of another account, or one that does not exist, gives an empty page. It is the same answer for both.
 - `nextCursor` is `null` on the last page.
 - Reading is not written to the activity log.
@@ -294,12 +297,14 @@ Reads one email event of your account by its ID. Scope: `emails:read` (D-074), t
   "id": "evt_...",
   "messageId": "msg_...",
   "type": "hard_bounce",
-  "occurredAt": "2026-12-22T09:00:09.000Z"
+  "occurredAt": "2026-12-22T09:00:09.000Z",
+  "likelyMachine": false
 }
 ```
 
 - `occurredAt` is when it happened, as SES says. It is not when we saved it.
 - An event holds no address and no text from SES. To see the address of the email, read the email (`GET /v1/emails/{id}`).
+- `likelyMachine` is `true` for an open or a click that looks like a program and not a person (D-136). It is always `false` for an event from SES. See "Opens and clicks" below.
 - Reading is not written to the activity log.
 
 **Errors**
@@ -1577,7 +1582,7 @@ Reads one entry of the activity log of your account by its ID. Scope: `activity:
 
 ## `GET /v1/stats`
 
-Counts your emails and what SES told us about them, in a time that you choose. Scope: `emails:read` (D-062). A key without it gets `403 missing_scope`.
+Counts your emails and what SES told us about them, in a time that you choose. Opens and clicks are not counted here (D-136): a fake open from a mail privacy proxy would give a wrong number. Search them with `GET /v1/events`. Scope: `emails:read` (D-062). A key without it gets `403 missing_scope`.
 
 **Query.** Both fields are needed. A name we do not know is refused, and so is a name that comes twice.
 
@@ -2972,3 +2977,23 @@ The unsubscribe page (D-051). It is not under `/v1`: it is the link in a marketi
 | 500 | Our fault, or a setting is missing. The page says nothing about the cause, and a `POST` that gets it did not unsubscribe. |
 
 Every answer has `Cache-Control: no-store`, a policy header that allows nothing to load, `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`. The page never shows or logs an email address. A transactional email still reaches the address afterwards (D-017).
+
+## Opens and clicks: `GET /t/o/<token>` and `GET /t/c/<token>`
+
+Tracking for marketing emails (D-136). It is off until the setting `TRACKING_ENABLED` is `true` (see `docs/DEPLOYMENT.md`). When it is on, each marketing email gets a one-pixel picture at the end of its HTML, and each `http` or `https` link in its HTML goes through a click link. The text part is not changed. A transactional email is never tracked. The unsubscribe link is never wrapped. These links are on the tracking host, they are not under `/v1`, and they need no key.
+
+| Link | What it does |
+|---|---|
+| `GET /t/o/<message ID>.<signature>` | The picture. Always answers `200` with a transparent GIF, even for a link that is wrong, so nobody can tell which emails exist. Saves an `opened` event when the link is right. |
+| `GET /t/c/<message ID>.<address>.<signature>` | A click. The link holds the address that the person goes to, and the signature covers it. Saves a `clicked` event and answers `302` with `Location` set to that address. A link that is wrong in any way answers `404` and goes nowhere. |
+
+- **No open redirect.** The address is inside the signed link. Nobody can make a link to an address of their own choice. Only `http` and `https` addresses with a host, no login, no space and at most 2000 characters are tracked. Other links in the email stay as they are.
+- **`HEAD` records nothing.** Link scanners often send it first. Any other method except `GET` and `HEAD` gets `405` with `Allow: GET, HEAD`.
+- **A failed save never stops the person.** The picture and the redirect are still answered.
+- **The same host and secrets as the unsubscribe link** (`UNSUBSCRIBE_BASE_URL`, `UNSUBSCRIBE_SECRET`, `UNSUBSCRIBE_PREVIOUS_SECRETS`). The signatures start with `open:` and `click:`, so a tracking link never fits the unsubscribe page and the other way round. A link holds our message ID and never an address of a person. A link does not expire.
+- **Every answer** has `Cache-Control: no-store, max-age=0`, `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff` and `X-Robots-Tag: noindex`.
+- **What is saved:** the type, the time, the email and a flag `likelyMachine`. Not the address of the page, not the User-Agent and not the network. The same open of the same email by the same kind of reader in the same hour is one event.
+
+**Opens and clicks that look like a program.** Apple Mail Privacy Protection loads every picture of every email, and link scanners follow every link. Both give opens and clicks that no person made. An event gets `likelyMachine: true` when any of these is true: there is no User-Agent, or it names a program (a scanner, a crawler, a preview tool, a command-line tool); the network that sent the request has a name from `TRACKING_MACHINE_NETWORKS` (default: a name with `apple` in it); the request came `TRACKING_MACHINE_MIN_SECONDS` seconds or less after SES took the email (default 10), or before it, or the send time is not known. It is a guess. `false` means that we found no sign of a program, not that a person did it. An event with `likelyMachine: true` is saved and shown, and nothing acts on it.
+
+**Where they show.** Only in `GET /v1/events` and `GET /v1/events/{id}`. They are not in `GET /v1/stats`, not in the `events` of `GET /v1/emails/{id}`, and they never change the status of an email, a contact, a suppression, the active-contact count, a pause or the warm-up caps. Nothing is written to the activity log for them: it holds changes by a person, an agent or a key.

@@ -161,6 +161,7 @@ describe("GET /v1/events/{id} in the Worker", () => {
       messageId: eventA.messageId,
       type: "hard_bounce",
       occurredAt: "2026-12-01T10:20:30.000Z",
+      likelyMachine: false,
     });
   });
 

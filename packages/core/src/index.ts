@@ -2,6 +2,8 @@
 export {
   DEFAULT_AUTO_PAUSE_RATES,
   DEFAULT_AUTO_PAUSE_SAMPLES,
+  type MachineActivityConfig,
+  readMachineActivityConfig,
 } from "@altsend/safeguards";
 export {
   type AccountRead,
@@ -383,6 +385,11 @@ export {
   recordEmailEvent,
 } from "./record-email-event.js";
 export { recordEmailEventByMessageId } from "./record-email-event-by-message.js";
+export {
+  type RecordEngagementInput,
+  type RecordEngagementResult,
+  recordEngagement,
+} from "./record-engagement.js";
 export {
   type ConsentSource,
   MAX_CONSENT_NOTE_LENGTH,

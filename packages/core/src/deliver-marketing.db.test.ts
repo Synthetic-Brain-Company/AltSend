@@ -249,6 +249,88 @@ describe("deliverMarketingMessage", () => {
       expect(saved?.bodyHtml).toBe("<html><body><p>Hello</p></body></html>");
     });
 
+    describe("tracking (D-136)", () => {
+      const htmlOf = (mime: string) => {
+        const parts = mime.split(/--=_altsend_[A-Za-z0-9_]+(?:--)?\r\n/).slice(1);
+        return Buffer.from(
+          ((parts[1] ?? "").split("\r\n\r\n")[1] ?? "").replace(/\s+/g, ""),
+          "base64",
+        ).toString("utf8");
+      };
+      const SOURCE = '<html><body><a href="https://shop.example.org/a">Shop</a></body></html>';
+
+      it("sends the HTML as it was when no tracking is given", async () => {
+        const s = await setup({ html: SOURCE });
+        const { message } = await email(s);
+        const fakes = makeFakes();
+        expect(await deliver(fakes, s, message.id)).toMatchObject({ outcome: "sent" });
+        const html = htmlOf(fakes.sent[0]?.mime ?? "");
+        expect(html).toContain('href="https://shop.example.org/a"');
+        expect(html).not.toContain("/t/o/");
+      });
+
+      it("sends the HTML that the tracking function gives, and the unsubscribe link after it", async () => {
+        const s = await setup({ html: SOURCE });
+        const { message } = await email(s);
+        const fakes = makeFakes();
+        const calls: string[] = [];
+        fakes.deps.trackHtml = async (messageId, html) => {
+          calls.push(messageId);
+          return html.replace("https://shop.example.org/a", "https://links.example.com/t/c/x");
+        };
+        expect(await deliver(fakes, s, message.id)).toMatchObject({ outcome: "sent" });
+        expect(calls).toEqual([message.id]);
+        const html = htmlOf(fakes.sent[0]?.mime ?? "");
+        expect(html).toContain('href="https://links.example.com/t/c/x"');
+        // The footer link is added after tracking, so it is as it was made.
+        expect(html).toContain(
+          `<a href="https://links.example.com/unsubscribe/${message.id}.signature">`,
+        );
+        // The saved broadcast is not changed.
+        const [saved] = await db.select().from(broadcasts).where(eq(broadcasts.id, s.broadcast.id));
+        expect(saved?.bodyHtml).toBe(SOURCE);
+      });
+
+      it("gives the tracking function the HTML after the placeholders are filled", async () => {
+        const s = await setup({ html: "<html><body><p>Hello {{firstName}}</p></body></html>" });
+        const { message, contact } = await email(s);
+        await db.update(contacts).set({ firstName: "Asha" }).where(eq(contacts.id, contact.id));
+        const fakes = makeFakes();
+        const seen: string[] = [];
+        fakes.deps.trackHtml = async (_id, html) => {
+          seen.push(html);
+          return html;
+        };
+        expect(await deliver(fakes, s, message.id)).toMatchObject({ outcome: "sent" });
+        expect(seen).toEqual(["<html><body><p>Hello Asha</p></body></html>"]);
+        expect(htmlOf(fakes.sent[0]?.mime ?? "")).toContain("Hello Asha");
+        expect(htmlOf(fakes.sent[0]?.mime ?? "")).not.toContain("{{");
+      });
+
+      it("never tracks the text part, and never runs for a broadcast with no HTML", async () => {
+        const s = await setup();
+        const { message } = await email(s);
+        const fakes = makeFakes();
+        let called = 0;
+        fakes.deps.trackHtml = async (_id, html) => {
+          called++;
+          return html;
+        };
+        expect(await deliver(fakes, s, message.id)).toMatchObject({ outcome: "sent" });
+        expect(called).toBe(0);
+      });
+
+      it("runs for an email that is sent, and sends it once when the job comes twice", async () => {
+        const s = await setup({ html: SOURCE });
+        const { message } = await email(s);
+        const fakes = makeFakes();
+        fakes.deps.trackHtml = async (_id, html) => html;
+        await deliver(fakes, s, message.id);
+        await deliver(fakes, s, message.id);
+        expect(fakes.sent).toHaveLength(1);
+      });
+    });
+
     it("sends the HTML too when the broadcast has it", async () => {
       const s = await setup({ html: "<p>Hello</p>" });
       const { message } = await email(s);

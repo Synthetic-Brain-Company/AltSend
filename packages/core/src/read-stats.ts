@@ -148,6 +148,8 @@ export async function getStatsAs(
   // change an answer. It is a second lock.
   const eventWhere = and(
     eq(emailEvents.accountId, caller.accountId),
+    // News from SES only. An open or a click is not counted here (D-136).
+    inArray(emailEvents.type, EVENT_TYPES),
     gte(emailEvents.occurredAt, input.since),
     lt(emailEvents.occurredAt, input.until),
     hasFilter(input)
@@ -191,7 +193,10 @@ export async function getStatsAs(
 }
 
 type EmailRow = { status: MessageStatus; total: number };
-type EventRow = { type: EventType; total: number };
+// The queries already leave out an open or a click (D-136). `countsOf` checks again, so a new type of event never gets a count by chance.
+type EventRow = { type: string; total: number };
+const isNews = (type: string): type is EventType =>
+  (EVENT_TYPES as readonly string[]).includes(type);
 
 // The conditions on an email: it is in the caller's account, and it matches the filters on its
 // domain, stream, contact and broadcast. The account is always first, so no query that uses this
@@ -216,7 +221,7 @@ function countsOf(emailRows: EmailRow[], eventRows: EventRow[]): StatsCounts {
   const byStatus = zeroed(MESSAGE_STATUSES);
   for (const row of emailRows) byStatus[row.status] = row.total;
   const byType = zeroed(EVENT_TYPES);
-  for (const row of eventRows) byType[row.type] = row.total;
+  for (const row of eventRows) if (isNews(row.type)) byType[row.type] = row.total;
   return {
     emails: { total: sum(byStatus), byStatus },
     events: { total: sum(byType), byType },
@@ -287,6 +292,7 @@ async function streamCounts(
       .where(
         and(
           eq(emailEvents.accountId, caller.accountId),
+          inArray(emailEvents.type, EVENT_TYPES),
           gte(emailEvents.occurredAt, input.since),
           lt(emailEvents.occurredAt, input.until),
           ...messageFilters(caller, input),
