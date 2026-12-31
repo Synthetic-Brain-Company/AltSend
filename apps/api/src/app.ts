@@ -319,6 +319,8 @@ export const sendEmailSchema = z
     from: z.string().optional(),
     senderId: z.string().optional(),
     to: z.string(),
+    replyTo: z.string().optional(),
+    tags: z.array(z.string()).optional(),
     subject: z.string().optional(),
     text: z.string().optional(),
     html: z.string().optional(),
@@ -549,6 +551,10 @@ export const listEmailsQuery = z.strictObject({
   broadcastId: z
     .string()
     .regex(/^bct_[0-9A-Za-z]{24}$/, "must be a broadcast ID")
+    .optional(),
+  tag: z
+    .string()
+    .regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/, "must be a tag")
     .optional(),
   since: queryTime.optional(),
   until: queryTime.optional(),
@@ -1379,6 +1385,7 @@ export function createApp(deps: AppDeps) {
       contactId,
       domainId,
       broadcastId,
+      tag,
       since,
       until,
     } = query.data;
@@ -1391,6 +1398,7 @@ export function createApp(deps: AppDeps) {
       ...(contactId === undefined ? {} : { contactId }),
       ...(domainId === undefined ? {} : { domainId }),
       ...(broadcastId === undefined ? {} : { broadcastId }),
+      ...(tag === undefined ? {} : { tag }),
       ...(since === undefined ? {} : { since: new Date(since) }),
       ...(until === undefined ? {} : { until: new Date(until) }),
     });

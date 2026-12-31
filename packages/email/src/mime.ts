@@ -14,6 +14,9 @@ export type MimeInput = {
   // The name people see in their inbox (D-020, D-022). Optional. The builder writes it safely.
   fromName?: string | undefined;
   to: string;
+  // Where a reply goes (D-134). Optional. A plain address, with no name in it. Without it, a reply
+  // goes to `from`.
+  replyTo?: string | undefined;
   subject: string;
   // At least one of text or html is required. With both, the email is multipart/alternative.
   text?: string | undefined;
@@ -130,7 +133,8 @@ function part(contentType: string, body: string): string {
 }
 
 export function buildRawMime(input: MimeInput): MimeResult {
-  const { messageId, stream, from, fromName, to, subject, text, html, date, unsubscribe } = input;
+  const { messageId, stream, from, fromName, to, replyTo, subject, text, html, date, unsubscribe } =
+    input;
 
   if (!MESSAGE_ID.test(messageId)) {
     return fail(
@@ -144,6 +148,13 @@ export function buildRawMime(input: MimeInput): MimeResult {
   }
   if (!ADDRESS.test(to)) {
     return fail("invalid_email", "The recipient address is not valid. Fix it and try again.", "to");
+  }
+  if (replyTo !== undefined && !ADDRESS.test(replyTo)) {
+    return fail(
+      "invalid_email",
+      "The reply-to address is not valid. Fix it and try again.",
+      "replyTo",
+    );
   }
   if (fromName !== undefined && CONTROL_CHARACTER.test(fromName)) {
     return fail(
@@ -177,6 +188,7 @@ export function buildRawMime(input: MimeInput): MimeResult {
     `Date: ${formatDate(date)}`,
     `From: ${formatFrom(from, fromName ?? "")}`,
     `To: ${to}`,
+    ...(replyTo === undefined ? [] : [`Reply-To: ${replyTo}`]),
     `Subject: ${encodeSubject(subject)}`,
     `Message-ID: <${messageId}@${from.slice(from.lastIndexOf("@") + 1)}>`,
     "MIME-Version: 1.0",

@@ -15,6 +15,10 @@ export type MessageView = {
   // The address the email was sent from, and the name people saw, or null when there was none.
   from: string;
   fromName: string | null;
+  // Where a reply goes, or null when it goes to the from address (D-134).
+  replyTo: string | null;
+  // The tags the sender gave (D-134). An empty list when there were none.
+  tags: string[];
   to: string;
   subject: string;
   createdAt: Date;
@@ -58,6 +62,8 @@ export async function getMessageAs(
       status: messages.status,
       from: messages.fromAddress,
       fromName: messages.fromName,
+      replyTo: messages.replyTo,
+      tags: messages.tags,
       to: contacts.email,
       subject: messages.subject,
       createdAt: messages.createdAt,

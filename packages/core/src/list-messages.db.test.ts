@@ -148,6 +148,8 @@ describe("listMessagesAs", () => {
           status: "sent",
           from: "hello@verified.example.com",
           fromName: "Example Team",
+          replyTo: null,
+          tags: [],
           to: message.to,
           subject: "Your receipt",
           createdAt: expect.any(Date),

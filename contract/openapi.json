@@ -28,6 +28,8 @@
           "request_too_large",
           "invalid_email",
           "invalid_subject",
+          "invalid_reply_to",
+          "invalid_tags",
           "invalid_body",
           "invalid_sender",
           "sender_domain_not_allowed",
@@ -69,6 +71,15 @@
                   },
                   "to": {
                     "type": "string"
+                  },
+                  "replyTo": {
+                    "type": "string"
+                  },
+                  "tags": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   },
                   "subject": {
                     "type": "string"
@@ -123,7 +134,7 @@
             }
           },
           "400": {
-            "description": "`invalid_request`: The request is not in the right shape. `invalid_email`: An email address is not valid. `invalid_subject`: The subject is not valid. `invalid_body`: The text or HTML of the email is not valid. `invalid_sender`: The sender is not given in a valid way. `invalid_template_values`: The values for the template are not right.",
+            "description": "`invalid_request`: The request is not in the right shape. `invalid_email`: An email address is not valid. `invalid_subject`: The subject is not valid. `invalid_reply_to`: The reply-to is not a valid email address. `invalid_tags`: A tag is not valid, or there are more than 5 tags. `invalid_body`: The text or HTML of the email is not valid. `invalid_sender`: The sender is not given in a valid way. `invalid_template_values`: The values for the template are not right.",
             "content": {
               "application/json": {
                 "schema": {
@@ -305,6 +316,15 @@
             }
           },
           {
+            "name": "tag",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$"
+            }
+          },
+          {
             "name": "since",
             "in": "query",
             "required": false,
@@ -360,6 +380,15 @@
                           "fromName": {
                             "type": ["string", "null"]
                           },
+                          "replyTo": {
+                            "type": ["string", "null"]
+                          },
+                          "tags": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
                           "to": {
                             "type": "string"
                           },
@@ -394,6 +423,8 @@
                           "status",
                           "from",
                           "fromName",
+                          "replyTo",
+                          "tags",
                           "to",
                           "subject",
                           "createdAt",
@@ -682,6 +713,15 @@
                     "fromName": {
                       "type": ["string", "null"]
                     },
+                    "replyTo": {
+                      "type": ["string", "null"]
+                    },
+                    "tags": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "to": {
                       "type": "string"
                     },
@@ -732,6 +772,8 @@
                     "status",
                     "from",
                     "fromName",
+                    "replyTo",
+                    "tags",
                     "to",
                     "subject",
                     "createdAt",

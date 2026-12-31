@@ -68,6 +68,26 @@ describe("buildRawMime", () => {
     expect(decodeBase64(body)).toBe("Thanks for your order.");
   });
 
+  it("adds a Reply-To header only when a reply-to is given (D-134)", () => {
+    const plain = headerMap(split(build()).headers);
+    expect(plain.has("reply-to")).toBe(false);
+    const withReply = headerMap(split(build({ replyTo: "help@example.com" })).headers);
+    expect(withReply.get("reply-to")).toBe("help@example.com");
+    // The reply-to does not change who the email is from or to.
+    expect(withReply.get("from")).toBe(plain.get("from"));
+    expect(withReply.get("to")).toBe(plain.get("to"));
+  });
+
+  it.each([
+    "not-an-address",
+    "a@example.com\r\nBcc: x@example.org",
+    "Name <a@example.com>",
+    "a@example.com, b@example.com",
+    "",
+  ])("refuses a reply-to that is not one plain address: %j", (replyTo) => {
+    expect(failure({ replyTo })).toMatchObject({ code: "invalid_email", field: "replyTo" });
+  });
+
   it("uses CRLF for every line break and never a bare LF", () => {
     const mime = build({ html: "<p>Thanks</p>" });
     expect(mime.replace(/\r\n/g, "")).not.toMatch(/[\r\n]/);

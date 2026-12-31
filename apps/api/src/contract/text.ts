@@ -20,6 +20,14 @@ export const ERROR_TEXT: Record<ApiErrorCode, readonly [string, string]> = {
   request_too_large: ["The request body is too big.", "Send a smaller request."],
   invalid_email: ["An email address is not valid.", "Fix the address."],
   invalid_subject: ["The subject is not valid.", "Fix the subject."],
+  invalid_reply_to: [
+    "The reply-to is not a valid email address.",
+    "Send one plain address, such as help@example.com.",
+  ],
+  invalid_tags: [
+    "A tag is not valid, or there are more than 5 tags.",
+    "Use at most 5 tags of 1 to 40 characters: letters, digits, `_`, `-` and `.`.",
+  ],
   invalid_body: ["The text or HTML of the email is not valid.", "Send `text`, `html` or both."],
   invalid_sender: [
     "The sender is not given in a valid way.",

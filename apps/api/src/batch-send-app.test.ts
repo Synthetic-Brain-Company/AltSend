@@ -86,6 +86,9 @@ type Answer = {
   failed: number;
 };
 
+const call2 = (app: ReturnType<typeof makeApp>, emails: unknown[]) =>
+  app.call(JSON.stringify({ emails }));
+
 describe("POST /v1/emails/batch", () => {
   it("answers 202 with one answer for each email, in the order sent, and queues each email", async () => {
     const { sent, queued, call } = makeApp();
@@ -110,6 +113,18 @@ describe("POST /v1/emails/batch", () => {
         messageId: `msg_${"a".repeat(23)}${index}`,
       })),
     );
+  });
+
+  it("passes a reply-to and tags through as given, and checks them before the first save (D-134)", async () => {
+    const { sent, call } = makeApp();
+    const item = { ...email(0), replyTo: "help@example.com", tags: ["receipt"] };
+    await call(JSON.stringify({ emails: [item] }));
+    expect(sent.map((entry) => entry.input)).toEqual([item]);
+
+    const second = makeApp();
+    const bad = await call2(second, [email(0), { ...email(1), tags: "receipt" }]);
+    expect(bad.status).toBe(400);
+    expect(second.sent).toEqual([]);
   });
 
   it("passes senderId, html and text through as given", async () => {

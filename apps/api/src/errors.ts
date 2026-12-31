@@ -24,6 +24,8 @@ const STATUS: Record<ApiErrorCode, number> = {
   request_too_large: 413,
   invalid_email: 400,
   invalid_subject: 400,
+  invalid_reply_to: 400,
+  invalid_tags: 400,
   invalid_body: 400,
   invalid_sender: 400,
   invalid_note: 400,

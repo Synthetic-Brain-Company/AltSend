@@ -128,6 +128,8 @@ export const ROUTES: readonly ContractRoute[] = [
     errors: [
       "invalid_email",
       "invalid_subject",
+      "invalid_reply_to",
+      "invalid_tags",
       "invalid_body",
       "invalid_sender",
       "sender_domain_not_allowed",
