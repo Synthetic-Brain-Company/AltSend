@@ -578,3 +578,24 @@ export async function getApprovalAs(
   }
   return { ok: true, approval: row };
 }
+
+export type PersonDecisionInput = { approvalId: string; note?: string | undefined };
+
+// The two decisions as two functions (D-140). Each one is `decideApprovalAs` with the decision
+// set. The API calls these, so the gate stays in this file: no app names `decideApprovalAs`, and
+// the role check is the one above.
+export function approveApprovalAs(
+  db: Db,
+  caller: PersonCaller | KeyCaller,
+  input: PersonDecisionInput,
+): Promise<DecideApprovalResult> {
+  return decideApprovalAs(db, caller, { ...input, decision: "approve" });
+}
+
+export function rejectApprovalAs(
+  db: Db,
+  caller: PersonCaller | KeyCaller,
+  input: PersonDecisionInput,
+): Promise<DecideApprovalResult> {
+  return decideApprovalAs(db, caller, { ...input, decision: "reject" });
+}

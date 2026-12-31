@@ -4,6 +4,21 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 140: A person approves, rejects and lifts a pause (branch `feat/person-approvals`)
+
+**Date:** 2026-12-31
+**Scope:** Piece 2 of "Pick next five." (D-139 to D-143). Stacked on piece 1 (session 139). No new package, no migration, no setting.
+**Done:**
+- `POST /v1/approvals/{id}/approve`, `POST /v1/approvals/{id}/reject` and `POST /v1/streams/pauses/{id}/lift`: routes for a signed-in person, owner or admin only. A key gets `401 not_signed_in`. Core checks the role and the account.
+- Core `liftPauseAs`: lifts one pause by its ID, in one statement.
+- Contract table, the many `*-app.test.ts` fakes, and API.md.
+- Tests: 13 core tests with a real database, 27 route tests, 3 Workers tests, and `person-access.db.test.ts` now uses a real target for each route.
+- Docs: D-140, API.md, roadmap.
+**Not done / open:** the dashboard still has no read routes for a person (every read route needs a key). See the open questions in D-140.
+**Next:** D-141, the MCP server with its eight tools.
+
+---
+
 ## Session 139: Sign-in with Better Auth (branch `feat/sign-in`)
 
 **Date:** 2026-12-31

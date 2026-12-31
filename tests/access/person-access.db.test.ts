@@ -7,14 +7,18 @@ import {
   account,
   accounts,
   activityLogEntries,
+  and,
   apiKeys,
+  approvalRequests,
   createDb,
   eq,
   inArray,
+  isNull,
   members,
   rateLimit,
   session,
   sql,
+  streamPauses,
   user,
 } from "../../packages/db/src/index.ts";
 
@@ -53,7 +57,8 @@ describe("who may do what, on every route for a person", () => {
   let ipCounter = 40;
   const ip = () => `203.0.113.${(ipCounter++ % 250) + 1}`;
 
-  // The app with the real sign-in behind the person check.
+  // The app with the real sign-in behind the person check, and the real core functions behind
+  // each route.
   const app = createApp({
     maxRequestBytes: 100_000,
     authenticate: (secret: string) => core.authenticateApiKey(db, secret),
@@ -64,6 +69,12 @@ describe("who may do what, on every route for a person", () => {
         ? { ok: false, error: { code: "invalid_origin", message: "From the dashboard only." } }
         : { ok: false, error: { code: "not_signed_in", message: "Sign in to do this." } };
     },
+    approveApproval: (caller: core.PersonCaller, input: { approvalId: string; note?: string }) =>
+      core.decideApprovalAs(db, caller, { ...input, decision: "approve" }),
+    rejectApproval: (caller: core.PersonCaller, input: { approvalId: string; note?: string }) =>
+      core.decideApprovalAs(db, caller, { ...input, decision: "reject" }),
+    liftPause: (caller: core.PersonCaller, input: { pauseId: string }) =>
+      core.liftPauseAs(db, caller, input),
   } as unknown as AppDeps);
 
   async function signUp(label: string) {
@@ -89,8 +100,64 @@ describe("who may do what, on every route for a person", () => {
     return { email, cookie, userId: person?.id ?? "", accountId: member?.accountId ?? "" };
   }
 
-  const send = (route: ContractRoute, headers: Record<string, string>, body: unknown = undefined) =>
-    app.request(route.path, {
+  // What a route works on. A route with `{id}` gets a thing of the account that is given, which a
+  // call can change: a request that waits for a person, or a pause that is on.
+  type Target = { path: string; untouched: () => Promise<boolean> };
+  async function targetFor(route: ContractRoute, accountId: string): Promise<Target> {
+    if (route.path === "/v1/me") return { path: route.path, untouched: async () => true };
+    if (route.path.startsWith("/v1/approvals/{id}/")) {
+      const opened = await core.openApproval(db, {
+        accountId,
+        actor: { type: "system" },
+        kind: "broadcast_send",
+        subjectType: "broadcast",
+        subjectId: `bct_${counter++}${run}`.slice(0, 40),
+        summary: "Send the example broadcast.",
+      });
+      if (!opened.ok) throw new Error("Setup failed.");
+      return {
+        path: route.path.replace("{id}", opened.approvalId),
+        untouched: async () => {
+          const [row] = await db
+            .select()
+            .from(approvalRequests)
+            .where(eq(approvalRequests.id, opened.approvalId));
+          return row?.status === "pending" && row.decidedById === null;
+        },
+      };
+    }
+    if (route.path === "/v1/streams/pauses/{id}/lift") {
+      const [row] = await db
+        .insert(streamPauses)
+        .values({ accountId, stream: "marketing", reason: "bounce_rate" })
+        .onConflictDoNothing()
+        .returning();
+      // Another test of this file may have a pause on already: take the active one.
+      const [active] = row
+        ? [row]
+        : await db
+            .select()
+            .from(streamPauses)
+            .where(and(eq(streamPauses.accountId, accountId), isNull(streamPauses.liftedAt)));
+      if (!active) throw new Error("Setup failed.");
+      return {
+        path: route.path.replace("{id}", active.id),
+        untouched: async () => {
+          const [now] = await db.select().from(streamPauses).where(eq(streamPauses.id, active.id));
+          return now?.liftedAt === null;
+        },
+      };
+    }
+    throw new Error(`No target is set up for ${route.path}. Add one here.`);
+  }
+
+  const send = (
+    route: ContractRoute,
+    headers: Record<string, string>,
+    body: unknown = undefined,
+    path: string = route.path,
+  ) =>
+    app.request(path, {
       method: route.method.toUpperCase(),
       headers: { "content-type": "application/json", ...headers },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -115,6 +182,8 @@ describe("who may do what, on every route for a person", () => {
         await db
           .delete(activityLogEntries)
           .where(inArray(activityLogEntries.accountId, accountIds));
+        await db.delete(approvalRequests).where(inArray(approvalRequests.accountId, accountIds));
+        await db.delete(streamPauses).where(inArray(streamPauses.accountId, accountIds));
         await db.delete(apiKeys).where(inArray(apiKeys.accountId, accountIds));
         await db.delete(accounts).where(inArray(accounts.id, accountIds));
       }
@@ -137,9 +206,11 @@ describe("who may do what, on every route for a person", () => {
       const body = unsafe ? {} : undefined;
       // A call that changes something must carry a trusted `Origin`.
       const origin = unsafe ? { origin: APP } : {};
+      const hasId = route.path.includes("{id}");
 
-      it("answers 401 not_signed_in with no cookie, a bad cookie, and the cookie of a signed-out person", async () => {
+      it("answers 401 not_signed_in with no cookie, a bad cookie, and the cookie of a signed-out person, and changes nothing", async () => {
         const gone = await signUp("gone");
+        const target = await targetFor(route, gone.accountId);
         await auth.handler(
           new Request(`${BASE}/auth/sign-out`, {
             method: "POST",
@@ -153,14 +224,21 @@ describe("who may do what, on every route for a person", () => {
           }),
         );
         for (const cookie of [undefined, "__Secure-auth.session_token=nonsense", gone.cookie]) {
-          const response = await send(route, { ...origin, ...(cookie ? { cookie } : {}) }, body);
+          const response = await send(
+            route,
+            { ...origin, ...(cookie ? { cookie } : {}) },
+            body,
+            target.path,
+          );
           expect(response.status, String(cookie)).toBe(401);
           expect(await codeOf(response)).toBe("not_signed_in");
         }
+        expect(await target.untouched()).toBe(true);
       });
 
-      it("answers 401 not_signed_in to an API key, even one with every scope", async () => {
+      it("answers 401 not_signed_in to an API key, even one with every scope, and changes nothing", async () => {
         const made = await signUp("keyholder");
+        const target = await targetFor(route, made.accountId);
         const key = await core.createApiKey(db, {
           accountId: made.accountId,
           actor: { type: "system" },
@@ -172,21 +250,37 @@ describe("who may do what, on every route for a person", () => {
           route,
           { ...origin, authorization: `Bearer ${key.key.secret}` },
           body,
+          target.path,
         );
         expect(response.status).toBe(401);
         expect(await codeOf(response)).toBe("not_signed_in");
+        expect(await target.untouched()).toBe(true);
       });
 
       it("lets every listed role in", async () => {
         for (const role of route.roles ?? []) {
           const made = await signUp(`role-${role}`);
           await db.update(members).set({ role }).where(eq(members.userId, made.userId));
-          const response = await send(route, { ...origin, cookie: made.cookie }, body);
-          expect(response.status, role).toBeLessThan(400);
+          const target = await targetFor(route, made.accountId);
+          const response = await send(route, { ...origin, cookie: made.cookie }, body, target.path);
+          expect(response.status, `${role}: ${await response.clone().text()}`).toBeLessThan(400);
+        }
+      });
+
+      it("refuses every role that is not listed with 403 missing_role, and changes nothing", async () => {
+        for (const role of core.PERSON_ROLES.filter((r) => !route.roles?.includes(r))) {
+          const made = await signUp(`no-${role}`);
+          await db.update(members).set({ role }).where(eq(members.userId, made.userId));
+          const target = await targetFor(route, made.accountId);
+          const response = await send(route, { ...origin, cookie: made.cookie }, body, target.path);
+          expect(response.status, role).toBe(403);
+          expect(await codeOf(response)).toBe("missing_role");
+          expect(await target.untouched(), role).toBe(true);
         }
       });
 
       it("gives each person the answer for their own account only", async () => {
+        if (hasId) return;
         const a = await signUp("alice");
         const b = await signUp("bob");
         const ra = await send(route, { ...origin, cookie: a.cookie }, body);
@@ -201,22 +295,55 @@ describe("who may do what, on every route for a person", () => {
         expect(tb).not.toContain(a.userId);
       });
 
-      it("sends no body of a person to a call with a cookie from a web address that is not trusted", async () => {
+      it("gives another account's thing the same 404 as one that does not exist, and changes nothing", async () => {
+        if (!hasId) return;
+        const a = await signUp("owner-a");
+        const b = await signUp("owner-b");
+        const theirs = await targetFor(route, b.accountId);
+        const real = await send(route, { ...origin, cookie: a.cookie }, body, theirs.path);
+        const missing = await send(
+          route,
+          { ...origin, cookie: a.cookie },
+          body,
+          route.path.replace(
+            "{id}",
+            `${theirs.path
+              .split("/")
+              .find((p) => /^[a-z]{3}_/.test(p))
+              ?.slice(0, 4)}${"z".repeat(24)}`,
+          ),
+        );
+        expect(real.status).toBe(404);
+        expect(missing.status).toBe(404);
+        expect(await real.json()).toEqual(await missing.json());
+        expect(await theirs.untouched()).toBe(true);
+      });
+
+      it("refuses a call that changes something from a web address that is not trusted, and changes nothing", async () => {
         if (!unsafe) return;
         const made = await signUp("origin");
-        for (const bad of [undefined, "https://evil.example.test", "null"]) {
+        const target = await targetFor(route, made.accountId);
+        for (const bad of [
+          undefined,
+          "https://evil.example.test",
+          "null",
+          `${APP}.evil.example.test`,
+        ]) {
           const response = await send(
             route,
             { cookie: made.cookie, ...(bad ? { origin: bad } : {}) },
             body,
+            target.path,
           );
           expect(response.status, String(bad)).toBe(403);
           expect(await codeOf(response)).toBe("invalid_origin");
         }
+        expect(await target.untouched()).toBe(true);
       });
 
       it("changes nothing in the log of the person on a refused call", async () => {
         const made = await signUp("quiet");
+        const target = await targetFor(route, made.accountId);
         const count = async () =>
           (
             await db
@@ -225,8 +352,8 @@ describe("who may do what, on every route for a person", () => {
               .where(eq(activityLogEntries.accountId, made.accountId))
           ).length;
         const before = await count();
-        await send(route, { ...origin }, body);
-        await send(route, { cookie: "nonsense", ...origin }, body);
+        await send(route, { ...origin }, body, target.path);
+        await send(route, { cookie: "nonsense", ...origin }, body, target.path);
         expect(await count()).toBe(before);
       });
     },

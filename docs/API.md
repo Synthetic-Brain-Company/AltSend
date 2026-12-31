@@ -1288,6 +1288,63 @@ Lets the key that asked take its own request back (D-114). Scope: `approvals:rea
 | 405 | `method_not_allowed` | Another method. The `Allow` header says `POST`. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
+## `POST /v1/approvals/{id}/approve` and `POST /v1/approvals/{id}/reject`
+
+A person decides a request (D-140). These are the two routes where "agents prepare, people approve" happens. They are **for a person with a sign-in cookie** (D-139). **A key can never call them**: a key gets `401 not_signed_in`, whatever its scopes. There is no scope. Only an owner or an admin may decide. A developer or a marketer gets `403 missing_role`. Core checks the role, so the dashboard, the API and the MCP server cannot skip it.
+
+A call that changes something must come from a trusted web address (the `Origin` header, see Sign-in). The body is a JSON object, and it is needed: send `{}` when there is no note.
+
+```json
+{ "note": "Checked the list." }
+```
+
+- `note` is optional: at most 300 characters, no new lines or tabs.
+- **Answer: `200 OK`.** `{ "id": "apr_...", "status": "approved", "changed": true }`. The status is `approved` on the approve route and `rejected` on the reject route. `changed` is `false` when the request already had this same decision, for example when the same click is sent twice. Nothing is written then.
+- **Approving does not run the action.** It only lets the action run once. The action asks to run, and it runs only if a person approved it, and only once.
+- A request that was decided the other way, that expired or that was withdrawn cannot be decided: `409 approval_already_decided`. Ask for a new approval.
+- **Another account's request, an ID that does not exist and an ID that cannot be one of ours all get the same answer:** `404 approval_not_found`. The `field` is `id`.
+- The decision is in the activity log as `approval.approved.<kind>` or `approval.rejected.<kind>`, with the person as the actor and the request ID as the target. It never holds the summary or the note.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `not_signed_in` | No cookie, a bad cookie, or a key. |
+| 403 | `invalid_origin` | The `Origin` header is missing or not trusted. |
+| 403 | `missing_role` | The person is a developer or a marketer. |
+| 404 | `approval_not_found` | See above. |
+| 409 | `approval_already_decided` | The request was decided the other way, expired or was withdrawn. |
+| 400 | `invalid_note` | The note is too long or has a control character. The `field` is `note`. |
+| 400 | `invalid_request` | The body is missing, is not a JSON object, or has a field that we do not know. |
+| 413 | `request_too_large` | The body is too big. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `POST`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault, or a sign-in setting is bad. |
+
+## `POST /v1/streams/pauses/{id}/lift`
+
+A person lifts one stream pause (D-140). The stream sends again at once. Mail that was held while the stream was paused goes out when its queue job retries. **For a person only**, in the same way as the routes above: a key gets `401 not_signed_in`, only an owner or an admin may call it, and a call needs a trusted `Origin`. There is no body.
+
+**Answer: `200 OK`.** The pause, as in `GET /v1/streams/pauses/{id}`, with one more field: `changed`.
+
+```json
+{
+  "id": "pau_...",
+  "stream": "marketing",
+  "reason": "bounce_rate",
+  "pausedAt": "2026-12-01T08:00:00.000Z",
+  "liftedAt": "2026-12-02T09:30:00.000Z",
+  "changed": true
+}
+```
+
+- `changed` is `false` when this pause was lifted before. `liftedAt` does not move, and nothing is written.
+- A newer pause on the same stream is never lifted by a call that names an older one.
+- **Another account's pause, an ID that does not exist and an ID that cannot be one of ours all get the same answer:** `404 pause_not_found`. A developer or a marketer gets `403 missing_role` before the ID is looked at, so they cannot find out which pauses exist.
+- It is in the activity log as `stream.lifted.<stream>`, with the person as the actor and the pause ID as the target.
+- Lifting a pause does not change the rules that made it. If the bounce rate is still over the limit, the auto-pause check can pause the stream again. It counts only mail sent after the lift.
+
+**Errors:** `401 not_signed_in`, `403 invalid_origin`, `403 missing_role`, `404 pause_not_found`, `405 method_not_allowed` (the `Allow` header says `POST`), `500 internal_error`, `500 server_misconfigured`.
+
 ## `GET /v1/keys/{id}`
 
 Reads one API key of your account by its ID. Scope: `keys:read` (D-072), the same as the list. It never shows a secret or a hash.

@@ -2,6 +2,42 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-140: A person approves, rejects and lifts a pause
+
+**Date:** 2026-12-31
+**Status:** Proposed. Second of five pieces of the round D-139 to D-143. It is stacked on D-139 (sign-in). No new package, no migration, no new setting.
+
+**Why.** "Agents prepare, people approve" had a gate in core (`decideApprovalAs`, `liftStreamPause`, D-052 and D-098) and tests for it, but no door that a person could use. A key could ask for an approval and read it, and nobody could decide it. With sign-in (D-139) a person can now be known, so the gate can be opened from the API, and later from the dashboard.
+
+**What was built**
+- **`POST /v1/approvals/{id}/approve`** and **`POST /v1/approvals/{id}/reject`.** Body `{ "note"?: string }`. Answer `{ id, status, changed }`.
+- **`POST /v1/streams/pauses/{id}/lift`.** Answer: the pause, with `changed`.
+- **Core:** a new function `liftPauseAs` that lifts one pause by its ID. `liftStreamPause` takes a stream and lifts its active pause. A dashboard shows a list of pauses, so a person lifts the one they see. The rules are the same, and one statement finds the pause by ID and lifts it, so a call that names an old pause never lifts a newer one on the same stream.
+- **The routes only call core.** They add no rule of their own. They check who is calling (cookie, then trusted `Origin`), the shape of the ID and the body, and pass the person to core. Core checks the role, the account and the state.
+- **The contract table** lists the three routes with `roles: ["owner", "admin"]` and no scopes.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** A key never opens these routes: it has no cookie, so it gets `401 not_signed_in`, even a key with every scope. A developer and a marketer get `403 missing_role` from core. The call needs a trusted `Origin`, so another web page cannot use a person's browser to decide. Nothing here releases a held send by itself: an approval only lets the action run once, and the action still has to ask.
+- **Transactional mail is never held.** Lifting a pause only makes a stream send again. Nothing here holds a send.
+- **Personal data.** The log names the person and the request or pause by ID. It holds no note, no summary and no address.
+
+**Tested.** Core, with a real database: 13 tests for `liftPauseAs` (roles, key, other account, other stream, an older pause, five calls at once). The routes, with fakes: 27 tests. The Worker in the real runtime: approve, reject, lift, and the refusals. `tests/access/person-access.db.test.ts` now works on a real target for each route: every listed role gets in, every other role gets `403 missing_role`, no cookie or a key gets `401`, a bad `Origin` gets `403`, another account's thing gets the same `404` as a missing one, and in each refused case the request or the pause is unchanged.
+
+**Core wrappers.** `approveApprovalAs` and `rejectApprovalAs` in `packages/core/src/approvals.ts` call `decideApprovalAs` with the decision set. The API calls these two, so the old rule still holds that no app names `decideApprovalAs`.
+
+**Old tests changed on purpose.** Mridu said yes in plain words in this session. Each says now "only a signed-in person, never a key", where it said "no route at all". None was skipped or removed, and the count of tests did not shrink (one test was added).
+- `tests/approval/approval-gate.test.ts`: "has no API route that makes, approves or rejects a request". The exact list of routes on approvals now has `POST /v1/approvals/:id/approve` and `/reject`, and the filter for the words approve, reject and decide finds exactly those two. A new test in the same file holds both routes (and the lift route) to `deps.authenticatePerson`, never `callerOf` or a scope, and holds their dependencies to a `PersonCaller`.
+- `tests/approval/contact-changes.test.ts`: "has only these routes for contact changes, and no route that approves". The two routes are named as the only ones allowed.
+- `apps/api/src/approvals-app.test.ts`: "has no route to approve / reject / decide a request, for a key". `decide` stays as it was. `approve` and `reject` now say: a key gets `401 not_signed_in` on POST, is not looked up as a key, and gets `405` on any other method.
+- `apps/api/src/approvals.workers.test.ts`: "has no route that makes or decides a request, and a read key changes nothing". `approve` gives a key a refusal (`500` in this test, where no sign-in settings exist, and `not_signed_in` in a real Worker), and `405` for other methods. The request still waits.
+- The other approval tests (withdraw, draft, send, domain) failed at first because of where I put the new code and how I called core. I changed the code to fit them, and did not change those tests.
+
+**Open questions for Mridu**
+1. **Who may lift a pause?** Today it is an owner or an admin, as D-052 says. A pause that came from a complaint rate may need more care than one from an SES block. Should some reasons need the owner only?
+2. **No "undo" for a decision.** A decided request cannot be changed: a new request is needed. This is as built in D-098. Do you want a short time in which a person can change their mind?
+3. **A person decides alone.** There is no second person. A one-person account is the common case, so this is fine for the beta. A larger team might want two people for a broadcast.
+4. **No list of "waiting for me" with a count yet.** `GET /v1/approvals?status=pending` does it today, with a key. A person route for the list is not built, because the dashboard can use the key route only with a key. The dashboard needs read routes for a person. This is the next gap.
+
 ## D-139: Sign-in for people, with Better Auth
 
 **Date:** 2026-12-31

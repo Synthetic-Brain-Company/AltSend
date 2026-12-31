@@ -52,6 +52,7 @@ export {
   type ApprovalKind,
   type ApprovalRead,
   type ApprovalStatus,
+  approveApprovalAs,
   type DecideApprovalInput,
   type DecideApprovalResult,
   decideApprovalAs,
@@ -64,6 +65,7 @@ export {
   type OpenApprovalInput,
   type OpenApprovalResult,
   openApproval,
+  rejectApprovalAs,
   type UseApprovalInput,
   type UseApprovalResult,
   useApproval,
@@ -245,8 +247,10 @@ export {
   updateKeyControlsAs,
 } from "./key-control.js";
 export {
+  type LiftPauseByIdResult,
   type LiftStreamPauseInput,
   type LiftStreamPauseResult,
+  liftPauseAs,
   liftStreamPause,
 } from "./lift-stream-pause.js";
 export {
