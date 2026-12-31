@@ -1,6 +1,7 @@
 import { type Db, eq, messages } from "@altsend/db";
 import { type RecordEmailEventResult, recordEmailEvent } from "./record-email-event.js";
 import type { SesEventJob } from "./ses-event-job.js";
+import type { SoftBounceRule } from "./soft-bounce-rule.js";
 
 // SES gives us only our message ID. This finds the account that owns it, then saves the event
 // with `recordEmailEvent`, which checks again that the message is in that account (D-037).
@@ -11,6 +12,7 @@ import type { SesEventJob } from "./ses-event-job.js";
 export async function recordEmailEventByMessageId(
   db: Db,
   job: SesEventJob,
+  softBounceRule?: SoftBounceRule | null,
 ): Promise<RecordEmailEventResult> {
   const [owner] = await db
     .select({ accountId: messages.accountId })
@@ -32,5 +34,6 @@ export async function recordEmailEventByMessageId(
     type: job.type,
     sourceEventId: job.sourceEventId,
     occurredAt: new Date(job.occurredAt),
+    softBounceRule,
   });
 }

@@ -439,6 +439,13 @@ export {
 } from "./sender-control.js";
 export { parseSesEventJob, type SesEventJob } from "./ses-event-job.js";
 export {
+  MAX_SOFT_BOUNCE_LIMIT,
+  MAX_SOFT_BOUNCE_WINDOW_DAYS,
+  MIN_SOFT_BOUNCE_LIMIT,
+  readSoftBounceRule,
+  type SoftBounceRule,
+} from "./soft-bounce-rule.js";
+export {
   type SuppressAddressInput,
   type SuppressAddressResult,
   type SuppressionReason,

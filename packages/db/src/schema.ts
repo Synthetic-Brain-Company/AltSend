@@ -30,9 +30,11 @@ export const suppressionReason = pgEnum("suppression_reason", [
   "bounce",
   "complaint",
   "manual",
+  // Too many soft bounces in a row (D-135). It blocks marketing only.
+  "soft_bounce",
 ]);
-// What a suppression blocks. An unsubscribe blocks marketing only. A bounce or a complaint
-// blocks all mail. See D-016 and D-017.
+// What a suppression blocks. An unsubscribe or a run of soft bounces blocks marketing only. A
+// bounce or a complaint blocks all mail. See D-016, D-017 and D-135.
 export const suppressionScope = pgEnum("suppression_scope", ["all", "marketing"]);
 export const stream = pgEnum("stream", ["transactional", "marketing"]);
 export const messageStatus = pgEnum("message_status", [

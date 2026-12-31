@@ -2,6 +2,36 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-135: Blocking an address for marketing after a run of soft bounces
+
+**Date:** 2026-12-31
+**Status:** Proposed. Second of five pieces of the round "Pick next five" (D-134 to D-138). It is stacked on D-134. D-012 says that one soft bounce does not suppress. This adds the next step that D-012 left open: what to do with an address that keeps soft-bouncing.
+
+**Why.** A soft bounce means a delivery failed for now: a full mailbox, a server that is down. One is normal. A run of them, with no delivery in between, means the address is not working. If we keep mailing it, mailbox providers learn that we send to dead addresses, and our name gets worse for every customer.
+
+**What was built (migration 0039, two optional settings, no new package, no new route, no MCP tool)**
+- **A rule, off by default.** Two settings, `SOFT_BOUNCE_LIMIT` (2 to 100) and `SOFT_BOUNCE_WINDOW_DAYS` (1 to 365). Both or neither. The numbers are not in the code.
+- **What counts.** Soft bounces on **different emails** to the same contact, in the window, with **no delivery** to that contact after the first of them. The count is read from the stored events, never from a counter, so a repeat of the same news cannot count twice.
+- **What happens.** The address gets a suppression with the new reason `soft_bounce`. Its scope is **`marketing`**. The one writer of suppressions, `suppressAddress`, does it, and the log gets `address.suppressed` by the system, as for a hard bounce.
+- **When it is checked.** After the event is saved, so the event counts itself. A repeat of the same event checks again, so an event that was cut off half way still ends with the address blocked.
+- **A bad setting never holds back news.** The job that saves SES news reads the settings in a `try`. A half-set or bad value turns the rule off for that batch, and the log line has `softBounceSettingInvalid: true`. A hard bounce or a complaint in the same batch is still saved and blocked.
+- **Migration 0039:** one new value in the enum `suppression_reason`. Additive.
+- **API:** the value `soft_bounce` is now a possible `reason` in `GET /v1/suppressions` (the filter and the answer). Nothing is removed or renamed.
+
+**How it keeps the two promises**
+- **Transactional mail is never held.** The block has the scope `marketing`, and a transactional send looks only at scope `all`. A full mailbox cannot stop a password reset for good. The soft-bounce code is read by no send, queue or delivery code. A scan test checks both.
+- **Agents prepare, people approve.** The rule runs in the job that saves SES news. No key, agent or tool can start it, and it sends nothing.
+- **Personal data.** The log line has counts only, and the new log entry names the suppression by ID.
+
+**Old tests changed on purpose.** Two exact lists of the reasons of a suppression got `soft_bounce`, as an added row: `apps/api/src/list-suppressions-app.test.ts` and `packages/core/src/list-suppressions.db.test.ts`. No check was removed or loosened.
+
+**Open questions for Mridu**
+1. **Should the rule block all mail, as a hard bounce does?** I chose marketing only. There is no way to remove a block yet (CLAUDE.md, rule 4: nothing re-adds a suppressed address), so a block of all mail from a full mailbox would be for good.
+2. **What numbers?** I suggest 3 soft bounces within 7 days. Nothing is set until you set it.
+3. **Should a person see why?** The suppression list shows the reason `soft_bounce`. A "why" in words belongs in the dashboard.
+4. **Should an address that was blocked be freed again after some weeks?** Not built, because nothing re-adds or frees an address.
+5. **A late soft bounce** is checked against a window that ends at its own time. The next soft bounce catches any run that this one missed.
+
 ## D-134: A reply-to and tags on a transactional email
 
 **Date:** 2026-12-31

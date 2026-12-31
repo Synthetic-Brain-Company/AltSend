@@ -109,7 +109,7 @@ export const consent = z.strictObject({
 export const suppression = z.strictObject({
   id: z.string(),
   email: z.string(),
-  reason: z.enum(["unsubscribe", "bounce", "complaint", "manual"]),
+  reason: z.enum(["unsubscribe", "bounce", "complaint", "manual", "soft_bounce"]),
   scope: z.enum(["all", "marketing"]),
   createdAt: time,
 });

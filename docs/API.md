@@ -637,7 +637,7 @@ An address lands here when a person unsubscribes, an email to it bounces, it com
 |---|---|
 | `limit` | How many entries in a page: a whole number from 1 to 100. The default is 20. |
 | `cursor` | The `nextCursor` of the page before. Send it as it is. Leave it out for the first page. |
-| `reason` | Only entries with this reason: `unsubscribe`, `bounce`, `complaint` or `manual`. |
+| `reason` | Only entries with this reason: `unsubscribe`, `bounce`, `complaint`, `manual` or `soft_bounce` (D-135). |
 | `scope` | Only entries with this scope: `all` or `marketing`. |
 | `since` | Only entries made at or after this time. |
 | `until` | Only entries made before this time. |
@@ -661,7 +661,7 @@ A time is in UTC, to the second, with up to three digits after it: `2026-12-22T0
 }
 ```
 
-- `scope` says what the entry blocks. `marketing`: only marketing mail. An unsubscribe is `marketing`. `all`: all mail. A bounce, a complaint and a manual block are `all` (D-016).
+- `scope` says what the entry blocks. `marketing`: only marketing mail. An unsubscribe is `marketing`, and so is a `soft_bounce` (D-135). `all`: all mail. A bounce, a complaint and a manual block are `all` (D-016).
 - `email` is in lower case.
 - `nextCursor` is `null` on the last page.
 - Reading is not written to the activity log.
@@ -694,8 +694,8 @@ Reads one suppressed address of your account by its ID. Scope: `contacts:read` (
 }
 ```
 
-- `reason` is `unsubscribe`, `bounce`, `complaint` or `manual`.
-- `scope` is `marketing` for an unsubscribe, and `all` for the rest.
+- `reason` is `unsubscribe`, `bounce`, `complaint`, `manual` or `soft_bounce`. A `soft_bounce` is made by the soft-bounce rule (D-135), when it is on: too many soft bounces in a row.
+- `scope` is `marketing` for an unsubscribe and for a `soft_bounce`, and `all` for the rest.
 - Reading is not written to the activity log.
 
 **Errors**

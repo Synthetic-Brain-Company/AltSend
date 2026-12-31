@@ -9,6 +9,7 @@ import {
   messages,
 } from "@altsend/db";
 import type { ServiceError } from "./send-transactional.js";
+import { reachedSoftBounceLimit, type SoftBounceRule } from "./soft-bounce-rule.js";
 import { suppressAddress } from "./suppress-address.js";
 
 export type EmailEventType =
@@ -29,6 +30,9 @@ export type RecordEmailEventInput = {
   // The key the source gave this event. The same key twice in one account is one event.
   sourceEventId: string;
   occurredAt: Date;
+  // The soft-bounce rule (D-135), or null or missing when it is off. When a soft bounce makes a
+  // run long enough, the address is blocked for marketing mail.
+  softBounceRule?: SoftBounceRule | null | undefined;
 };
 
 export type RecordEmailEventResult =
@@ -65,6 +69,9 @@ const MAX_SOURCE_EVENT_ID_LENGTH = 200;
 // - A hard bounce or a complaint suppresses the address at once. A soft bounce does not
 //   (D-012). The suppression runs first and runs again on a repeat, so an event that
 //   was cut off half way still ends with the address suppressed.
+// - A run of soft bounces blocks marketing mail to the address, when the soft-bounce rule is on
+//   (D-135). It is checked after the event is saved, and again on a repeat of the same event, so
+//   an event that was cut off half way still ends with the address blocked.
 // - The message status only moves up (see STATUS_RANK). One case goes the other way: a reject
 //   moves an email that is still `queued` or `sent` to `failed`, with the failure code
 //   `ses_reject_event`. SES never rejects and delivers the same email, so nothing real is undone.
@@ -79,7 +86,7 @@ export async function recordEmailEvent(
   db: Db,
   input: RecordEmailEventInput,
 ): Promise<RecordEmailEventResult> {
-  const { accountId, messageId, type, sourceEventId, occurredAt } = input;
+  const { accountId, messageId, type, sourceEventId, occurredAt, softBounceRule } = input;
 
   if (
     sourceEventId.trim() === "" ||
@@ -98,7 +105,7 @@ export async function recordEmailEvent(
 
   // The recipient comes from our own contact row, never from the event.
   const [found] = await db
-    .select({ email: contacts.email })
+    .select({ email: contacts.email, contactId: contacts.id })
     .from(messages)
     .innerJoin(
       contacts,
@@ -127,7 +134,7 @@ export async function recordEmailEvent(
     if (!suppressed.ok) throw new Error("Suppression failed for a stored address.");
   }
 
-  return db.transaction(async (tx): Promise<RecordEmailEventResult> => {
+  const recorded = await db.transaction(async (tx): Promise<RecordEmailEventResult> => {
     const [created] = await tx
       .insert(emailEvents)
       .values({ accountId, messageId, type, sourceEventId, occurredAt })
@@ -187,4 +194,25 @@ export async function recordEmailEvent(
 
     return { ok: true, eventId: created.id, duplicate: false };
   });
+
+  // After the event is saved, so it counts itself. A repeat checks again: the first try may have
+  // stopped before this step.
+  if (recorded.ok && type === "soft_bounce" && softBounceRule) {
+    const reached = await reachedSoftBounceLimit(db, {
+      accountId,
+      contactId: found.contactId,
+      at: occurredAt,
+      rule: softBounceRule,
+    });
+    if (reached) {
+      const suppressed = await suppressAddress(db, {
+        accountId,
+        actor: { type: "system" },
+        email: found.email,
+        reason: "soft_bounce",
+      });
+      if (!suppressed.ok) throw new Error("Suppression failed for a stored address.");
+    }
+  }
+  return recorded;
 }
