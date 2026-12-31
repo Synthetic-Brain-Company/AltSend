@@ -65,6 +65,12 @@ export type PipelineSettings = {
   // (UTC). It is optional: when it is not set, there is no ceiling. The scheduled send job reads
   // it. A bad value stops that job before it starts anything.
   MARKETING_CEILING_PER_MONTH?: string;
+  // The soft-bounce rule (D-135): how many soft bounces in a row, within how many days, block an
+  // address for marketing mail. Both are optional, and both must be set to turn the rule on. The
+  // SES news job reads them. A bad value turns the rule off for that batch and is counted in the
+  // log, because a bad setting must never hold back a hard bounce or a complaint.
+  SOFT_BOUNCE_LIMIT?: string;
+  SOFT_BOUNCE_WINDOW_DAYS?: string;
 };
 
 type SettingName = keyof PipelineSettings;

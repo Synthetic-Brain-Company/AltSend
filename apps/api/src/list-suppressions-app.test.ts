@@ -295,7 +295,7 @@ describe("GET /v1/suppressions", () => {
     expect(fakes.lists[0]?.input).toEqual({ limit: Number(limit) });
   });
 
-  it.each(["unsubscribe", "bounce", "complaint", "manual"])(
+  it.each(["unsubscribe", "bounce", "complaint", "manual", "soft_bounce"])(
     "accepts the reason %s",
     async (reason) => {
       const fakes = makeFakes();

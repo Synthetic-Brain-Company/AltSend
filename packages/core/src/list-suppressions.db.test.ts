@@ -20,7 +20,7 @@ if (!connectionString) {
   );
 }
 
-type Reason = "unsubscribe" | "bounce" | "complaint" | "manual";
+type Reason = "unsubscribe" | "bounce" | "complaint" | "manual" | "soft_bounce";
 type Scope = "all" | "marketing";
 const MESSAGE = "This API key cannot read suppressions. Use a key with the contacts:read scope.";
 
@@ -222,6 +222,12 @@ describe("listSuppressionsAs", () => {
     const b2 = await addEntry(account, { reason: "bounce", at: "2026-12-22T09:00:00.000000Z" });
     const c1 = await addEntry(account, { reason: "complaint", at: "2026-12-23T09:00:00.000000Z" });
     const m1 = await addEntry(account, { reason: "manual", at: "2026-12-24T09:00:00.000000Z" });
+    const s1 = await addEntry(account, {
+      reason: "soft_bounce",
+      scope: "marketing",
+      at: "2026-12-25T09:00:00.000000Z",
+    });
+    expect(await readAll(account, 5, { reason: "soft_bounce" })).toEqual([s1.id]);
     expect(await readAll(account, 1, { reason: "bounce" })).toEqual([b2.id, b1.id]);
     expect(await readAll(account, 5, { reason: "unsubscribe" })).toEqual([u1.id]);
     expect(await readAll(account, 5, { reason: "complaint" })).toEqual([c1.id]);

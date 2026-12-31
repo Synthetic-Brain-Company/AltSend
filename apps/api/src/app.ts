@@ -734,7 +734,7 @@ export const listSuppressionsQuery = z.strictObject({
     .regex(/^\d{1,4}$/, "must be a whole number")
     .optional(),
   cursor: z.string().max(200).optional(),
-  reason: z.enum(["unsubscribe", "bounce", "complaint", "manual"]).optional(),
+  reason: z.enum(["unsubscribe", "bounce", "complaint", "manual", "soft_bounce"]).optional(),
   scope: z.enum(["all", "marketing"]).optional(),
   since: queryTime.optional(),
   until: queryTime.optional(),

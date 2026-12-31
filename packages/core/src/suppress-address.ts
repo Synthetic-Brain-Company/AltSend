@@ -2,15 +2,16 @@ import { activityLogEntries, and, contacts, type Db, eq, ne, suppressions } from
 import { normalizeEmail } from "./email.js";
 import type { Actor, ServiceError } from "./send-transactional.js";
 
-export type SuppressionReason = "unsubscribe" | "bounce" | "complaint" | "manual";
+export type SuppressionReason = "unsubscribe" | "bounce" | "complaint" | "manual" | "soft_bounce";
 
-// What each reason blocks. An unsubscribe blocks marketing only. A bounce, a complaint or a
-// manual entry blocks all mail. The reason picks the scope, so a caller cannot get it wrong.
+// What each reason blocks. An unsubscribe or a run of soft bounces (D-135) blocks marketing only.
+// A bounce, a complaint or a manual entry blocks all mail. The reason picks the scope, so a caller cannot get it wrong.
 const SCOPE_BY_REASON = {
   unsubscribe: "marketing",
   bounce: "all",
   complaint: "all",
   manual: "all",
+  soft_bounce: "marketing",
 } as const satisfies Record<SuppressionReason, "all" | "marketing">;
 
 export type SuppressAddressInput = {

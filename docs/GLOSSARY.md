@@ -49,7 +49,8 @@
 | Tag | A short word that a sender puts on a transactional email to group it, such as `receipt` (D-134). At most 5 on one email. Case matters. Find emails with `GET /v1/emails?tag=`. It is not a place for personal data. |
 | Stream | A separate path for one kind of mail: transactional or marketing. Each has its own queue and its own auto-pause. |
 | Template | A saved subject and words, with placeholders, to use again (D-125). ID prefix `tpl_`. A send or a draft copies its words. A change to a template never changes an email or a draft that was made from it before. |
-| Suppression | A block on one address after an unsubscribe, bounce or complaint. Nothing re-adds a suppressed address. ID prefix `sup_`. Its scope says what it blocks (see Suppression scope). |
+| Suppression | A block on one address after an unsubscribe, bounce, complaint or a run of soft bounces. Nothing re-adds a suppressed address. ID prefix `sup_`. Its scope says what it blocks (see Suppression scope). |
 | Manual block | A suppression that a key made by hand, with `POST /v1/suppressions` (D-108). Its reason is `manual` and it blocks all mail. No route removes it. |
-| Suppression scope | What a suppression blocks. `marketing` (from an unsubscribe) blocks marketing mail only. `all` (from a bounce, a complaint or a manual entry) blocks all mail. |
+| Soft-bounce rule | A safeguard that is off until two settings are set (D-135). After `SOFT_BOUNCE_LIMIT` soft bounces on different emails to one address, within `SOFT_BOUNCE_WINDOW_DAYS` days and with no delivery in between, the address is blocked for marketing mail (reason `soft_bounce`). It never holds a transactional email. |
+| Suppression scope | What a suppression blocks. `marketing` (from an unsubscribe or a run of soft bounces) blocks marketing mail only. `all` (from a bounce, a complaint or a manual entry) blocks all mail. |
 | Transactional | Mail a person triggers by an action, such as a password reset. Never held by billing limits or marketing safeguards. |

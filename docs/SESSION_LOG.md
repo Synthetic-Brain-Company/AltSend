@@ -4,6 +4,25 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 135: Soft-bounce rule (branch `feat/soft-bounce-suppression`)
+
+**Date:** 2026-12-31
+**Scope:** Piece 2 of "Pick next five." (D-134 to D-138). Stacked on piece 1 (session 134).
+**Done:**
+- `packages/db`: migration 0039 adds the value `soft_bounce` to `suppression_reason` (additive).
+- `packages/core`: `soft-bounce-rule.ts` (the settings reader and the count), `recordEmailEvent` runs the rule after a soft bounce is saved, `suppressAddress` knows the new reason and its scope `marketing`.
+- `apps/pipeline`: the SES news job reads `SOFT_BOUNCE_LIMIT` and `SOFT_BOUNCE_WINDOW_DAYS`. A bad value turns the rule off for the batch and is counted in the log.
+- `apps/api`: `soft_bounce` is a reason in `GET /v1/suppressions` and in the contract.
+- Docs: `docs/API.md`, `docs/DEPLOYMENT.md`, `docs/GLOSSARY.md`, D-135, the roadmap.
+- Tests: reader (unit, 27), rule (database, 16), pipeline in the Workers runtime (10), a scan test (8), and two exact reason lists got one row.
+
+**Packages:** none. **Migrations:** 0039, additive. **Workflow files:** none. **API changes:** one new value of `reason`. Additive.
+**Decisions:** D-135 (Proposed).
+**Not done:** blocking all mail, freeing an address, a dashboard view.
+**Mridu must do:** answer the open questions in D-135. Set the two settings when you want the rule on.
+
+---
+
 ## Session 134: A reply-to and tags on emails (branch `feat/email-options`)
 
 **Date:** 2026-12-31

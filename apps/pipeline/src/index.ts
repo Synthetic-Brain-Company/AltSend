@@ -12,6 +12,7 @@ import {
   findStaleQueuedMessages,
   markMessagesQueued,
   readMarketingCeiling,
+  readSoftBounceRule,
   recheckPendingDomains,
   recordEmailEventByMessageId,
   releaseDueBroadcasts,
@@ -76,10 +77,19 @@ async function saveSesEvents(
   if (typeof connectionString !== "string" || connectionString === "") {
     throw new Error("The HYPERDRIVE binding is not set. Add it in the Worker settings and retry.");
   }
+  // The soft-bounce rule is read here and never throws: a bad setting must not hold back a hard
+  // bounce or a complaint in the same batch. A bad value turns the rule off and is counted.
+  let softBounceRule: ReturnType<typeof readSoftBounceRule> = null;
+  let softBounceSettingInvalid = false;
+  try {
+    softBounceRule = readSoftBounceRule(env.SOFT_BOUNCE_LIMIT, env.SOFT_BOUNCE_WINDOW_DAYS);
+  } catch {
+    softBounceSettingInvalid = true;
+  }
   const { db, close } = createDb(connectionString);
   try {
     const summary = await handleEventBatch(batch.messages, {
-      record: (job) => recordEmailEventByMessageId(db, job),
+      record: (job) => recordEmailEventByMessageId(db, job, softBounceRule),
     });
     // Counts only. Nothing here names a message, an account or an address.
     console.log(
@@ -87,6 +97,7 @@ async function saveSesEvents(
         event: "ses_events_batch",
         ...summary,
         ...(deadLetter ? { deadLetter: true } : {}),
+        ...(softBounceSettingInvalid ? { softBounceSettingInvalid: true } : {}),
       }),
     );
   } finally {

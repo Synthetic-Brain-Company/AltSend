@@ -11,7 +11,7 @@ const SUPPRESSION_ID = /^sup_[0-9A-Za-z]{24}$/;
 export type SuppressionRead = {
   id: string;
   email: string;
-  reason: "unsubscribe" | "bounce" | "complaint" | "manual";
+  reason: "unsubscribe" | "bounce" | "complaint" | "manual" | "soft_bounce";
   scope: "all" | "marketing";
   createdAt: Date;
 };
