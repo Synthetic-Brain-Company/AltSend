@@ -137,6 +137,7 @@ function makeFakes(
     deleteContact: never("delete a contact"),
     deleteTemplate: never("delete a template"),
     deleteSegment: never("delete a segment"),
+    mergeContacts: never("merge contacts"),
     pullBackSendTime: never("pull back a send time"),
     get: never("read an email"),
     list: never("list emails"),

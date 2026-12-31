@@ -61,6 +61,7 @@ import {
   listSendersAs,
   listSuppressionsAs,
   listTemplatesAs,
+  mergeContactsAs,
   pauseKeyAs,
   previewBroadcastAs,
   pullBackSendTimeAs,
@@ -207,6 +208,7 @@ export default {
       unsubscribeContacts: (caller, input) => unsubscribeContactsAs(db, caller, input),
       importContacts: (caller, input) => importContactsAs(db, caller, input),
       deleteContact: (caller, input) => deleteContactAs(db, caller, input),
+      mergeContacts: (caller, input) => mergeContactsAs(db, caller, input),
       getUsage: async (caller, input) => {
         // The scope is checked first, so a bad setting never shows to a key that may not ask.
         if (!caller.scopes.includes("usage:read"))

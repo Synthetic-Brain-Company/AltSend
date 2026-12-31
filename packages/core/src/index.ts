@@ -154,6 +154,8 @@ export {
   type ImportContactsResult,
   importContactsAs,
   MAX_IMPORT_CONTACTS,
+  type MergeContactsResult,
+  mergeContactsAs,
 } from "./contact-changes.js";
 export {
   type CheckedDetails,

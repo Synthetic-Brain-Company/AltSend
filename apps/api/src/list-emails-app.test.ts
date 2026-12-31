@@ -103,6 +103,9 @@ function makeFakes(options: { caller?: KeyCaller; list?: AppDeps["list"] } = {})
     pullBackSendTime: async () => {
       throw new Error("The route should not call pullBackSendTime.");
     },
+    mergeContacts: async () => {
+      throw new Error("The route should not call mergeContacts.");
+    },
     deleteSegment: async () => {
       throw new Error("The route should not call deleteSegment.");
     },

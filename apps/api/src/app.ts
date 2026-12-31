@@ -84,6 +84,7 @@ import type {
   ListSuppressionsInput,
   ListSuppressionsResult,
   ListTemplatesResult,
+  MergeContactsResult,
   PreviewBroadcastResult,
   ReadActivityInput,
   ReadActivityResult,
@@ -303,6 +304,10 @@ export type AppDeps = {
   ) => Promise<UnsubscribeContactResult>;
   importContacts: (caller: KeyCaller, input: ImportContactsInput) => Promise<ImportContactsResult>;
   deleteContact: (caller: KeyCaller, input: { contactId: string }) => Promise<DeleteContactResult>;
+  mergeContacts: (
+    caller: KeyCaller,
+    input: { contactId: string; intoId: string },
+  ) => Promise<MergeContactsResult>;
 };
 
 // The body of POST /v1/emails. Unknown fields are refused, so a typo is not ignored in silence.
@@ -439,6 +444,9 @@ export const listNameSchema = z.strictObject({ name: z.string() });
 
 // The body of POST /v1/lists/{id}/contacts. Core checks the count and the IDs.
 export const addListContactsSchema = z.strictObject({ contactIds: z.array(z.string()) });
+
+// The body of POST /v1/contacts/{id}/merge (D-133): the contact that stays. Core checks the ID.
+export const mergeContactsSchema = z.strictObject({ into: z.string() });
 
 // The details of a contact (D-124). `null` removes one. Core checks the lengths and the names.
 const contactDetailsShape = {
@@ -1570,6 +1578,61 @@ export function createApp(deps: AppDeps) {
       return c.json({ id, approval: { id: removed.approvalId, status: "pending" } }, 202);
     }
     return c.json({ id, deleted: true }, 200);
+  });
+
+  // Merges one contact into another (D-133). A person approves it first.
+  app.post("/v1/contacts/:id/merge", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    for (const scope of ["contacts:write", "contacts:delete"] as const) {
+      if (!auth.caller.scopes.includes(scope)) {
+        return reply(c, {
+          code: "missing_scope",
+          message: `This API key cannot merge contacts. Use a key with the ${scope} scope.`,
+        });
+      }
+    }
+    const id = c.req.param("id");
+    if (!CONTACT_ID.test(id)) {
+      return reply(c, {
+        code: "contact_not_found",
+        message: "No contact with this ID. Check the ID and try again.",
+        field: "id",
+      });
+    }
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      mergeContactsSchema,
+      "The request body is too big. Send only the ID of the contact to keep.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const merged = await deps.mergeContacts(auth.caller, { contactId: id, intoId: body.data.into });
+    if (!merged.ok) return reply(c, merged.error);
+    if (merged.outcome === "approval_pending") {
+      return c.json(
+        { id, into: merged.intoId, approval: { id: merged.approvalId, status: "pending" } },
+        202,
+      );
+    }
+    return c.json(
+      {
+        id,
+        into: merged.intoId,
+        merged: true,
+        listsMoved: merged.listsMoved,
+        detailsFilled: merged.detailsFilled,
+      },
+      200,
+    );
+  });
+
+  app.all("/v1/contacts/:id/merge", (c) => {
+    c.header("Allow", "POST");
+    return reply(c, {
+      code: "method_not_allowed",
+      message: "Use POST for this route.",
+    });
   });
 
   app.get("/v1/contacts/:id/consents", async (c) => {

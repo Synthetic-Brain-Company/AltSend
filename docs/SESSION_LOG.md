@@ -4,6 +4,24 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 133: Merging two contacts (branch `feat/contact-merge`)
+
+**Date:** 2026-12-31
+**Scope:** Piece 5 of "Pick next five." (D-129 to D-133). Stacked on piece 4 (session 132).
+**Done:**
+- `packages/core`: `mergeContactsAs` in `contact-changes.ts`, with the approval kind `merge_data` for one pair. New error code `invalid_merge`.
+- `apps/api`: `POST /v1/contacts/{id}/merge`, the contract entry, and the answers.
+- Docs: `docs/API.md`, `docs/GLOSSARY.md`, D-133, the roadmap.
+- Tests: core database tests (24), route tests (10), a scan test for the approval (10), and the contract test.
+- One exact list changed on purpose: the routes that change contacts in `tests/approval/contact-changes.test.ts`.
+
+**Packages:** none. **Migrations:** none. **Workflow files:** none. **API changes:** one new route, additive.
+**Decisions:** D-133 (Proposed).
+**Not done:** merging a contact that has emails or an opt-in, merging many pairs, an MCP tool.
+**Mridu must do:** answer the open questions in D-133.
+
+---
+
 ## Session 132: The marketing warm-up schedule (branch `feat/warmup-schedule`)
 
 **Date:** 2026-12-31

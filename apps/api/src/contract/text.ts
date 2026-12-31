@@ -110,6 +110,10 @@ export const ERROR_TEXT: Record<ApiErrorCode, readonly [string, string]> = {
     "This contact has history that must be kept.",
     "Keep the contact. Unsubscribe it if needed.",
   ],
+  invalid_merge: [
+    "A contact cannot be merged into itself.",
+    "Send the ID of a different contact in `into`.",
+  ],
   invalid_broadcast: ["A value of the broadcast is not valid.", "Fix the part that `field` names."],
   broadcast_not_found: ["No broadcast with this ID in your account.", "Check the ID."],
   broadcast_not_draft: ["The broadcast is not a draft any more.", "Copy it into a new draft."],

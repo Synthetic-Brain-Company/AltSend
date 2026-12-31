@@ -2,6 +2,43 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-133: Merging two contacts, through the approval gate
+
+**Date:** 2026-12-31
+**Status:** Proposed. Fifth of five pieces of the round "Pick next five" (D-129 to D-133). It is stacked on D-132. It uses the approval kind `merge_data`, which the gate has had since D-098 and nothing used. CLAUDE.md, rule 2, says that "deleting or merging data" goes through the one approval gate.
+
+**Why.** Imports make duplicates: the same person with two addresses, or an address with a typo. A key could add a contact and delete one, but could not fold two into one.
+
+**What was built (no migration, no new scope, no new package, no MCP tool)**
+- **One route:** `POST /v1/contacts/{id}/merge` with `{ "into": "ctc_..." }`. `{id}` goes away, `into` stays. Needs **both** `contacts:write` and `contacts:delete`, so no new scope. The contract has 84 routes now.
+- **A person approves first.** The first call saves a `merge_data` request and changes nothing. After a person approved, the same call merges, once. The approval is for **one pair in one direction**: its subject is `{contactId}.{intoId}`.
+- **What moves:** the lists of the contact that goes, and its first name, last name and fields where the kept contact has none. The kept contact always wins. The write is `applyDetails` (D-124), which locks the row.
+- **The contact that goes is deleted**, with its list links. A suppression is never touched.
+- **The status of the kept contact is never changed.**
+- **Only a contact with no emails and no stored opt-in can go** (`contact_has_history`), the same rule as the delete (D-102).
+- **Checked before anyone is asked, and again inside the transaction:** both contacts exist in the account, they are different, the one that goes has no history, and the merged contact has at most 20 fields. A rollback gives the approval back.
+- **The log** gets `contact.merged` (the kept contact), `contact.merged_away` (the one that went), and `contact.updated` when a detail was filled. No address and no name.
+
+**Why an opt-in is not moved.** A stored opt-in is proof that one address agreed to marketing mail. If it moved to another address, marketing could go to a person who never agreed. That breaks rule 4. So a contact that has an opt-in cannot go. This keeps the merge small, and it also means a merge can never make an address reachable that was not.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** A key can only ask. A scan test checks that the request is opened in one place, that every write is after the approval is used, and that the approval is for the pair. No route, tool or agent approves.
+- **Transactional mail is never held.** A merge holds, delays or blocks no send. It moves no email, opt-in or suppression.
+
+**Old tests changed on purpose.** One exact list: `tests/approval/contact-changes.test.ts` lists the routes that change contacts, and it now has `POST /v1/contacts/:id/merge` (with a comment). The count of checks is the same. The scan test of contact details (`tests/safeguards/contact-details.test.ts`) says that a detail is written only in `contact-update.ts`, so the merge calls `applyDetails` there and writes none itself.
+
+**Not done**
+- **A contact with emails or an opt-in cannot be merged.** This is the common case for real duplicates. Moving the emails of the old address (they are the record of what we sent) and an opt-in is a bigger decision, see the questions.
+- No merge of many pairs in one call.
+- No MCP tool. A new tool needs its own decision.
+- A transactional send to the address of the contact that goes, at the very moment of the merge, may fail once. The delete (D-102) has the same gap. A later send makes a new contact.
+
+**Open questions for Mridu** (the default is built)
+1. **Should a contact with history be mergeable?** Default: no. The choices: (a) keep it so, (b) move the emails (the contact link of each email, which the count of active contacts reads) but never the opt-in, (c) also move the opt-in with a note that it was for the old address, which I advise against.
+2. **If the contact that goes was unsubscribed,** should the kept contact become unsubscribed too? Default: no, because the unsubscribe is for the old address, and its suppression stays.
+3. **Should the log hold both IDs in one entry?** Default: two entries, one for each contact, so each contact has its own history.
+4. **Who may approve?** Same as every approval (an owner or an admin). Sign-in is not built yet, so approval is only tested.
+
 ## D-132: A warm-up schedule for marketing, by day
 
 **Date:** 2026-12-31

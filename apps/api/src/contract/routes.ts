@@ -34,6 +34,7 @@ import {
   listSendersQuery,
   listSuppressionsQuery,
   listTemplatesQuery,
+  mergeContactsSchema,
   readActivityQuery,
   renameSenderSchema,
   rotateKeySchema,
@@ -88,6 +89,24 @@ const waiting = made({ id, status: z.literal("pending") });
 const deletedOrWaiting: Answer[] = [
   { status: 200, body: made({ id, deleted: z.literal(true) }), when: "It was deleted." },
   { status: 202, body: made({ id, approval: waiting }), when: "A person must approve it first." },
+];
+const mergedOrWaiting: Answer[] = [
+  {
+    status: 200,
+    body: made({
+      id,
+      into: id,
+      merged: z.literal(true),
+      listsMoved: z.int(),
+      detailsFilled: z.boolean(),
+    }),
+    when: "They were merged.",
+  },
+  {
+    status: 202,
+    body: made({ id, into: id, approval: waiting }),
+    when: "A person must approve it first.",
+  },
 ];
 const withCreated = (shape: z.ZodRawShape) => made({ ...shape, created: z.boolean() });
 const withChanged = (shape: z.ZodRawShape) => made({ ...shape, changed: z.boolean() });
@@ -258,6 +277,23 @@ export const ROUTES: readonly ContractRoute[] = [
     dailyLimit: true,
     answers: deletedOrWaiting,
     errors: ["contact_not_found", "contact_has_history", "approval_required"],
+  },
+  {
+    method: "post",
+    path: "/v1/contacts/{id}/merge",
+    summary: "Merge one contact into another. A person approves it first.",
+    deps: "mergeContacts",
+    scopes: ["contacts:write", "contacts:delete"],
+    body: mergeContactsSchema,
+    dailyLimit: true,
+    answers: mergedOrWaiting,
+    errors: [
+      "contact_not_found",
+      "invalid_merge",
+      "invalid_attributes",
+      "contact_has_history",
+      "approval_required",
+    ],
   },
   {
     method: "get",

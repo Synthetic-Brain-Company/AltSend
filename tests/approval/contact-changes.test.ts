@@ -115,6 +115,9 @@ describe("a big import and a delete of a contact need a person", () => {
       // status and no consent, and it approves nothing.
       "PATCH /v1/contacts/:id",
       "POST /v1/contacts",
+      // D-133: a key asks to merge one contact into another. It asks, and a person approves
+      // (`merge_data`). The route approves nothing.
+      "POST /v1/contacts/:id/merge",
       "POST /v1/contacts/:id/unsubscribe",
       "POST /v1/contacts/import",
       "POST /v1/contacts/unsubscribe",

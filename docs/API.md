@@ -2848,6 +2848,63 @@ Deletes a contact (D-102). Scope: `contacts:delete`. **Deleting data needs a per
 | 429 | `key_limit_reached` | The key used its daily limit (D-100). |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
 
+## `POST /v1/contacts/{id}/merge`
+
+Merges one contact into another (D-133). `{id}` is the contact that **goes away**. The `into` field in the body is the contact that **stays**. Scopes: **both** `contacts:write` and `contacts:delete`, because one contact is erased. **A merge needs a person to approve it first** (D-098, the kind is `merge_data`). The first call saves the request and answers `202`. It changes nothing. After a person approved it, **send the same call again** and the contacts are merged, once.
+
+**Body** (JSON object). A field that is not in this list is refused.
+
+| Field | Type | Notes |
+|---|---|---|
+| `into` | string | Required. The ID of the contact that stays. It must be a different contact of your account. |
+
+**Answer: `202 Accepted`** when a person has to approve.
+
+```json
+{ "id": "ctc_...", "into": "ctc_...", "approval": { "id": "apr_...", "status": "pending" } }
+```
+
+**Answer: `200 OK`** when they were merged.
+
+```json
+{ "id": "ctc_...", "into": "ctc_...", "merged": true, "listsMoved": 2, "detailsFilled": true }
+```
+
+`listsMoved` is how many lists the kept contact joined. A list that both were on is not counted. `detailsFilled` is `true` when the kept contact got a name or a field. Asking again after that gives `404 contact_not_found`.
+
+**What the merge does**
+- The kept contact **joins the lists** of the contact that goes.
+- The kept contact gets the **first name, the last name and the fields** that it does not have. **The kept contact always wins**: a value that it has is never replaced. The activity log gets `contact.updated` for it when something was filled.
+- The contact that goes is **deleted**, with its list links.
+- The **subscription status of the kept contact is never changed.**
+- **A suppression is never touched.** The address that went stays blocked, as after a delete.
+
+**What can be merged.** The contact that goes must have **no emails and no stored opt-in**, as for a delete. A stored opt-in is for one address. Moving it to another address would let us email a person who never agreed. So a contact that has emails or an opt-in is kept: the answer is `409 contact_has_history`, and no request is saved. The contact that stays may have any history.
+
+- The approval is for this one pair, in this direction. An approval to merge A into B does not work for A into C, or for B into A. An approval to delete A does not work either.
+- If an email or an opt-in appears after the approval and before the merge, the call answers `409 contact_has_history` and the approval stays good.
+- If the merged contact would have more than 20 fields, the call answers `400 invalid_attributes` before it asks anyone. Two contacts with the same field name count it once.
+- A key in the approval mode `blocked` (D-100) cannot ask. It gets `409 approval_required`.
+- The activity log gets `contact.merged` (with the ID of the kept contact) and `contact.merged_away` (with the ID of the contact that went), and never an address or a name.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `invalid_request` | The body is not a JSON object with `into` as a string. |
+| 400 | `invalid_merge` | `into` is the same contact as `{id}`. The `field` is `into`. |
+| 400 | `invalid_attributes` | The merged contact would have more than 20 fields. The `field` is `into`. |
+| 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
+| 403 | `key_paused` | The key is paused. |
+| 403 | `missing_scope` | The key lacks `contacts:write` or `contacts:delete`. The message names the missing one. This is checked before the ID and the body. |
+| 404 | `contact_not_found` | No contact with this ID in your account. The `field` is `id` for the contact that goes, and `into` for the contact that stays. A contact of another account, and an ID that cannot be one of ours, get the same answer. |
+| 405 | `method_not_allowed` | The route takes `POST` only. |
+| 409 | `contact_has_history` | The contact that goes has emails or a stored opt-in. |
+| 409 | `approval_required` | The key is in the mode `blocked` and may not ask a person. |
+| 413 | `request_too_large` | The body is too big. |
+| 429 | `key_limit_reached` | The key used its daily limit (D-100). |
+| 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
 ## `POST /v1/contacts`
 
 Adds a contact, or finds the one you already have (D-056). Scope: `contacts:write`. Recording that a person agreed to marketing mail needs a second scope, `contacts:subscribe`.

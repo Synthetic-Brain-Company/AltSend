@@ -112,6 +112,7 @@ function makeFakes(
     deleteList: never("deleteList"),
     deleteTemplate: never("deleteTemplate"),
     pullBackSendTime: never("pullBackSendTime"),
+    mergeContacts: never("mergeContacts"),
     deleteSegment: never("deleteSegment"),
     addListContacts: never("addListContacts"),
     removeListContact: never("removeListContact"),
