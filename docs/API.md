@@ -2721,13 +2721,20 @@ Shows what happened to the emails of one broadcast. Scope: `broadcasts:read` (D-
   "failures": [
     { "code": "recipient_suppressed", "count": 30 },
     { "code": "recipient_not_subscribed", "count": 8 }
-  ]
+  ],
+  "engagement": {
+    "opened": 410,
+    "clicked": 95,
+    "likelyMachineOpened": 230,
+    "likelyMachineClicked": 12
+  }
 }
 ```
 
 - `recipients` is every email that the send saved. It is the sum of the six counts. A draft has `0`.
 - `queued`: not handed to SES yet. `sent`: SES took the email and nothing more is known yet. `delivered`, `bounced` and `complained` come from the news that SES sends back (D-037). `failed`: we did not send it. The counts move as news arrives, so read the route again later.
 - `failures` lists why the failed emails failed, the most common first. A code never holds an address or a word of the email.
+- `engagement` says what people did with the emails (D-142). Each number counts **emails**, not events: an email that was opened five times counts once. `opened` and `clicked` count emails with at least one open or click that looks like a person. `likelyMachineOpened` and `likelyMachineClicked` count emails with at least one that looks like a program, such as a link scanner or a mail privacy proxy (D-136). A program never counts in `opened` or `clicked`, and nothing bills or acts on it. An email that has both kinds counts in both. All four are `0` when tracking is off (`TRACKING_ENABLED`) or nobody opened or clicked anything. The field is new. A program that does not know it can ignore it.
 - **`status` `sent` does not mean that every email arrived.** The broadcast turns from `sending` to `sent` when no email of it is still `queued`: each one was handed to SES, or it failed. A later bounce or complaint changes the email and the counts, and never the status of the broadcast. A broadcast whose emails are held, for example by a pause of the marketing stream, stays `sending`.
 
 **Errors**

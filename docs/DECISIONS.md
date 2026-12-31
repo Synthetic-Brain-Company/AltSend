@@ -2,6 +2,28 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-142: Opens and clicks in the results of a broadcast
+
+**Date:** 2026-12-31
+**Status:** Proposed. Second of five pieces of the round D-141 to D-145. No new package, no migration, no new setting.
+
+**Why.** The results of a broadcast showed the six states of its emails, but not what people did with them. Tracking has stored `opened` and `clicked` events since D-136, and `GET /v1/events` can search them, but nothing counted them for a broadcast.
+
+**What was built**
+- `GET /v1/broadcasts/{id}/results` has a new field `engagement` with four numbers: `opened`, `clicked`, `likelyMachineOpened` and `likelyMachineClicked`. The field is new and the route is the same, so this is additive (CLAUDE.md, rule 8).
+- Each number counts distinct emails, not events. A repeat open is one open.
+- What looks like a program (D-136) is counted apart and never in `opened` or `clicked`. An email with both kinds counts in both.
+- One more query, in the account of the key, joined to the emails of the broadcast. It needs no new scope: `broadcasts:read` is enough, as for the other numbers.
+- The query lives in `packages/core/src/record-engagement.ts` (`countBroadcastEngagement`), the one file of core that knows about opens and clicks, so the scan tests of D-136 hold without a change. The results code calls it and names no open or click itself.
+
+**Why not in `GET /v1/stats`.** Stats leave out opens and clicks on purpose (D-136, so nothing bills or acts on them). To add them there would change the shape of every nested answer (day, stream) and many exact tests. It is left for a decision.
+
+**Old tests changed on purpose.** Three tests that list the whole answer exactly got the new `engagement` item with zeros, and a comment: two in `packages/core/src/broadcast-results.db.test.ts` and one in `apps/api/src/broadcast-results.workers.test.ts`. The fake answer in `apps/api/src/broadcast-results-app.test.ts` has the new field, because its type needs it. No check was removed or loosened.
+
+**Open questions for Mridu**
+1. Should `GET /v1/stats` also count opens and clicks, apart from the news of SES? It would change many answers.
+2. Should a rate (opened divided by delivered) be in the answer? Now it is not: the numbers are enough to work it out, and a rate needs a rule for the programs.
+
 ## D-141: A signed-in person may read with the cookie
 
 **Date:** 2026-12-31

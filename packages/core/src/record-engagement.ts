@@ -1,4 +1,4 @@
-import { type Db, emailEvents, eq, messages } from "@altsend/db";
+import { and, countDistinct, type Db, emailEvents, eq, inArray, messages } from "@altsend/db";
 import { isLikelyMachine, type MachineActivityConfig } from "@altsend/safeguards";
 import type { ServiceError } from "./send-transactional.js";
 
@@ -84,4 +84,52 @@ export async function recordEngagement(
     .onConflictDoNothing()
     .returning({ id: emailEvents.id });
   return { ok: true, recorded: created.length > 0, likelyMachine };
+}
+
+// What people did with the emails of one broadcast (D-142). Each number counts distinct emails, not
+// events: an email that was opened five times counts once. An open or a click that looks like a
+// program is counted apart and never in `opened` or `clicked`. An email that has both kinds counts
+// in both. All four are 0 when tracking is off or nobody opened anything.
+//
+// It only reads. The account is in every part of the query, and the link between an event and its
+// email goes through the account on both sides, as the table does. The log is not written.
+export type BroadcastEngagement = {
+  opened: number;
+  clicked: number;
+  likelyMachineOpened: number;
+  likelyMachineClicked: number;
+};
+
+export async function countBroadcastEngagement(
+  db: Db,
+  input: { accountId: string; broadcastId: string },
+): Promise<BroadcastEngagement> {
+  const rows = await db
+    .select({
+      type: emailEvents.type,
+      machine: emailEvents.likelyMachine,
+      emails: countDistinct(emailEvents.messageId),
+    })
+    .from(emailEvents)
+    .innerJoin(
+      messages,
+      and(eq(messages.accountId, emailEvents.accountId), eq(messages.id, emailEvents.messageId)),
+    )
+    .where(
+      and(
+        eq(emailEvents.accountId, input.accountId),
+        eq(messages.broadcastId, input.broadcastId),
+        inArray(emailEvents.type, ["opened", "clicked"]),
+      ),
+    )
+    .groupBy(emailEvents.type, emailEvents.likelyMachine);
+  const engagement = { opened: 0, clicked: 0, likelyMachineOpened: 0, likelyMachineClicked: 0 };
+  for (const row of rows) {
+    if (row.type === "opened") {
+      engagement[row.machine ? "likelyMachineOpened" : "opened"] = row.emails;
+    } else if (row.type === "clicked") {
+      engagement[row.machine ? "likelyMachineClicked" : "clicked"] = row.emails;
+    }
+  }
+  return engagement;
 }

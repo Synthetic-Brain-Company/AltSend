@@ -14192,9 +14192,32 @@
                         },
                         "required": ["code", "count"]
                       }
+                    },
+                    "engagement": {
+                      "type": "object",
+                      "properties": {
+                        "opened": {
+                          "type": "integer"
+                        },
+                        "clicked": {
+                          "type": "integer"
+                        },
+                        "likelyMachineOpened": {
+                          "type": "integer"
+                        },
+                        "likelyMachineClicked": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "opened",
+                        "clicked",
+                        "likelyMachineOpened",
+                        "likelyMachineClicked"
+                      ]
                     }
                   },
-                  "required": ["id", "status", "recipients", "counts", "failures"]
+                  "required": ["id", "status", "recipients", "counts", "failures", "engagement"]
                 }
               }
             }

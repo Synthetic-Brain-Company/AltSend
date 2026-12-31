@@ -4,6 +4,19 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 142: Opens and clicks in the results of a broadcast (branch `feat/broadcast-engagement`)
+
+**Date:** 2026-12-31
+**Scope:** Piece 2 of the round D-141 to D-145. Stacked on piece 1 (session 141). No new package, no migration, no setting.
+**Done:**
+- `GET /v1/broadcasts/{id}/results` has a new field `engagement`: `opened`, `clicked`, `likelyMachineOpened`, `likelyMachineClicked`. It counts emails, not events, and keeps programs apart (D-136).
+- Contract table, bundle, API.md, roadmap.
+- Tests: 6 new tests with a real database. Three old tests that list the answer exactly got the new item (named in D-142 and in the PR).
+**Not done / open:** stats still leave out opens and clicks. See the open questions in D-142.
+**Next:** D-143.
+
+---
+
 ## Session 141: A signed-in person may read (branch `feat/person-reads`)
 
 **Date:** 2026-12-31

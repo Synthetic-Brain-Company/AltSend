@@ -303,6 +303,12 @@ export const broadcastResults = z.strictObject({
     count,
   ),
   failures: z.array(z.strictObject({ code: z.string(), count })),
+  engagement: z.strictObject({
+    opened: count,
+    clicked: count,
+    likelyMachineOpened: count,
+    likelyMachineClicked: count,
+  }),
 });
 
 export const broadcastPreview = z.strictObject({
