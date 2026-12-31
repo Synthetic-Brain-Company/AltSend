@@ -183,6 +183,21 @@ describe("sign-in in the Worker", () => {
     expect(cookieOf(wrong.headers)).toBe("");
   });
 
+  it("lets a signed-in person read their own account and approvals with the cookie only (D-141)", async () => {
+    const { response, cookie } = await signUp("reads");
+    expect(response.status, response.text).toBe(200);
+    const me = json((await call("/v1/me", { headers: { cookie } })).text);
+    const account = await call("/v1/account", { headers: { cookie } });
+    expect(account.status, account.text).toBe(200);
+    expect(json(account.text).id).toBe(me.accountId);
+    const approvals = await call("/v1/approvals", { headers: { cookie } });
+    expect(approvals.status, approvals.text).toBe(200);
+    // The route that is for a key only does not take the cookie.
+    const limits = await call("/v1/account/limits", { headers: { cookie } });
+    expect(limits.status, limits.text).toBe(401);
+    expect(json(limits.text).error).toMatchObject({ code: "invalid_key" });
+  });
+
   it("refuses GET /v1/me with no cookie, with a bad cookie, and with an API key", async () => {
     for (const headers of [
       {},

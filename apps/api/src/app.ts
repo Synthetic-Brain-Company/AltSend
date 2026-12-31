@@ -115,9 +115,12 @@ import type {
   VerifyDomainResult,
   WithdrawApprovalResult,
 } from "@altsend/core";
+import { readerFor } from "@altsend/core";
 import { type Context, Hono } from "hono";
+import { routePath } from "hono/route";
 import { z } from "zod";
 import { type ApiError, errorBody, statusFor } from "./errors.js";
+import { isPersonReadable } from "./person-reads.js";
 
 // A queue job is two IDs and nothing else (D-032).
 export type Job = { accountId: string; messageId: string };
@@ -1283,20 +1286,35 @@ export function createApp(deps: AppDeps) {
     );
   });
 
-  // Who is calling, for a route that reads. The same checks as the send route, in the same order.
-  const callerOf = async (header: string | undefined) => {
+  // Who is calling, for a route that reads or changes things for a key. The same checks as the send
+  // route, in the same order.
+  //
+  // A signed-in person may also read (D-141). A call with the sign-in cookie, no Authorization
+  // header and the method GET, on a route that `isPersonReadable` allows, gets a caller with the
+  // read scopes of the role. A key in the header always wins: the cookie is then not looked at.
+  // A write route never takes the cookie, and a person never gets a write scope from it.
+  const callerOf = async (c: Context) => {
+    const header = c.req.header("authorization");
     const secret = BEARER.exec(header ?? "")?.[1];
-    if (secret === undefined) {
-      return {
-        ok: false as const,
-        error: {
-          code: "invalid_key" as const,
-          message: "Send your API key in the Authorization header, as: Bearer <key>.",
-          field: "Authorization",
-        },
-      };
+    if (secret !== undefined) return deps.authenticate(secret);
+    const pattern = routePath(c).replace(/:(\w+)/g, "{$1}");
+    if (
+      header === undefined &&
+      c.req.header("cookie") !== undefined &&
+      isPersonReadable(c.req.method, pattern)
+    ) {
+      const who = await deps.authenticatePerson(c.req.raw);
+      if (!who.ok) return { ok: false as const, error: who.error };
+      return { ok: true as const, caller: readerFor(who.person) };
     }
-    return deps.authenticate(secret);
+    return {
+      ok: false as const,
+      error: {
+        code: "invalid_key" as const,
+        message: "Send your API key in the Authorization header, as: Bearer <key>.",
+        field: "Authorization",
+      },
+    };
   };
 
   // Sends up to MAX_BATCH_EMAILS transactional emails in one call (D-119). Each email is the same
@@ -1306,7 +1324,7 @@ export function createApp(deps: AppDeps) {
   // in the last one saves nothing. An Idempotency-Key makes the whole batch safe to repeat: the
   // email at position N uses the key "<key>:N", so a repeat gives the same emails.
   app.post("/v1/emails/batch", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("emails:send")) return reply(c, SEND_EMAILS_SCOPE);
     const body = await readJsonBody(
@@ -1410,7 +1428,7 @@ export function createApp(deps: AppDeps) {
 
   // Lists the account's emails, newest first, one page at a time (D-058).
   app.get("/v1/emails", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     // The scope is checked before the query, so a key that may not read learns nothing from the
     // way we check a query. Core checks the scope again. A door cannot skip it.
@@ -1453,7 +1471,7 @@ export function createApp(deps: AppDeps) {
   });
 
   app.get("/v1/emails/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     const id = c.req.param("id");
     const notFound: ApiError = {
@@ -1486,7 +1504,7 @@ export function createApp(deps: AppDeps) {
 
   // Lists the account's contacts, newest first, one page at a time (D-059).
   app.get("/v1/contacts", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     // The scope is checked before the query. Core checks it again. A door cannot skip it.
     if (!auth.caller.scopes.includes("contacts:read")) {
@@ -1515,7 +1533,7 @@ export function createApp(deps: AppDeps) {
 
   // Lists the lists that one contact is on (D-116). It shows list names and counts, no address.
   app.get("/v1/contacts/:id/lists", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("contacts:read")) {
       return reply(c, {
@@ -1548,7 +1566,7 @@ export function createApp(deps: AppDeps) {
   // the same "no such route" answer as before, because the next pieces (change, delete) will take
   // this path and need no 405 now.
   app.get("/v1/contacts/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("contacts:read")) {
       return reply(c, {
@@ -1573,7 +1591,7 @@ export function createApp(deps: AppDeps) {
 
   // Changes the first name, the last name or the fields of one contact (D-124). Safe to repeat.
   app.patch("/v1/contacts/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("contacts:write")) {
       return reply(c, {
@@ -1610,7 +1628,7 @@ export function createApp(deps: AppDeps) {
   // the same call deletes the contact and answers 200. A contact that has emails or a stored
   // opt-in is kept. This route cannot approve anything.
   app.delete("/v1/contacts/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("contacts:delete")) {
       return reply(c, {
@@ -1636,7 +1654,7 @@ export function createApp(deps: AppDeps) {
 
   // Merges one contact into another (D-133). A person approves it first.
   app.post("/v1/contacts/:id/merge", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     for (const scope of ["contacts:write", "contacts:delete"] as const) {
       if (!auth.caller.scopes.includes(scope)) {
@@ -1690,7 +1708,7 @@ export function createApp(deps: AppDeps) {
   });
 
   app.get("/v1/contacts/:id/consents", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     // The scope is checked before the ID and the query. Core checks it again.
     if (!auth.caller.scopes.includes("contacts:read")) {
@@ -1742,7 +1760,7 @@ export function createApp(deps: AppDeps) {
 
   // Searches the email events of the account, newest first, one page at a time (D-060).
   app.get("/v1/events", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     // The scope is checked before the query. Core checks it again. A door cannot skip it.
     if (!auth.caller.scopes.includes("emails:read")) {
@@ -1786,7 +1804,7 @@ export function createApp(deps: AppDeps) {
   // Reads one email event by its ID (D-074). Only GET is on this path. Another method gets the "no
   // such route" answer.
   app.get("/v1/events/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("emails:read")) {
       return reply(c, {
@@ -1811,7 +1829,7 @@ export function createApp(deps: AppDeps) {
 
   // Lists the account's sending domains, newest first, one page at a time (D-061).
   app.get("/v1/domains", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     // The scope is checked before the query. Core checks it again. A door cannot skip it.
     if (!auth.caller.scopes.includes("domains:read")) {
@@ -1838,7 +1856,7 @@ export function createApp(deps: AppDeps) {
   // are in place and a check passed. Safe to repeat: the same name gives the same domain, so it
   // does not read an Idempotency-Key. Core checks the scope, the name and the free-mailbox list.
   app.post("/v1/domains", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("domains:write")) return reply(c, WRITE_DOMAINS_SCOPE);
     const body = await readJsonBody(
@@ -1858,7 +1876,7 @@ export function createApp(deps: AppDeps) {
 
   // Reads one sending domain by its ID (D-061). The other methods of this path are below.
   app.get("/v1/domains/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("domains:read")) {
       return reply(c, {
@@ -1883,7 +1901,7 @@ export function createApp(deps: AppDeps) {
 
   // Asks SES where the DNS check of a domain stands, and saves the answer (D-099). Safe to repeat.
   app.post("/v1/domains/:id/verify", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("domains:write")) return reply(c, WRITE_DOMAINS_SCOPE);
     const id = c.req.param("id");
@@ -1898,7 +1916,7 @@ export function createApp(deps: AppDeps) {
 
   // The DNS records that the owner of a domain adds (D-099).
   app.get("/v1/domains/:id/dns-records", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("domains:read")) {
       return reply(c, {
@@ -1917,7 +1935,7 @@ export function createApp(deps: AppDeps) {
   // the request and answers 202 with the approval ID, and removes nothing. After a person approved
   // it, the same call removes the domain and answers 200. This route cannot approve anything.
   app.delete("/v1/domains/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("domains:write")) return reply(c, WRITE_DOMAINS_SCOPE);
     const id = c.req.param("id");
@@ -1935,7 +1953,7 @@ export function createApp(deps: AppDeps) {
 
   // Counts the emails and the SES events of the account in a time (D-062).
   app.get("/v1/stats", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     // The scope is checked before the query. Core checks it again. A door cannot skip it.
     if (!auth.caller.scopes.includes("emails:read")) {
@@ -1982,7 +2000,7 @@ export function createApp(deps: AppDeps) {
   // Three reads about the account of the key (D-128). Each needs `account:read`, checked before the
   // query is read. None changes anything or writes to the activity log.
   app.get("/v1/account", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("account:read")) return reply(c, READ_ACCOUNT_SCOPE);
     const query = readQuery(new URL(c.req.url).searchParams, getAccountQuery);
@@ -1993,7 +2011,7 @@ export function createApp(deps: AppDeps) {
   });
 
   app.get("/v1/account/limits", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("account:read")) return reply(c, READ_ACCOUNT_SCOPE);
     const query = readQuery(new URL(c.req.url).searchParams, getAccountQuery);
@@ -2004,7 +2022,7 @@ export function createApp(deps: AppDeps) {
   });
 
   app.get("/v1/account/sending", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("account:read")) return reply(c, READ_ACCOUNT_SCOPE);
     const query = readQuery(new URL(c.req.url).searchParams, getAccountQuery);
@@ -2016,7 +2034,7 @@ export function createApp(deps: AppDeps) {
 
   // Counts the active contacts and the emails of the account in a calendar month (D-104).
   app.get("/v1/usage", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     // The scope is checked before the query. Core checks it again. A door cannot skip it.
     if (!auth.caller.scopes.includes("usage:read")) {
@@ -2035,7 +2053,7 @@ export function createApp(deps: AppDeps) {
 
   // Lists the suppressed addresses of the account, newest first, one page at a time (D-063).
   app.get("/v1/suppressions", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     // The scope is checked before the query. Core checks it again. A door cannot skip it.
     if (!auth.caller.scopes.includes("contacts:read")) {
@@ -2061,7 +2079,7 @@ export function createApp(deps: AppDeps) {
 
   // Says which streams of the account are paused, and why (D-064). It takes no query.
   app.get("/v1/streams", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     // The scope is checked before the query. Core checks it again. A door cannot skip it.
     if (!auth.caller.scopes.includes("emails:read")) {
@@ -2079,7 +2097,7 @@ export function createApp(deps: AppDeps) {
 
   // Lists the sender identities of the account, newest first, one page at a time (D-065).
   app.get("/v1/senders", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     // The scope is checked before the query. Core checks it again. A door cannot skip it.
     if (!auth.caller.scopes.includes("domains:read")) {
@@ -2104,7 +2122,7 @@ export function createApp(deps: AppDeps) {
 
   // Reads the activity log of the account, newest first, one page at a time (D-066).
   app.get("/v1/activity", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     // The scope is checked before the query. Core checks it again. A door cannot skip it.
     if (!auth.caller.scopes.includes("activity:read")) {
@@ -2136,7 +2154,7 @@ export function createApp(deps: AppDeps) {
   // Reads one entry of the activity log by its ID (D-073). Only GET is on this path. Another method
   // gets the "no such route" answer.
   app.get("/v1/activity/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("activity:read")) {
       return reply(c, {
@@ -2163,7 +2181,7 @@ export function createApp(deps: AppDeps) {
   // Lists the API keys of the account, without their secrets, newest first, one page at a time
   // (D-067).
   app.get("/v1/keys", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     // The scope is checked before the query. Core checks it again. A door cannot skip it.
     if (!auth.caller.scopes.includes("keys:read")) {
@@ -2189,7 +2207,7 @@ export function createApp(deps: AppDeps) {
   // Reads one API key by its ID (D-072). Only GET is on this path for now. Another method gets the
   // "no such route" answer, because the next pieces (make, revoke) will take it.
   app.get("/v1/keys/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("keys:read")) {
       return reply(c, {
@@ -2217,7 +2235,7 @@ export function createApp(deps: AppDeps) {
   // again, so it does not read an Idempotency-Key. Core checks the scope, and that the new key is
   // not stronger than the caller.
   app.post("/v1/keys", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("keys:write")) return reply(c, WRITE_KEYS_SCOPE);
     const body = await readJsonBody(
@@ -2243,7 +2261,7 @@ export function createApp(deps: AppDeps) {
   // Renames a key, or sets an earlier time for it to stop (D-118). It can only make a key safer:
   // the stop time can move closer, never later. Safe to repeat.
   app.patch("/v1/keys/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("keys:write")) return reply(c, WRITE_KEYS_SCOPE);
     const id = c.req.param("id");
@@ -2266,7 +2284,7 @@ export function createApp(deps: AppDeps) {
 
   // Revokes a key for good (D-100). Safe to repeat.
   app.delete("/v1/keys/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("keys:write")) return reply(c, WRITE_KEYS_SCOPE);
     const id = c.req.param("id");
@@ -2279,7 +2297,7 @@ export function createApp(deps: AppDeps) {
   // The kill switch (D-100). Pauses a key at once. No route resumes it: only a person can. Safe to
   // repeat.
   app.post("/v1/keys/:id/pause", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("keys:write")) return reply(c, WRITE_KEYS_SCOPE);
     const id = c.req.param("id");
@@ -2293,7 +2311,7 @@ export function createApp(deps: AppDeps) {
   // new key is in this answer and nowhere else. The old key stops at once, or at the time that was
   // given. Like the create route, it cannot be repeated safely, so it reads no Idempotency-Key.
   app.post("/v1/keys/:id/rotate", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("keys:write")) return reply(c, WRITE_KEYS_SCOPE);
     const id = c.req.param("id");
@@ -2328,7 +2346,7 @@ export function createApp(deps: AppDeps) {
   // Makes a broadcast draft (D-101). A draft sends nothing, so it needs no approval. Safe to repeat
   // with an Idempotency-Key: the same key gives the first draft.
   app.post("/v1/broadcasts", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("broadcasts:write")) return reply(c, WRITE_BROADCASTS_SCOPE);
     const body = await readJsonBody(
@@ -2366,7 +2384,7 @@ export function createApp(deps: AppDeps) {
 
   // Lists the broadcasts of the account, newest first, one page at a time (D-101).
   app.get("/v1/broadcasts", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     // The scope is checked before the query. Core checks it again. A door cannot skip it.
     if (!auth.caller.scopes.includes("broadcasts:read")) return reply(c, READ_BROADCASTS_SCOPE);
@@ -2389,7 +2407,7 @@ export function createApp(deps: AppDeps) {
 
   // Reads one broadcast, with its words (D-101).
   app.get("/v1/broadcasts/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("broadcasts:read")) return reply(c, READ_BROADCASTS_SCOPE);
     const id = c.req.param("id");
@@ -2404,7 +2422,7 @@ export function createApp(deps: AppDeps) {
   // What happened to the emails of a broadcast (D-107): how many are in each state, and why the
   // failed ones failed. It reads only, so it needs the read scope and writes nothing.
   app.get("/v1/broadcasts/:id/results", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("broadcasts:read")) return reply(c, READ_BROADCASTS_SCOPE);
     const id = c.req.param("id");
@@ -2416,7 +2434,7 @@ export function createApp(deps: AppDeps) {
 
   // Changes a draft (D-101). Only the fields that are sent change. A change makes a new revision.
   app.patch("/v1/broadcasts/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("broadcasts:write")) return reply(c, WRITE_BROADCASTS_SCOPE);
     const id = c.req.param("id");
@@ -2445,7 +2463,7 @@ export function createApp(deps: AppDeps) {
 
   // Drops a draft (D-101). The row stays with the status `discarded`. Safe to repeat.
   app.delete("/v1/broadcasts/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("broadcasts:write")) return reply(c, WRITE_BROADCASTS_SCOPE);
     const id = c.req.param("id");
@@ -2458,7 +2476,7 @@ export function createApp(deps: AppDeps) {
   // Pulls back an approved send time (D-130). It sends nothing and uses no approval: stopping is
   // the safe direction. The draft goes back to a draft that a person must approve again.
   app.delete("/v1/broadcasts/:id/schedule", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("broadcasts:write")) return reply(c, WRITE_BROADCASTS_SCOPE);
     const id = c.req.param("id");
@@ -2471,7 +2489,7 @@ export function createApp(deps: AppDeps) {
   // Asks a person to approve sending a draft (D-101, D-098). This route cannot send, and it cannot
   // approve: it saves a request for one revision and answers 202. No route sends a broadcast yet.
   app.post("/v1/broadcasts/:id/request-send", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("broadcasts:write")) return reply(c, WRITE_BROADCASTS_SCOPE);
     const id = c.req.param("id");
@@ -2495,7 +2513,7 @@ export function createApp(deps: AppDeps) {
   // revision. The approval is used once, so a second call answers 409. The emails are saved first
   // and queued after. If the queue fails, the emails stay saved and `queued` is false (D-106).
   app.post("/v1/broadcasts/:id/send", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("broadcasts:send")) return reply(c, SEND_BROADCASTS_SCOPE);
     const id = c.req.param("id");
@@ -2529,7 +2547,7 @@ export function createApp(deps: AppDeps) {
   // send. Nothing is queued by this route: a timed job sends the draft when its time comes. Safe
   // to repeat: a draft that is armed already answers 200 and changes nothing.
   app.post("/v1/broadcasts/:id/schedule", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("broadcasts:send")) return reply(c, SEND_BROADCASTS_SCOPE);
     const id = c.req.param("id");
@@ -2550,7 +2568,7 @@ export function createApp(deps: AppDeps) {
   // Stops a broadcast that is sending (D-115). Only the safe direction: nothing is sent, released
   // or approved by it, so it needs no person. Safe to repeat.
   app.post("/v1/broadcasts/:id/cancel", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("broadcasts:write")) return reply(c, WRITE_BROADCASTS_SCOPE);
     const id = c.req.param("id");
@@ -2571,7 +2589,7 @@ export function createApp(deps: AppDeps) {
   // Copies a broadcast into a new draft (D-116). The copy needs its own approval to send. A repeat
   // with the same Idempotency-Key gives the first copy.
   app.post("/v1/broadcasts/:id/duplicate", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("broadcasts:write")) return reply(c, WRITE_BROADCASTS_SCOPE);
     const id = c.req.param("id");
@@ -2596,7 +2614,7 @@ export function createApp(deps: AppDeps) {
 
   // Shows how a broadcast will read (D-116). It only reads.
   app.get("/v1/broadcasts/:id/preview", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("broadcasts:read")) return reply(c, READ_BROADCASTS_SCOPE);
     const id = c.req.param("id");
@@ -2608,7 +2626,7 @@ export function createApp(deps: AppDeps) {
 
   // Makes a list, or finds the one that has this name (D-103). Safe to repeat.
   app.post("/v1/lists", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("lists:write")) return reply(c, WRITE_LISTS_SCOPE);
     const body = await readJsonBody(
@@ -2625,7 +2643,7 @@ export function createApp(deps: AppDeps) {
 
   // Lists the lists of the account, newest first, one page at a time (D-103).
   app.get("/v1/lists", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     // The scope is checked before the query. Core checks it again. A door cannot skip it.
     if (!auth.caller.scopes.includes("lists:read")) return reply(c, READ_LISTS_SCOPE);
@@ -2652,7 +2670,7 @@ export function createApp(deps: AppDeps) {
 
   // Reads one list (D-103).
   app.get("/v1/lists/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("lists:read")) return reply(c, READ_LISTS_SCOPE);
     const id = c.req.param("id");
@@ -2666,7 +2684,7 @@ export function createApp(deps: AppDeps) {
 
   // Renames a list (D-103).
   app.patch("/v1/lists/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("lists:write")) return reply(c, WRITE_LISTS_SCOPE);
     const id = c.req.param("id");
@@ -2687,7 +2705,7 @@ export function createApp(deps: AppDeps) {
   // and answers 202 with the approval ID, and deletes nothing. After a person approved it, the same
   // call deletes the list and answers 200. The contacts stay. This route cannot approve anything.
   app.delete("/v1/lists/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("lists:write")) return reply(c, WRITE_LISTS_SCOPE);
     const id = c.req.param("id");
@@ -2702,7 +2720,7 @@ export function createApp(deps: AppDeps) {
 
   // Puts contacts on a list, by contact ID (D-103). It adds no consent.
   app.post("/v1/lists/:id/contacts", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("lists:write")) return reply(c, WRITE_LISTS_SCOPE);
     const id = c.req.param("id");
@@ -2725,7 +2743,7 @@ export function createApp(deps: AppDeps) {
   // Lists the contacts on one list, newest link first, one page at a time (D-103). It shows
   // addresses, so it needs the scope to read contacts as well.
   app.get("/v1/lists/:id/contacts", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("lists:read")) return reply(c, READ_LISTS_SCOPE);
     if (!auth.caller.scopes.includes("contacts:read")) {
@@ -2750,7 +2768,7 @@ export function createApp(deps: AppDeps) {
 
   // Takes one contact off a list (D-103). The contact stays. Safe to repeat.
   app.delete("/v1/lists/:id/contacts/:contactId", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("lists:write")) return reply(c, WRITE_LISTS_SCOPE);
     const id = c.req.param("id");
@@ -2767,7 +2785,7 @@ export function createApp(deps: AppDeps) {
   // read requests. No route makes, approves or rejects one: only a person decides, and sign-in is
   // not built yet.
   app.get("/v1/approvals", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     // The scope is checked before the query. Core checks it again. A door cannot skip it.
     if (!auth.caller.scopes.includes("approvals:read")) {
@@ -2794,7 +2812,7 @@ export function createApp(deps: AppDeps) {
 
   // Reads one approval request by its ID (D-098). Only GET is on this path.
   app.get("/v1/approvals/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("approvals:read")) {
       return reply(c, {
@@ -2821,7 +2839,7 @@ export function createApp(deps: AppDeps) {
   // Lets the key that asked take its own request back (D-114). It cannot approve, reject or use
   // anything: it only ends a request that is waiting, or approved and not used.
   app.post("/v1/approvals/:id/withdraw", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("approvals:read")) {
       return reply(c, {
@@ -2925,7 +2943,7 @@ export function createApp(deps: AppDeps) {
 
   // Saves a template (D-125): a subject and words with placeholders. It sends nothing.
   app.post("/v1/templates", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("templates:write")) return reply(c, WRITE_TEMPLATES_SCOPE);
     const body = await readJsonBody(
@@ -2958,7 +2976,7 @@ export function createApp(deps: AppDeps) {
 
   // Lists the templates of the account, newest first, one page at a time (D-125).
   app.get("/v1/templates", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("templates:read")) return reply(c, READ_TEMPLATES_SCOPE);
     const query = readQuery(new URL(c.req.url).searchParams, listTemplatesQuery);
@@ -2974,7 +2992,7 @@ export function createApp(deps: AppDeps) {
 
   // Reads one template, with its words (D-125).
   app.get("/v1/templates/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("templates:read")) return reply(c, READ_TEMPLATES_SCOPE);
     const id = c.req.param("id");
@@ -2987,7 +3005,7 @@ export function createApp(deps: AppDeps) {
   // Shows how a template reads with the values that the caller gives (D-137). It only reads: it
   // sends nothing, saves nothing and writes no log entry.
   app.post("/v1/templates/:id/preview", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("templates:read")) return reply(c, READ_TEMPLATES_SCOPE);
     const id = c.req.param("id");
@@ -3009,7 +3027,7 @@ export function createApp(deps: AppDeps) {
 
   // Changes a template (D-125). Safe to repeat: a call that changes nothing says `changed: false`.
   app.patch("/v1/templates/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("templates:write")) return reply(c, WRITE_TEMPLATES_SCOPE);
     const id = c.req.param("id");
@@ -3036,7 +3054,7 @@ export function createApp(deps: AppDeps) {
   // request and answers 202 with the approval ID, and deletes nothing. After a person approved it,
   // the same call deletes the template and answers 200. This route cannot approve anything.
   app.delete("/v1/templates/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("templates:write")) return reply(c, WRITE_TEMPLATES_SCOPE);
     const id = c.req.param("id");
@@ -3051,7 +3069,7 @@ export function createApp(deps: AppDeps) {
 
   // Saves a segment (D-126): a rule for who a broadcast reaches. It sends nothing.
   app.post("/v1/segments", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("segments:write")) return reply(c, WRITE_SEGMENTS_SCOPE);
     const body = await readJsonBody(
@@ -3082,7 +3100,7 @@ export function createApp(deps: AppDeps) {
 
   // Lists the segments of the account, newest first, one page at a time (D-126).
   app.get("/v1/segments", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("segments:read")) return reply(c, READ_SEGMENTS_SCOPE);
     const query = readQuery(new URL(c.req.url).searchParams, listSegmentsQuery);
@@ -3098,7 +3116,7 @@ export function createApp(deps: AppDeps) {
 
   // Reads one segment, with its rule (D-126).
   app.get("/v1/segments/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("segments:read")) return reply(c, READ_SEGMENTS_SCOPE);
     const id = c.req.param("id");
@@ -3110,7 +3128,7 @@ export function createApp(deps: AppDeps) {
 
   // Changes a segment (D-126). Safe to repeat: a call that changes nothing says `changed: false`.
   app.patch("/v1/segments/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("segments:write")) return reply(c, WRITE_SEGMENTS_SCOPE);
     const id = c.req.param("id");
@@ -3136,7 +3154,7 @@ export function createApp(deps: AppDeps) {
   // the same call deletes the segment and answers 200. A segment that a broadcast uses is kept
   // (409). This route cannot approve anything.
   app.delete("/v1/segments/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("segments:write")) return reply(c, WRITE_SEGMENTS_SCOPE);
     const id = c.req.param("id");
@@ -3151,7 +3169,7 @@ export function createApp(deps: AppDeps) {
 
   // Counts who is in a segment today (D-126): two numbers, no address and no name.
   app.get("/v1/segments/:id/count", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("segments:read")) return reply(c, READ_SEGMENTS_SCOPE);
     const id = c.req.param("id");
@@ -3212,7 +3230,7 @@ export function createApp(deps: AppDeps) {
   // Reads one sender identity by its ID (D-070). Only GET is on this path for now. Another method
   // gets the "no such route" answer, because the next pieces (change, remove) will take it.
   app.get("/v1/senders/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("domains:read")) {
       return reply(c, {
@@ -3238,7 +3256,7 @@ export function createApp(deps: AppDeps) {
   // Makes a sender identity (D-113). Safe to repeat: the same address and name gives the same
   // sender, so it does not read an Idempotency-Key. 201 when new, 200 when it was there.
   app.post("/v1/senders", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("domains:write")) return reply(c, WRITE_SENDERS_SCOPE);
     const body = await readJsonBody(
@@ -3255,7 +3273,7 @@ export function createApp(deps: AppDeps) {
 
   // Renames a sender (D-113): the name that people see. The address does not change.
   app.patch("/v1/senders/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("domains:write")) return reply(c, WRITE_SENDERS_SCOPE);
     const id = c.req.param("id");
@@ -3279,7 +3297,7 @@ export function createApp(deps: AppDeps) {
   // request and answers 202 with the approval ID, and deletes nothing. After a person approved it,
   // the same call deletes the sender and answers 200. This route cannot approve anything.
   app.delete("/v1/senders/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("domains:write")) return reply(c, WRITE_SENDERS_SCOPE);
     const id = c.req.param("id");
@@ -3302,7 +3320,7 @@ export function createApp(deps: AppDeps) {
 
   // Lists the stream pauses of the account, newest first, one page at a time (D-069).
   app.get("/v1/streams/pauses", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     // The scope is checked before the query. Core checks it again. A door cannot skip it.
     if (!auth.caller.scopes.includes("emails:read")) {
@@ -3333,7 +3351,7 @@ export function createApp(deps: AppDeps) {
   // Reads one stream pause by its ID (D-075). Only GET is on this path. Another method gets the "no
   // such route" answer.
   app.get("/v1/streams/pauses/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("emails:read")) {
       return reply(c, {
@@ -3375,7 +3393,7 @@ export function createApp(deps: AppDeps) {
   // Reads one suppression by its ID (D-071). Only GET is on this path for now. Another method gets
   // the "no such route" answer, because later pieces may take it.
   app.get("/v1/suppressions/:id", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("contacts:read")) {
       return reply(c, {
@@ -3402,7 +3420,7 @@ export function createApp(deps: AppDeps) {
   // Idempotency-Key. It only adds a block: no route removes one. Core checks the scope and the
   // address.
   app.post("/v1/suppressions", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     const body = await readJsonBody(
       c.req.raw,
@@ -3420,7 +3438,7 @@ export function createApp(deps: AppDeps) {
   // repeat, so it does not read an Idempotency-Key. Core checks the scope, the count and the
   // addresses.
   app.post("/v1/suppressions/import", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     const body = await readJsonBody(
       c.req.raw,
@@ -3439,7 +3457,7 @@ export function createApp(deps: AppDeps) {
 
   // Unsubscribes many contacts in one call (D-111). All IDs are checked first. Safe to repeat.
   app.post("/v1/contacts/unsubscribe", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     const body = await readJsonBody(
       c.req.raw,
@@ -3467,7 +3485,7 @@ export function createApp(deps: AppDeps) {
   // Unsubscribes one contact on request (D-108). Stops marketing only. Safe to repeat. The scope is
   // checked first, then the ID, in core.
   app.post("/v1/contacts/:id/unsubscribe", async (c) => {
-    const auth = await callerOf(c.req.header("authorization"));
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     const done = await deps.unsubscribeContact(auth.caller, { contactId: c.req.param("id") });
     if (!done.ok) return reply(c, done.error);

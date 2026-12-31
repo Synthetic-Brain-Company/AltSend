@@ -601,6 +601,23 @@ Says who is signed in (D-139). It is for a person with a sign-in cookie. There i
 
 **Errors:** `401 not_signed_in` (no cookie, a bad cookie, or a key), `400 invalid_request`, `405 method_not_allowed` (the `Allow` header says `GET`), `500 server_misconfigured` (a sign-in setting is bad), `500 internal_error`.
 
+## Reads with a sign-in cookie (D-141)
+
+A signed-in person may call 40 of the GET routes without a key. They send the sign-in cookie and no `Authorization` header. The route then works as it does for a key, with the read scopes of the role of the person:
+
+| Role | Read scopes |
+|---|---|
+| owner, admin, developer | every scope that ends in `:read` |
+| marketer | the same, without `keys:read` |
+
+- The account is the account of the person. A person never reads another account, and another account's thing gives `404`, as for a key.
+- A key in the `Authorization` header always wins. A wrong key gives `401 invalid_key`, and the cookie is not used.
+- The cookie works on GET only. A route that writes still needs a key, or a route that is made for a person (approve, reject, lift).
+- `GET /v1/account/limits` is for a key only. It says what the key may do.
+- A call with no key and no valid cookie gets `401 invalid_key` when there is no cookie at all, and `401 not_signed_in` when the cookie is not a sign-in.
+- A read is not written to the activity log.
+- In the contract bundle, such a route has `security: [{ apiKey: [] }, { session: [] }]` and `x-altsend-person-read: true`.
+
 ## `GET /v1/account`
 
 Says who the account of your key is (D-128). Scope: `account:read`. A key without it gets `403 missing_scope`, before the query is read. The account always comes from the key, so there is no ID to send and no other account to see. The query has no fields. A name we do not know is refused.

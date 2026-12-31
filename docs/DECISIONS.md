@@ -2,6 +2,32 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-141: A signed-in person may read with the cookie
+
+**Date:** 2026-12-31
+**Status:** Proposed. First of five pieces of the round D-141 to D-145. No new package, no migration, no new setting.
+
+**Why.** After D-139 and D-140 a person could sign in, approve and lift a pause, but could not see anything. Every read route needed a key, so the dashboard had nothing to show. The rule is that the dashboard talks only to the public API (CLAUDE.md, Architecture invariants), so the answer is to let a person call the same read routes, and not to make a second set of routes.
+
+**What was built**
+- A call with the sign-in cookie, no `Authorization` header and the method GET may call 40 of the 42 GET routes. The other two are `GET /v1/me`, which already has its own person route, and `GET /v1/account/limits`, which is about the limits of a key (the list is `PERSON_READ_EXCLUDED` in `apps/api/src/person-reads.ts`).
+- Core has one new file, `packages/core/src/person-scopes.ts`. `PERSON_READ_SCOPES` gives each role a list of read scopes, and `readerFor(person)` makes the caller that the read route sees. Only scopes that end in `:read` are in the list, and a test holds it so. A person never gets a write scope from a cookie.
+- The route checks the scope as it does for a key. Core checks it again. So the role decides what a person reads, through the same code as a key.
+- A key in the header always wins. A wrong key, or a header that is not a key, gives `401 invalid_key` and the cookie is not looked at. A cookie never opens a route that writes, because only GET is allowed.
+- The contract table marks each such route `personRead`, the API bundle shows `security: [apiKey, session]` and `x-altsend-person-read: true`, and `not_signed_in` is in the error list of the route.
+- Reads are not written to the activity log (D-054), so a person's read leaves nothing there either.
+
+**Roles.** Owner, admin and developer read every read scope. A marketer reads all but `keys:read`, so a marketer does not see the list of keys. This is a proposal.
+
+**Old tests.** No old test was changed. `route-access.db.test.ts` already loops over key routes only (D-139), so it still holds.
+
+**Tests.** 6 core tests for the scope list, 11 route tests with fakes, 11 tests with a real database (`tests/access/person-reads.db.test.ts`), and 1 test in the Cloudflare runtime. 28 bugs planted on purpose were all caught.
+
+**Open questions for Mridu**
+1. Which roles read what? Now: a marketer does not read keys. Should a developer or a marketer read less, for example the account or the usage?
+2. Should a person see the key-only limits route in some form? Now it is key-only, because it describes the limits of a key.
+3. The cookie read route does not check the `Origin` header, because a GET changes nothing. A site that is not ours cannot read the answer in a browser, because of the browser's same-origin rule, as long as we send no open CORS header. We send none. Please confirm that the dashboard and the API share one site, or tell me the site of the dashboard.
+
 ## D-140: A person approves, rejects and lifts a pause
 
 **Date:** 2026-12-31

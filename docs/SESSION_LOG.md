@@ -4,6 +4,20 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 141: A signed-in person may read (branch `feat/person-reads`)
+
+**Date:** 2026-12-31
+**Scope:** Piece 1 of the next "Pick next five" round (D-141 to D-145). It starts from `main`, after PR 141 and PR 142 were merged. No new package, no migration, no setting.
+**Done:**
+- A person with the sign-in cookie may call 40 of the 42 GET routes. The role gives the read scopes (`packages/core/src/person-scopes.ts`).
+- The contract table, the API bundle and API.md say which routes. A key in the header always wins, and a cookie never opens a route that writes.
+- Tests: 6 core, 11 route tests with fakes, 11 with a real database, 1 in the Cloudflare runtime. A flaky test in the sign-in piece was fixed in PR 141.
+- Docs: D-141, API.md, glossary, roadmap.
+**Not done / open:** the MCP server needs two packages (`agents` 0.39.0 and `@modelcontextprotocol/sdk` 1.32.3). Mridu said yes, but the install command was denied, so nothing was added. See the open questions in D-141.
+**Next:** D-142.
+
+---
+
 ## Session 140: A person approves, rejects and lifts a pause (branch `feat/person-approvals`)
 
 **Date:** 2026-12-31
