@@ -24,6 +24,7 @@ const event: EventView = {
   messageId: MESSAGE,
   type: "delivered",
   occurredAt: new Date("2026-12-22T09:00:09.000Z"),
+  likelyMachine: false,
 };
 
 type Fakes = {

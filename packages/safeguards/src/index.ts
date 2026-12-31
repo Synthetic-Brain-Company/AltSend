@@ -9,6 +9,15 @@ export {
   evaluateAutoPause,
 } from "./auto-pause.js";
 export {
+  DEFAULT_MACHINE_MIN_SECONDS,
+  DEFAULT_MACHINE_NETWORKS,
+  type EngagementInput,
+  isLikelyMachine,
+  MAX_MACHINE_MIN_SECONDS,
+  type MachineActivityConfig,
+  readMachineActivityConfig,
+} from "./machine-activity.js";
+export {
   assertSendLimiterConfig,
   initialSendLimiterState,
   type MarketingWarmUp,

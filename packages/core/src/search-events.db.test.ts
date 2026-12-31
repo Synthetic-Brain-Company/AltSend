@@ -154,6 +154,7 @@ describe("searchEventsAs", () => {
           messageId: setup.messageId,
           type: "hard_bounce",
           occurredAt: new Date("2026-12-22T09:00:09.000Z"),
+          likelyMachine: false,
         },
       ],
       nextCursor: null,

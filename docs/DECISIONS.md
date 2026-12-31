@@ -2,6 +2,41 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-136: Open and click tracking, with a mark for likely programs
+
+**Date:** 2026-12-31
+**Status:** Proposed. Third of five pieces of the round "Pick next five" (D-134 to D-138). It is stacked on D-135. CLAUDE.md says that Apple Mail Privacy Protection and link scanners fake opens and clicks, so they must be marked and never billed or acted on. Nothing marked or measured them before, because nothing recorded an open or a click.
+
+**Why.** A customer who sends a newsletter wants to know if it was read. Every other email platform shows opens and clicks. The honest way to do it is to record what we see, mark what looks like a program, and let nothing depend on it.
+
+**What was built (migration 0040, three optional settings, no new package, no new `/v1` route, no MCP tool)**
+- **Tracking is off by default.** The setting `TRACKING_ENABLED` must be `true`. Only the words `true` and `false` are accepted, so a typo cannot turn it on or off in silence. A bad value stops the marketing queue before it reads a message, and the error names the setting and not the value.
+- **Marketing HTML only.** The marketing delivery job adds a one-pixel picture (`/t/o/…`) and wraps each `http` or `https` link (`/t/c/…`) after the placeholders are filled and **before** the unsubscribe footer is added, so the unsubscribe link is never wrapped. The text part is not changed. The transactional job has no part in it, and a scan test checks that.
+- **Signed links, same host and secrets as the unsubscribe link.** An open link holds the message ID and a signature. A click link holds the message ID, the address that the person goes to, and a signature over both. So there is **no open redirect**: nobody can make a link to an address of their own choice. A signature starts with `open:` or `click:`, so a tracking link never fits the unsubscribe page and the other way round. The reader accepts only the one spelling that we write, and checks the address again against the rules for a trackable address.
+- **Two public routes in the `api` Worker**, on their own door (`/t/`) with their own settings, so a bad tracking setting never stops `/v1`, and a bad `/v1` setting never stops a link. `GET /t/o/<token>` always answers a transparent GIF (a bad token cannot be told from a good one). `GET /t/c/<token>` answers `404` for a bad token, and `302` to the signed address for a good one. A `HEAD` request records nothing. Other methods get `405`. A failed save never stops the answer. Every answer is `no-store` with `Referrer-Policy: no-referrer`.
+- **Events.** Migration 0040 adds the values `opened` and `clicked` to `email_event_type` and a column `email_events.likely_machine` (default false). Additive. `recordEngagement` in `packages/core` saves one event, marketing mail only, in the account of the message. It changes nothing else: no status, no contact, no suppression, no activity log entry. The same open of the same email in the same hour, by the same kind of reader (person or program), is one event, so a reload or a scanner cannot fill the table.
+- **The mark `likelyMachine`** (in `packages/safeguards`). True when there is no User-Agent or it names a program or scanner; when the network name has a word from `TRACKING_MACHINE_NETWORKS` (default `apple`); or when the request came `TRACKING_MACHINE_MIN_SECONDS` seconds or less after the send (default 10), before it, or when the send time is unknown. It is a pure function. It is a guess, and the docs say so.
+- **Where they show.** `GET /v1/events` and `GET /v1/events/{id}` get the types `opened` and `clicked`, a new field `likelyMachine` on every event, and a query filter `likelyMachine=true|false`. They are **not** in `GET /v1/stats` and not in the `events` of one email.
+- **Not saved:** the User-Agent, the network name, the address of the person, and the address that was clicked (only a short fixed code of it is used to tell one link from another in the same hour).
+
+**How it keeps the two promises**
+- **Transactional mail is never held, and never tracked.** `recordEngagement` refuses a transactional message. The delivery job for transactional mail does not know about tracking. Tracking can never hold, delay or block any send: a tracking failure only means a missing event.
+- **Agents prepare, people approve.** No key, tool or agent can start tracking or record an event. The routes are public links that need a signature. There is no new MCP tool and no new `/v1` route.
+- **Nothing acts on an open or a click.** A scan test lists the files that name `opened`, `clicked` or `likelyMachine`, and checks that the code that sends, bills, blocks, pauses or warms up names none of them. It also checks that every other reader of the events table names the types that it needs.
+- **Personal data.** No log line has an address, a token or an address of a page. The log has only fixed event names.
+
+**Old tests changed on purpose.** Added `likelyMachine: false` to the exact event shape in: `apps/api/src/get-event-app.test.ts`, `search-events-app.test.ts`, `search-events-contact-app.test.ts`, `search-events-domain-app.test.ts`, `search-events-stream-app.test.ts`, `get-event.workers.test.ts`, `search-events.workers.test.ts`, `packages/core/src/get-event.db.test.ts` and `search-events.db.test.ts`. In two of them, the "type we do not know" row used `opened`, which is now a type, so it uses `viewed`. Two old scan tests for the delivery job (one in `tests/safeguards/templates.test.ts`, one in `tests/safeguards/unsubscribe-footer.test.ts`) were **not** changed: they need one exact line in the delivery job, so I shaped the code to fit them. No check was removed or loosened.
+
+**Open questions for Mridu**
+1. **Should tracking be on by default?** I built it off. Tracking an open is personal data in some places, and in the EU it can need consent. Ask a lawyer, then set `TRACKING_ENABLED`.
+2. **Should a customer choose per account or per broadcast?** Now it is one setting for the whole platform. A per-account switch needs a settings screen.
+3. **The list of programs is a guess.** `apple` as a default network name, ten seconds, and the User-Agent words are my choice and not measured. They will need to be tuned with real mail. They are settings, except the User-Agent words, which are in code.
+4. **Should stats include opens and clicks, with real and likely-machine counts apart?** I left them out, so a fake open cannot give a wrong number. Adding them is a small change once you decide how to show the two counts.
+5. **Should we keep the address that was clicked?** Now we do not, so a customer cannot see which link was clicked. A "top links" view would need it.
+6. **Is one event per hour right?** It keeps the table small. A customer who wants every open would need a different rule.
+7. **Links never expire.** Mail is read for months. Changing the secret needs the old one in `UNSUBSCRIBE_PREVIOUS_SECRETS`, as for the unsubscribe link.
+8. **Plain-text mail is not tracked** (no picture is possible, and a wrapped link in text looks like spam).
+
 ## D-135: Blocking an address for marketing after a run of soft bounces
 
 **Date:** 2026-12-31

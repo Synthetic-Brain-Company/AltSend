@@ -24,6 +24,7 @@ const event: EventView = {
   messageId: MESSAGE,
   type: "delivered",
   occurredAt: new Date("2026-12-22T09:00:09.000Z"),
+  likelyMachine: false,
 };
 
 type Fakes = {
@@ -326,6 +327,7 @@ describe("GET /v1/events", () => {
           messageId: MESSAGE,
           type: "delivered",
           occurredAt: "2026-12-22T09:00:09.000Z",
+          likelyMachine: false,
         },
       ],
       nextCursor: "next-cursor_1",
@@ -420,7 +422,7 @@ describe("GET /v1/events", () => {
       ["a limit with a decimal point", "?limit=2.5", "limit"],
       ["a limit with an exponent", "?limit=1e1", "limit"],
       ["an empty limit", "?limit=", "limit"],
-      ["a type we do not know", "?type=opened", "type"],
+      ["a type we do not know", "?type=viewed", "type"],
       [
         "an email ID that is not one of ours",
         "?messageId=ctc_abcdefghijklmnopqrstuvwx",

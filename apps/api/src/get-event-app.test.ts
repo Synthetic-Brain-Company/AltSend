@@ -27,12 +27,14 @@ const event: EventView = {
   messageId: "msg_abcdefghijklmnopqrstuvwx",
   type: "hard_bounce",
   occurredAt: new Date("2026-12-22T09:00:09.000Z"),
+  likelyMachine: false,
 };
 const eventJson = {
   id: EVENT_ID,
   messageId: "msg_abcdefghijklmnopqrstuvwx",
   type: "hard_bounce",
   occurredAt: "2026-12-22T09:00:09.000Z",
+  likelyMachine: false,
 };
 const NOT_FOUND = {
   error: {

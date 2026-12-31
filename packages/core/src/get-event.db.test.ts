@@ -115,6 +115,7 @@ describe("getEventAs", () => {
         messageId: setup.messageId,
         type: "hard_bounce",
         occurredAt: new Date("2026-12-01T10:20:30.000Z"),
+        likelyMachine: false,
       },
     });
   });

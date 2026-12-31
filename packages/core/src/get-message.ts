@@ -1,10 +1,19 @@
-import { and, asc, contacts, type Db, emailEvents, eq, messages } from "@altsend/db";
+import { and, asc, contacts, type Db, emailEvents, eq, inArray, messages } from "@altsend/db";
 import type { KeyCaller } from "./api-keys.js";
 import type { ServiceError } from "./send-transactional.js";
 
 // The most events one answer holds. One email has a few. The cap keeps an answer small, even for
 // an email with a long run of soft bounces.
 const MAX_EVENTS = 100;
+// The news from SES. An open or a click is not in the list of one email (D-136).
+const DELIVERY_EVENT_TYPES = [
+  "delivered",
+  "hard_bounce",
+  "soft_bounce",
+  "complaint",
+  "reject",
+  "delivery_delay",
+] as const;
 
 // What a customer may see about one email (D-054). It holds no body: the body is in R2 and is not
 // given back (D-031).
@@ -91,7 +100,14 @@ export async function getMessageAs(
   const events = await db
     .select({ type: emailEvents.type, occurredAt: emailEvents.occurredAt })
     .from(emailEvents)
-    .where(and(eq(emailEvents.accountId, accountId), eq(emailEvents.messageId, row.id)))
+    .where(
+      and(
+        eq(emailEvents.accountId, accountId),
+        eq(emailEvents.messageId, row.id),
+        // What SES told us. An open or a click is read with the event search (D-136).
+        inArray(emailEvents.type, DELIVERY_EVENT_TYPES),
+      ),
+    )
     .orderBy(asc(emailEvents.occurredAt))
     .limit(MAX_EVENTS);
 
