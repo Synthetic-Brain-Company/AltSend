@@ -800,6 +800,8 @@ export const getStatsQuery = z.strictObject({
   // Also count each UTC day, or each stream, on its own (D-121). One value each for now.
   interval: z.enum(["day"]).optional(),
   groupBy: z.enum(["stream"]).optional(),
+  // Also count opens and clicks (D-145). One value for now. Without it, the answer is as before.
+  include: z.enum(["engagement"]).optional(),
 });
 
 // The query of GET /v1/usage (D-104). The month is "2026-12", in UTC. Core checks that it is a real
@@ -1973,6 +1975,7 @@ export function createApp(deps: AppDeps) {
       ...(query.data.broadcastId === undefined ? {} : { broadcastId: query.data.broadcastId }),
       ...(query.data.interval === undefined ? {} : { interval: query.data.interval }),
       ...(query.data.groupBy === undefined ? {} : { groupBy: query.data.groupBy }),
+      ...(query.data.include === undefined ? {} : { include: query.data.include }),
     });
     if (!result.ok) return reply(c, result.error);
     return c.json(result.stats, 200);

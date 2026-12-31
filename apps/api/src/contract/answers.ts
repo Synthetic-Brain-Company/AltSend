@@ -336,14 +336,26 @@ const statsCounts = {
   emails: z.strictObject({ total: count, byStatus: z.record(messageStatus, count) }),
   events: z.strictObject({ total: count, byType: z.record(eventType, count) }),
 };
-const statsGroup = z.strictObject(statsCounts);
+// Only with `include=engagement` (D-145). The same four numbers as the results of a broadcast.
+const statsEngagement = z.strictObject({
+  opened: count,
+  clicked: count,
+  likelyMachineOpened: count,
+  likelyMachineClicked: count,
+});
+const statsGroup = z.strictObject({ ...statsCounts, engagement: statsEngagement.optional() });
 
 export const stats = z.strictObject({
   since: time,
   until: time,
   ...statsCounts,
+  engagement: statsEngagement.optional(),
   // Only with `interval=day` (D-121).
-  days: z.array(z.strictObject({ day: z.string(), ...statsCounts })).optional(),
+  days: z
+    .array(
+      z.strictObject({ day: z.string(), ...statsCounts, engagement: statsEngagement.optional() }),
+    )
+    .optional(),
   // Only with `groupBy=stream` (D-121).
   byStream: z.strictObject({ transactional: statsGroup, marketing: statsGroup }).optional(),
 });

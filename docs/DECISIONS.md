@@ -2,6 +2,35 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-145: Opens and clicks in the stats, only when asked for
+
+**Date:** 2026-12-31
+**Status:** Proposed. Fifth of five pieces of the round D-141 to D-145. It starts from the owner docs (D-144) and builds on the results of a broadcast (D-142).
+
+**Why.** D-136 and D-142 left opens and clicks out of `GET /v1/stats` and asked Mridu how to show them. The results of one broadcast now show them (D-142), so a dashboard has the numbers for one broadcast but not for an account, a domain, a stream or a day. The question in D-142 was that adding them "would change many answers". The way around it: a new query field, `include=engagement`, that adds one new field. Without it, every answer is exactly as before.
+
+**What it does**
+- **`GET /v1/stats?...&include=engagement`** adds `engagement` to the answer, with the same four numbers as the results of a broadcast: `opened`, `clicked`, `likelyMachineOpened`, `likelyMachineClicked`.
+- With `interval=day`, each day gets its own `engagement`. With `groupBy=stream`, each stream gets its own. A day with nothing has four zeros.
+- All the filters of the stats work: `domainId`, `stream`, `contactId` and `broadcastId`. They work on the email that the open or click belongs to.
+- **The queries are in `record-engagement.ts`.** That is the one file allowed to name an open or a click. `read-stats.ts` only calls it, so the old scan tests (D-136) stay as they are and pass.
+- The route needs the same scope as before, `emails:read`, and a signed-in person may read it (D-141). It reads only. No activity log entry.
+
+**The choices**
+- **Emails, not events.** One email opened five times counts once, the same as in the results of a broadcast. A count of events would grow when a person opens an email again, and would make a bad number for a rate.
+- **The time of the open, not the time of the email.** The question for a day is "what did people do on that day?". An email from last month that is opened today counts today. This is not the same as the other numbers of the stats, which use the time of the email, and it is said in `docs/API.md`.
+- **A day can add up to more than the whole.** An email that is opened on two days counts on both, and once in the whole. That is a true answer to both questions. The doc says it.
+- **`events` does not change.** `events.total` and `events.byType` stay the news of SES. An open or a click never goes in them, so no old number moves, and an old reader that adds them up is not wrong.
+- **Machine marks stay apart** (D-136). Nothing counts a likely-machine open as an open. Nothing bills or acts on any of these numbers.
+- **A new query field, not a new route.** `include` has one value for now, as `interval` and `groupBy` did (D-121). More values can come later without a new route.
+
+**Not done.** A rate (opens divided by delivered emails). A rate depends on what counts as the base, and that is a question for Mridu. Opens by hour. Opens by link or by contact. Counting a click on one link.
+
+**Open questions for Mridu**
+1. Should the answer also give a rate? Default: no, only counts. The base of a rate (sent, delivered, or delivered without likely-machine opens) changes the number a lot.
+2. Should the time be the time of the open (built) or the time of the email? Default: the time of the open.
+3. Should the numbers be on by default, in the answers of the dashboard? Default: no. A caller asks for them.
+
 ## D-144: The owner docs: safeguards, security, testing and billing
 
 **Date:** 2026-12-31

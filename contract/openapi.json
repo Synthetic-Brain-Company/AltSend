@@ -4232,6 +4232,15 @@
               "type": "string",
               "enum": ["stream"]
             }
+          },
+          {
+            "name": "include",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["engagement"]
+            }
           }
         ],
         "responses": {
@@ -4318,6 +4327,29 @@
                       },
                       "required": ["total", "byType"]
                     },
+                    "engagement": {
+                      "type": "object",
+                      "properties": {
+                        "opened": {
+                          "type": "integer"
+                        },
+                        "clicked": {
+                          "type": "integer"
+                        },
+                        "likelyMachineOpened": {
+                          "type": "integer"
+                        },
+                        "likelyMachineClicked": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "opened",
+                        "clicked",
+                        "likelyMachineOpened",
+                        "likelyMachineClicked"
+                      ]
+                    },
                     "days": {
                       "type": "array",
                       "items": {
@@ -4393,6 +4425,29 @@
                               }
                             },
                             "required": ["total", "byType"]
+                          },
+                          "engagement": {
+                            "type": "object",
+                            "properties": {
+                              "opened": {
+                                "type": "integer"
+                              },
+                              "clicked": {
+                                "type": "integer"
+                              },
+                              "likelyMachineOpened": {
+                                "type": "integer"
+                              },
+                              "likelyMachineClicked": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "opened",
+                              "clicked",
+                              "likelyMachineOpened",
+                              "likelyMachineClicked"
+                            ]
                           }
                         },
                         "required": ["day", "emails", "events"]
@@ -4471,6 +4526,29 @@
                                 }
                               },
                               "required": ["total", "byType"]
+                            },
+                            "engagement": {
+                              "type": "object",
+                              "properties": {
+                                "opened": {
+                                  "type": "integer"
+                                },
+                                "clicked": {
+                                  "type": "integer"
+                                },
+                                "likelyMachineOpened": {
+                                  "type": "integer"
+                                },
+                                "likelyMachineClicked": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "opened",
+                                "clicked",
+                                "likelyMachineOpened",
+                                "likelyMachineClicked"
+                              ]
                             }
                           },
                           "required": ["emails", "events"]
@@ -4545,6 +4623,29 @@
                                 }
                               },
                               "required": ["total", "byType"]
+                            },
+                            "engagement": {
+                              "type": "object",
+                              "properties": {
+                                "opened": {
+                                  "type": "integer"
+                                },
+                                "clicked": {
+                                  "type": "integer"
+                                },
+                                "likelyMachineOpened": {
+                                  "type": "integer"
+                                },
+                                "likelyMachineClicked": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "opened",
+                                "clicked",
+                                "likelyMachineOpened",
+                                "likelyMachineClicked"
+                              ]
                             }
                           },
                           "required": ["emails", "events"]

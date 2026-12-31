@@ -1,4 +1,15 @@
-import { and, countDistinct, type Db, emailEvents, eq, inArray, messages } from "@altsend/db";
+import {
+  and,
+  countDistinct,
+  type Db,
+  emailEvents,
+  eq,
+  gte,
+  inArray,
+  lt,
+  messages,
+  sql,
+} from "@altsend/db";
 import { isLikelyMachine, type MachineActivityConfig } from "@altsend/safeguards";
 import type { ServiceError } from "./send-transactional.js";
 
@@ -86,24 +97,47 @@ export async function recordEngagement(
   return { ok: true, recorded: created.length > 0, likelyMachine };
 }
 
-// What people did with the emails of one broadcast (D-142). Each number counts distinct emails, not
-// events: an email that was opened five times counts once. An open or a click that looks like a
-// program is counted apart and never in `opened` or `clicked`. An email that has both kinds counts
-// in both. All four are 0 when tracking is off or nobody opened anything.
+// What people did with some emails (D-142, D-145). Each number counts distinct emails, not events:
+// an email that was opened five times counts once. An open or a click that looks like a program is
+// counted apart and never in `opened` or `clicked`. An email that has both kinds counts in both.
+// All four are 0 when tracking is off or nobody opened anything.
 //
 // It only reads. The account is in every part of the query, and the link between an event and its
 // email goes through the account on both sides, as the table does. The log is not written.
-export type BroadcastEngagement = {
+export type Engagement = {
   opened: number;
   clicked: number;
   likelyMachineOpened: number;
   likelyMachineClicked: number;
 };
+export type BroadcastEngagement = Engagement;
+
+// Four zeros: no open and no click.
+export const noEngagement = (): Engagement => ({
+  opened: 0,
+  clicked: 0,
+  likelyMachineOpened: 0,
+  likelyMachineClicked: 0,
+});
+
+type EngagementRow = { type: string; machine: boolean; emails: number };
+
+function foldEngagement(rows: readonly EngagementRow[]): Engagement {
+  const engagement = noEngagement();
+  for (const row of rows) {
+    if (row.type === "opened") {
+      engagement[row.machine ? "likelyMachineOpened" : "opened"] = row.emails;
+    } else if (row.type === "clicked") {
+      engagement[row.machine ? "likelyMachineClicked" : "clicked"] = row.emails;
+    }
+  }
+  return engagement;
+}
 
 export async function countBroadcastEngagement(
   db: Db,
   input: { accountId: string; broadcastId: string },
-): Promise<BroadcastEngagement> {
+): Promise<Engagement> {
   const rows = await db
     .select({
       type: emailEvents.type,
@@ -123,13 +157,99 @@ export async function countBroadcastEngagement(
       ),
     )
     .groupBy(emailEvents.type, emailEvents.likelyMachine);
-  const engagement = { opened: 0, clicked: 0, likelyMachineOpened: 0, likelyMachineClicked: 0 };
-  for (const row of rows) {
-    if (row.type === "opened") {
-      engagement[row.machine ? "likelyMachineOpened" : "opened"] = row.emails;
-    } else if (row.type === "clicked") {
-      engagement[row.machine ? "likelyMachineClicked" : "clicked"] = row.emails;
-    }
-  }
-  return engagement;
+  return foldEngagement(rows);
+}
+
+// The same numbers for the stats of a time (D-145). `since` is included and `until` is not, by the
+// time of the event, as for the other stats. The filters are the ones of the stats: they work on
+// the email of the event, and each one is optional.
+export type EngagementWindow = {
+  accountId: string;
+  since: Date;
+  until: Date;
+  domainId?: string;
+  stream?: "transactional" | "marketing";
+  contactId?: string;
+  broadcastId?: string;
+};
+
+function windowWhere(input: EngagementWindow) {
+  return and(
+    eq(emailEvents.accountId, input.accountId),
+    inArray(emailEvents.type, ["opened", "clicked"]),
+    gte(emailEvents.occurredAt, input.since),
+    lt(emailEvents.occurredAt, input.until),
+    input.domainId === undefined ? undefined : eq(messages.domainId, input.domainId),
+    input.stream === undefined ? undefined : eq(messages.stream, input.stream),
+    input.contactId === undefined ? undefined : eq(messages.contactId, input.contactId),
+    input.broadcastId === undefined ? undefined : eq(messages.broadcastId, input.broadcastId),
+  );
+}
+
+const joined = and(
+  eq(messages.accountId, emailEvents.accountId),
+  eq(messages.id, emailEvents.messageId),
+);
+
+export async function countEngagementInWindow(
+  db: Db,
+  input: EngagementWindow,
+): Promise<Engagement> {
+  const rows = await db
+    .select({
+      type: emailEvents.type,
+      machine: emailEvents.likelyMachine,
+      emails: countDistinct(emailEvents.messageId),
+    })
+    .from(emailEvents)
+    .innerJoin(messages, joined)
+    .where(windowWhere(input))
+    .groupBy(emailEvents.type, emailEvents.likelyMachine);
+  return foldEngagement(rows);
+}
+
+// One entry for each UTC day that has an open or a click, as "2026-12-10". A day with none is not
+// in the answer: the caller gives it zeros. An email that was opened on two days counts on both, so
+// the days do not add up to the whole.
+export async function countEngagementByDay(
+  db: Db,
+  input: EngagementWindow,
+): Promise<Map<string, Engagement>> {
+  const day = sql<string>`to_char(${emailEvents.occurredAt} at time zone 'UTC', 'YYYY-MM-DD')`;
+  const rows = await db
+    .select({
+      day,
+      type: emailEvents.type,
+      machine: emailEvents.likelyMachine,
+      emails: countDistinct(emailEvents.messageId),
+    })
+    .from(emailEvents)
+    .innerJoin(messages, joined)
+    .where(windowWhere(input))
+    .groupBy(day, emailEvents.type, emailEvents.likelyMachine);
+  const days = new Map<string, EngagementRow[]>();
+  for (const row of rows) days.set(row.day, [...(days.get(row.day) ?? []), row]);
+  return new Map([...days].map(([name, group]) => [name, foldEngagement(group)]));
+}
+
+// The stream of an event is the stream of its email. Both streams are always in the answer.
+export async function countEngagementByStream(
+  db: Db,
+  input: EngagementWindow,
+): Promise<Record<"transactional" | "marketing", Engagement>> {
+  const rows = await db
+    .select({
+      stream: messages.stream,
+      type: emailEvents.type,
+      machine: emailEvents.likelyMachine,
+      emails: countDistinct(emailEvents.messageId),
+    })
+    .from(emailEvents)
+    .innerJoin(messages, joined)
+    .where(windowWhere(input))
+    .groupBy(messages.stream, emailEvents.type, emailEvents.likelyMachine);
+  return {
+    transactional: foldEngagement(rows.filter((row) => row.stream === "transactional")),
+    marketing: foldEngagement(rows.filter((row) => row.stream === "marketing")),
+  };
 }
