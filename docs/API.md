@@ -2257,6 +2257,7 @@ Lists the broadcasts of your account, newest first, one page at a time. Scope: `
 | `status` | `draft`, `discarded`, `sending`, `sent` or `cancelled` (D-115). Leave it out for all of them. |
 | `senderId` | Only broadcasts of this sender (D-116). A sender ID has the form `snd_` and 24 characters. Any other shape is refused. A sender of another account, or one that does not exist, gives an empty page. |
 | `listId` | Only broadcasts that go to this list (D-116). The same rules as `senderId`, with the form `lst_`. |
+| `schedule` | Only broadcasts in this state of the send time (D-130): `none` (no send time), `needs_approval` (a draft with a time that no person approved yet) or `armed` (a draft with a time that a person approved, so the timed job sends it). `needs_approval` and `armed` match drafts only. Any other value is refused. |
 | `since` | Only broadcasts made at or after this time (UTC, `2026-12-22T09:00:00Z`). |
 | `until` | Only broadcasts made before this time. |
 
@@ -2282,7 +2283,7 @@ Reads one broadcast of your account, with its words. Scope: `broadcasts:read` (D
 
 ## `PATCH /v1/broadcasts/{id}`
 
-Changes a draft. Scope: `broadcasts:write` (D-101). Send only the fields to change: `name`, `senderId`, `subject`, `bodyText`, `bodyHtml` (`null` takes the HTML away) `listId` (`null` takes the list away, so the broadcast goes to everyone with a stored opt-in again) `segmentId` (`null` takes the segment away, and the same ID again takes the newest rule of that segment) and `scheduledFor` (`null` takes the send time away). A new list, a new segment rule or a new time makes a new revision, so a person has to approve again. **Any change to a draft that a key armed ends the arming** (`scheduleApproved` becomes `false`), because the approval was for the old revision. To stop a scheduled send, change the draft or send `scheduledFor: null`. The values follow the same rules as `POST /v1/broadcasts`.
+Changes a draft. Scope: `broadcasts:write` (D-101). Send only the fields to change: `name`, `senderId`, `subject`, `bodyText`, `bodyHtml` (`null` takes the HTML away) `listId` (`null` takes the list away, so the broadcast goes to everyone with a stored opt-in again) `segmentId` (`null` takes the segment away, and the same ID again takes the newest rule of that segment) and `scheduledFor` (`null` takes the send time away). A new list, a new segment rule or a new time makes a new revision, so a person has to approve again. **Any change to a draft that a key armed ends the arming** (`scheduleApproved` becomes `false`), because the approval was for the old revision. To stop a scheduled send, change the draft, send `scheduledFor: null`, or use `DELETE /v1/broadcasts/{id}/schedule`, which keeps the draft and the time. The values follow the same rules as `POST /v1/broadcasts`.
 
 **Answer: `200 OK`.** The draft, as in `GET /v1/broadcasts/{id}`, plus `changed`. A change that makes a difference gives a new `revision` and `"changed": true`. A change that sets the same values writes nothing, keeps the revision and answers `"changed": false`.
 
@@ -2489,6 +2490,19 @@ Arms a draft that has a send time (D-127). Scope: `broadcasts:send`. The request
 | 409 | `approval_required` | No person approved this draft and this revision (so this time), the approval is still pending, it was rejected, or it was used. A key in the mode `blocked` also gets this. |
 | 429 | `key_limit_reached` | The key used its daily limit (D-100). |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |
+
+## `DELETE /v1/broadcasts/{id}/schedule`
+
+Pulls back an approved send time (D-130). Scope: `broadcasts:write`. A draft that a key armed with `POST /v1/broadcasts/{id}/schedule` goes back to a draft that has a send time and no approval. The timed job will not send it. **It sends nothing, uses no approval and asks for none:** stopping a send is the safe direction, so a key in the approval mode `blocked` may call it.
+
+**Answer: `200 OK`.** The draft, as `PATCH /v1/broadcasts/{id}` answers it, with `changed`. `scheduleApproved` is `false`, and the time, the words and the audience are as they were. The `revision` is one higher, so the old approval can never be used again. To send at that time after all, ask a person to approve again (`POST /v1/broadcasts/{id}/request-send`), then arm it again.
+
+- **Safe to repeat.** A draft that is not armed answers `changed: false`, and nothing is written.
+- **It is safe against the timed job.** Both lock the draft. If the job started the draft first, this call answers `409 broadcast_not_draft`. If this call came first, the job finds a draft that is not armed and leaves it.
+- A broadcast that is sending, sent, cancelled or discarded answers `409 broadcast_not_draft`.
+- The activity log gets `broadcast.schedule_ended`, with the broadcast ID. It is the same entry as when an edit ends the arming.
+
+**Errors.** `invalid_key`, `key_paused`, `missing_scope` (no `broadcasts:write`, checked before the ID), `404 broadcast_not_found` (also for another account), `409 broadcast_not_draft`, `429 key_limit_reached`, `internal_error`.
 
 ## `POST /v1/broadcasts/{id}/cancel`
 

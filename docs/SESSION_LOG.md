@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 130: Pull back a send time (branch `feat/schedule-pullback`)
+
+**Date:** 2026-12-31
+**Scope:** Piece 2 of "Pick next five." (D-129 to D-133). Stacked on piece 1 (session 129).
+**Done:**
+- `packages/core`: `pullBackSendTimeAs` and the list filter `schedule` in `broadcasts.ts`.
+- `apps/api`: `DELETE /v1/broadcasts/{id}/schedule`, the query field `schedule`, the contract table (83 routes).
+- Docs: `docs/API.md`, D-130, the roadmap.
+- Tests: core database tests (13), route tests (16), a Workers test (4), a scan test (13), and the two exact route lists updated on purpose.
+
+**Packages:** none. **Migrations:** none. **Workflow files:** none. **API changes:** additive (one route, one query field).
+**Decisions:** D-130 (Proposed).
+**Not done:** a status `scheduled`, a filter on the time itself, the first-broadcast review and the free-plan card rule.
+**Mridu must do:** answer the open questions in D-130.
+
+---
+
 ## Session 129: Delete a template and a segment (branch `feat/template-segment-delete`)
 
 **Date:** 2026-12-30

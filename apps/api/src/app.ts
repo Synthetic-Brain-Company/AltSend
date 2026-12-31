@@ -145,6 +145,10 @@ export type AppDeps = {
     caller: KeyCaller,
     input: UpdateBroadcastDraftInput,
   ) => Promise<ChangeBroadcastResult>;
+  pullBackSendTime: (
+    caller: KeyCaller,
+    input: { broadcastId: string },
+  ) => Promise<ChangeBroadcastResult>;
   discardBroadcast: (
     caller: KeyCaller,
     input: { broadcastId: string },
@@ -619,6 +623,8 @@ export const listBroadcastsQuery = z.strictObject({
     .string()
     .regex(/^lst_[0-9A-Za-z]{24}$/, "must be a list ID")
     .optional(),
+  // The state of the send time (D-130).
+  schedule: z.enum(["none", "needs_approval", "armed"]).optional(),
   since: queryTime.optional(),
   until: queryTime.optional(),
 });
@@ -2228,13 +2234,14 @@ export function createApp(deps: AppDeps) {
     if (!auth.caller.scopes.includes("broadcasts:read")) return reply(c, READ_BROADCASTS_SCOPE);
     const query = readQuery(new URL(c.req.url).searchParams, listBroadcastsQuery);
     if (!query.ok) return reply(c, query.error);
-    const { limit, cursor, status, senderId, listId, since, until } = query.data;
+    const { limit, cursor, status, senderId, listId, schedule, since, until } = query.data;
     const page = await deps.listBroadcasts(auth.caller, {
       ...(limit === undefined ? {} : { limit: Number(limit) }),
       ...(cursor === undefined ? {} : { cursor }),
       ...(status === undefined ? {} : { status }),
       ...(senderId === undefined ? {} : { senderId }),
       ...(listId === undefined ? {} : { listId }),
+      ...(schedule === undefined ? {} : { schedule }),
       ...(since === undefined ? {} : { since: new Date(since) }),
       ...(until === undefined ? {} : { until: new Date(until) }),
     });
@@ -2308,6 +2315,19 @@ export function createApp(deps: AppDeps) {
     const discarded = await deps.discardBroadcast(auth.caller, { broadcastId: id });
     if (!discarded.ok) return reply(c, discarded.error);
     return c.json({ ...discarded.broadcast, changed: discarded.changed }, 200);
+  });
+
+  // Pulls back an approved send time (D-130). It sends nothing and uses no approval: stopping is
+  // the safe direction. The draft goes back to a draft that a person must approve again.
+  app.delete("/v1/broadcasts/:id/schedule", async (c) => {
+    const auth = await callerOf(c.req.header("authorization"));
+    if (!auth.ok) return reply(c, auth.error);
+    if (!auth.caller.scopes.includes("broadcasts:write")) return reply(c, WRITE_BROADCASTS_SCOPE);
+    const id = c.req.param("id");
+    if (!BROADCAST_ID.test(id)) return reply(c, BROADCAST_NOT_FOUND);
+    const pulled = await deps.pullBackSendTime(auth.caller, { broadcastId: id });
+    if (!pulled.ok) return reply(c, pulled.error);
+    return c.json({ ...pulled.broadcast, changed: pulled.changed }, 200);
   });
 
   // Asks a person to approve sending a draft (D-101, D-098). This route cannot send, and it cannot

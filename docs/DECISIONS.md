@@ -2,6 +2,37 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-130: Pull back an approved send time, and a filter for send times
+
+**Date:** 2026-12-31
+**Status:** Proposed. Second of five pieces of the round "Pick next five" (D-129 to D-133). It is stacked on D-129. It finishes two items that D-127 left open.
+
+**Why.** A person approved a draft for one time (D-127). If they change their mind, the only way to stop it was to edit the draft, which also changes it. A key also could not ask "which drafts are armed?" without reading every draft.
+
+**What was built (no migration, no new scope)**
+- **`DELETE /v1/broadcasts/{id}/schedule`** (scope `broadcasts:write`). An armed draft goes back to a draft with a time and no approval. The time, the words and the audience stay. The revision goes up by one, so the old approval can never be used again, and a person must approve again before it can be armed. The activity log gets `broadcast.schedule_ended`, the same entry as when an edit ends the arming.
+- **It needs no approval.** It sends nothing and arms nothing, and stopping is the safe direction. So a key in the approval mode `blocked` can use it. The write limit still applies.
+- **Safe to repeat, and safe against the timed job.** The row is locked, as in the send and the job. A draft that is not armed answers `changed: false` and nothing is written. If the job started the draft first, the call answers `409 broadcast_not_draft`.
+- **`GET /v1/broadcasts?schedule=`** with `none`, `needs_approval` or `armed`. `armed` and `needs_approval` match drafts only. A value that is not one of these is refused with `400`.
+- The function is called `pullBackSendTimeAs` and lives in `broadcasts.ts`. An older scan test lists the exact files that may write the column `scheduleApprovalId` and the exact files that mention `scheduleBroadcastAs`, so a name that ends in `scheduleBroadcastAs` would have broken it. I shaped the code to fit the test.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** The route can only make a send less likely. It cannot arm, send, approve or release. A scan test checks that the function has no approval call and no message insert, that it gives the column only `null`, and that no MCP tool, pipeline or edge code can reach it.
+- **Transactional mail is never held.** Nothing here touches a stream, a queue or a transactional send.
+
+**Old tests changed on purpose**
+- The two exact route lists, `tests/approval/broadcast-draft.test.ts` and `tests/safeguards/broadcast-filter.test.ts`, now list `DELETE /v1/broadcasts/:id/schedule`, with a comment.
+- The route tests got one more throwing fake dependency, and `contract-app.test.ts` got one map entry.
+
+**Not done**
+- No status `scheduled`. A draft stays a `draft` while armed (D-127).
+- No filter on the time itself (for example "due before Friday").
+- No way to move an armed time without ending the arming. A new time always needs a new approval.
+
+**Open questions for Mridu** (the default is built)
+1. Should pulling back be allowed for a key that only has `broadcasts:send`? Default: no, it needs `broadcasts:write`.
+2. Should the pull-back keep the send time? Default: yes. A person who approves again does not have to set it again.
+
 ## D-129: Delete a template and delete a segment
 
 **Date:** 2026-12-30

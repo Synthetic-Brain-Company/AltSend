@@ -211,6 +211,7 @@ function coreResult(route: ContractRoute, status: number, body: AnswerBody): obj
     createBroadcast: "broadcast",
     updateBroadcast: "broadcast",
     discardBroadcast: "broadcast",
+    pullBackSendTime: "broadcast",
     duplicateBroadcast: "broadcast",
     createList: "list",
     renameList: "list",

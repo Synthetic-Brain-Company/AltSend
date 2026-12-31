@@ -920,6 +920,17 @@ export const ROUTES: readonly ContractRoute[] = [
     errors: ["broadcast_not_found", "broadcast_not_draft"],
   },
   {
+    method: "delete",
+    path: "/v1/broadcasts/{id}/schedule",
+    summary:
+      "Pull back an approved send time. The draft stays, and a person must approve it again.",
+    deps: "pullBackSendTime",
+    scopes: ["broadcasts:write"],
+    dailyLimit: true,
+    answers: ok(withChanged(answers.broadcastFields)),
+    errors: ["broadcast_not_found", "broadcast_not_draft"],
+  },
+  {
     method: "post",
     path: "/v1/broadcasts/{id}/request-send",
     summary: "Ask a person to approve sending a draft. It sends nothing.",
