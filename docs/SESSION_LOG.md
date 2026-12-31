@@ -4,6 +4,22 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 138: Access tests for every route (branch `feat/access-tests`)
+
+**Date:** 2026-12-31
+**Scope:** Piece 5 of "Pick next five." (D-134 to D-138). Stacked on piece 4 (session 137).
+**Done:**
+- `pnpm test:access` and `tests/access/route-access.db.test.ts`: for every route in the contract table, with the real app, real keys, real core and a real Postgres: 401 for a missing, bad, unknown or revoked key; 403 for each missing scope and for a key with only an unrelated scope; a key with the right scopes passes; another account's resource is 404 with the same answer as a missing one; no data of account B changes.
+- Docs: D-138, the roadmap.
+- Break tests: 19 planted mistakes. 13 caught by the new file. 6 hidden by a second check in another layer (caught by the Workers tests).
+
+**Packages:** none. **Migrations:** none. **Workflow files:** none. **API changes:** none.
+**Decisions:** D-138 (Proposed).
+**Not done:** the public doors `/t/*` and `/unsubscribe/*`, roles, MCP tools (not built yet).
+**Mridu must do:** answer the open questions in D-138.
+
+---
+
 ## Session 137: A preview of a template (branch `feat/template-preview`)
 
 **Date:** 2026-12-31

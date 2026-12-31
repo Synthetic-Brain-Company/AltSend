@@ -2,6 +2,43 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-138: Access tests for every route
+
+**Date:** 2026-12-31
+**Status:** Proposed. Fifth of five pieces of the round "Pick next five" (D-134 to D-138). It is stacked on D-137. `CLAUDE.md` names the script `pnpm test:access`, but the script and the tests did not exist.
+
+**Why.** Two rules decide who sees what: a key needs the right scope, and another account's resource is `404`, never `403` (tenant isolation). Both were tested route by route, with fake data. Nothing tested all routes together, with a real database. A new route that forgets its scope check, or a query that forgets the account filter, would pass every old test.
+
+**What was built (tests only: no migration, no setting, no new package, no route change)**
+- **`pnpm test:access`** runs `tests/access`. The same tests also run in the database job of CI, because the file is named `*.db.test.ts` (`pnpm test:db`).
+- **One test file, `tests/access/route-access.db.test.ts`.** It builds the real app for every route in the contract table (`apps/api/src/contract/routes.ts`), with the real core function and a real Postgres behind it, and real keys. The contract table is already held to the routes that exist by `contract-app.test.ts`, so a new route is in this test as soon as it is in the table.
+- **For every route (about 90):**
+  1. No key, a malformed key, an unknown key and a revoked key all get `401 invalid_key`, and nothing is written.
+  2. A key that has every scope except one needed scope gets `403 missing_scope`, for each needed scope. The refused call writes no log entry.
+  3. A key that has only a scope the route does not need gets `403`.
+  4. A key with exactly the needed scopes gets past the scope check.
+  5. For a route with `{id}`: the resource of another account gets `404`, never `403`, and the answer is the same words as for an ID that does not exist (with the ID taken out). So a key cannot find out whether an ID exists in another account.
+- **After all of that**, one test checks that every row that account B owns is unchanged, and that nothing was written to its log.
+- A key with no scope at all cannot be made (`createApiKey` refuses it), so that case is not a test.
+- The check that account B is unchanged leaves out the time of a pause lift. An old test in `packages/core/src/broadcast-send.db.test.ts` lifts the marketing pauses of every account, and all database tests share one database. I did not change that old test.
+
+**How it keeps the two promises**
+- **Agents prepare, people approve.** A key that lacks `broadcasts:send` or an approval scope is refused on every route that needs it. The approval gate itself is tested in `tests/approval`.
+- **Transactional mail is never held.** Nothing changes in the send path.
+- **Personal data.** The fixtures are made-up people at `example.org`. The tests read no secret and log nothing.
+
+**What it does not cover**
+- The public doors `/t/*` and `/unsubscribe/*`. They need no key. A signed link is their only proof, and they have their own tests.
+- Roles (owner, admin, developer, marketer) and the dashboard. They need sign-in, which is not built.
+- MCP tools. They do not exist yet. When they do, they must go through the same core functions, and this test should call them as well.
+
+**Break tests.** 19 planted bugs. 13 were caught by this test file alone: the account filter taken out of 11 "get one" functions, the revoked-key check taken out, and a wrong scope name. **6 were not caught by this file, and each one is hidden by a second check in another layer:** a scope check taken out of one core function (the route checks it too), and the account filter taken out of the second step of a change or of a withdrawal (the first step already refuses). They were caught by the Workers tests. This is how the code is built on purpose (two layers), so those 6 are the same result as the real code in this test.
+
+**Open questions for Mridu**
+1. **Should `pnpm test:access` be its own required check on a PR?** Today it runs inside the database job, so it is already required if that job is.
+2. **Should the tests of the second layer be stronger**: call each core function without the route, to prove that core refuses on its own? Today a missing scope is caught by the route first.
+3. When MCP tools and roles are built, this test must grow to cover them.
+
 ## D-137: A preview of a template
 
 **Date:** 2026-12-31
