@@ -50,6 +50,7 @@ import {
   upsertContactSchema,
 } from "../app.js";
 import type { ApiErrorCode } from "../errors.js";
+import { isPersonReadable } from "../person-reads.js";
 import * as answers from "./answers.js";
 
 // Every public route, for the contract bundle (D-120). The request rules are the same objects that
@@ -70,6 +71,9 @@ export type ContractRoute = {
   // A route for a signed-in person (D-139). A person with one of these roles may call it, and a
   // key never may. `scopes` is empty for such a route.
   roles?: readonly PersonRole[];
+  // A route for a key that a signed-in person may also read, with the cookie (D-141). It is set for
+  // every read route that `isPersonReadable` allows. It is never set on a route with `roles`.
+  personRead?: true;
   // A scope that is needed only for some requests. `body` is a request that needs it.
   moreScopes?: readonly { scope: ApiKeyScope; when: string; body: unknown }[];
   query?: z.ZodType;
@@ -118,7 +122,7 @@ const withChanged = (shape: z.ZodRawShape) => made({ ...shape, changed: z.boolea
 const bulk = made({ total: z.int(), created: z.int(), alreadyBlocked: z.int() });
 const domainWithRecords = { ...answers.domain.shape, dnsRecords: z.array(answers.dnsRecord) };
 
-export const ROUTES: readonly ContractRoute[] = [
+const TABLE: readonly ContractRoute[] = [
   {
     method: "post",
     path: "/v1/emails",
@@ -1247,6 +1251,14 @@ export const ROUTES: readonly ContractRoute[] = [
   },
 ];
 
+// Every read route of a key is also open to a signed-in person (D-141), except the ones that
+// `PERSON_READ_EXCLUDED` names.
+export const ROUTES: readonly ContractRoute[] = TABLE.map((route) =>
+  route.roles === undefined && isPersonReadable(route.method, route.path)
+    ? { ...route, personRead: true as const }
+    : route,
+);
+
 // The codes of one route: its own, and the ones that come from what the route does.
 export function errorsOf(route: ContractRoute): ApiErrorCode[] {
   if (route.roles) {
@@ -1270,5 +1282,6 @@ export function errorsOf(route: ContractRoute): ApiErrorCode[] {
     shared.push("invalid_limit", "invalid_cursor");
   }
   if (route.dailyLimit) shared.push("key_limit_reached");
+  if (route.personRead) shared.push("not_signed_in");
   return [...new Set([...shared, ...route.errors])];
 }

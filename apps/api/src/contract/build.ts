@@ -117,6 +117,10 @@ function operation(route: ContractRoute): Json {
     "x-altsend-scopes": route.scopes,
     // A route for a signed-in person is called with the cookie of the sign-in, never with a key.
     ...(route.roles ? { security: [{ session: [] }], "x-altsend-roles": route.roles } : {}),
+    // A signed-in person may read this route too, with the cookie (D-141).
+    ...(route.personRead
+      ? { security: [{ apiKey: [] }, { session: [] }], "x-altsend-person-read": true }
+      : {}),
     ...(route.moreScopes
       ? {
           "x-altsend-conditional-scopes": route.moreScopes.map(({ scope, when }) => ({
