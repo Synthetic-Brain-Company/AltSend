@@ -483,6 +483,10 @@ export const streamPauses = pgTable(
     // Set when a person lifts the pause (`liftStreamPause`, D-052). A pause with no value here is
     // active. The auto-pause check counts only mail sent after the latest lift.
     liftedAt: timestamp("lifted_at", { withTimezone: true }),
+    // Set when the owners and admins were told about this pause (D-148). A pause with no value
+    // here has not been told yet, and the alert job looks for it. The job sets it before it sends,
+    // so a second run cannot tell them twice, and clears it again if no email could be sent.
+    alertedAt: timestamp("alerted_at", { withTimezone: true }),
   },
   (t) => [
     // One active pause per stream. Lifted pauses stay as history.

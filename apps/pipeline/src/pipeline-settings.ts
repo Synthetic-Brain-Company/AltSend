@@ -75,6 +75,16 @@ export type PipelineSettings = {
   // log, because a bad setting must never hold back a hard bounce or a complaint.
   SOFT_BOUNCE_LIMIT?: string;
   SOFT_BOUNCE_WINDOW_DAYS?: string;
+  // The pause alert job (D-148). The address that the alert email comes from, on a domain that SES
+  // may send from. It is optional: when it is not set, the job is off and nobody is told. When it
+  // is set, `PAUSE_ALERT_BATCH_SIZE` is required too, and the SES settings above must be set.
+  PAUSE_ALERT_FROM?: string;
+  // The most pauses one run tells.
+  PAUSE_ALERT_BATCH_SIZE?: string;
+  // Optional. The name people see, for example the name of the service.
+  PAUSE_ALERT_FROM_NAME?: string;
+  // Optional. The address of the dashboard, as https. It goes in the email as a link.
+  PAUSE_ALERT_DASHBOARD_URL?: string;
 };
 
 type SettingName = keyof PipelineSettings;
@@ -293,4 +303,51 @@ export function readScheduledSendConfig(settings: PipelineSettings): ScheduledSe
     );
   }
   return { maxLateMs, batchSize: wholeNumber(settings, "SCHEDULED_SEND_BATCH_SIZE") };
+}
+
+export type PauseAlertSettings = {
+  from: string;
+  fromName?: string | undefined;
+  dashboardUrl?: string | undefined;
+  limit: number;
+};
+
+// A plain address: no name, no angle brackets, no spaces. The mail builder checks it again.
+const PLAIN_ADDRESS = /^[^\s<>()[\],;:"\\@]+@[^\s<>()[\],;:"\\@]+\.[^\s<>()[\],;:"\\@]+$/;
+
+// The pause alert job (D-148) is off until `PAUSE_ALERT_FROM` is set, so a deploy never starts to
+// send email by surprise. When it is set, it must be a plain address, and the batch size must be
+// set too. The name and the dashboard address are optional. The dashboard address must be https.
+// A bad value throws before the database is opened. An error names the setting and never shows a
+// value.
+export function readPauseAlertConfig(settings: PipelineSettings): PauseAlertSettings | null {
+  const from = settings.PAUSE_ALERT_FROM;
+  if (from === undefined || from === "") return null;
+  if (!PLAIN_ADDRESS.test(from)) {
+    throw new Error(
+      "The setting PAUSE_ALERT_FROM must be one plain email address, such as alerts@example.com. Fix it, or remove it to keep the pause alert off.",
+    );
+  }
+  const config: PauseAlertSettings = {
+    from,
+    limit: wholeNumber(settings, "PAUSE_ALERT_BATCH_SIZE"),
+  };
+  const name = settings.PAUSE_ALERT_FROM_NAME;
+  if (name !== undefined && name !== "") config.fromName = name;
+  const url = settings.PAUSE_ALERT_DASHBOARD_URL;
+  if (url !== undefined && url !== "") {
+    let parsed: URL | null = null;
+    try {
+      parsed = new URL(url);
+    } catch {
+      parsed = null;
+    }
+    if (parsed === null || parsed.protocol !== "https:" || /\s/.test(url)) {
+      throw new Error(
+        "The setting PAUSE_ALERT_DASHBOARD_URL must be a web address that starts with https://. Fix it, or remove it to send the alert with no link.",
+      );
+    }
+    config.dashboardUrl = url;
+  }
+  return config;
 }

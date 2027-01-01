@@ -30,6 +30,13 @@ export {
   unsubscribeContactAs,
 } from "./address-control.js";
 export {
+  alertStreamPauses,
+  buildPauseAlert,
+  type PauseAlertConfig,
+  type PauseAlertDeps,
+  type PauseAlertSummary,
+} from "./alert-stream-pauses.js";
+export {
   API_KEY_APPROVAL_MODES,
   API_KEY_SCOPES,
   type ApiKeyApprovalMode,

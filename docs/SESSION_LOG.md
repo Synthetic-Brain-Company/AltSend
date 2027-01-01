@@ -4,6 +4,22 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 148: An email when a stream pauses (branch `feat/pause-alert`)
+
+**Date:** 2027-01-01
+**Scope:** Piece 3 of the round D-146 to D-150. It builds the alert of D-016 item 1 and D-018 item 3.
+**Done:**
+- A timed job tells the owners and admins of an account once for each pause. It claims the pause first, gives it back if no email could be sent, and goes through the send limiter.
+- New column `stream_pauses.alerted_at` (migration 0042, additive).
+- Four optional settings, and the job is off until `PAUSE_ALERT_FROM` is set.
+- New tests: 24 database tests in core, 25 settings tests, 7 runtime tests through the real timer, 10 scan tests.
+- D-148, deployment doc, safeguards doc, glossary, example settings.
+**Not done / open:** the dashboard banner, a second email when nobody reacts, an opt-out. See D-148.
+**Mridu must do:** verify a sending domain in SES and set `PAUSE_ALERT_FROM` and `PAUSE_ALERT_BATCH_SIZE` in Cloudflare before the first deploy.
+**Next:** D-149.
+
+---
+
 ## Session 147: Transactional first, and a cap for each account (branch `feat/send-priority`)
 
 **Date:** 2027-01-01

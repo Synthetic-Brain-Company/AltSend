@@ -14,6 +14,15 @@ MARKETING_DAILY_CAP=0
 # The most marketing emails one account may send per UTC day. A whole number, or none.
 # MARKETING_ACCOUNT_DAILY_CAP=none
 
+# Optional (D-148). The pause alert: an email to the owners and admins of an account when a stream
+# is paused. It is off until PAUSE_ALERT_FROM is set. The address must be on a domain that SES may
+# send from. The batch size is required when it is on. Local runs use ENV=test (see above), which
+# keeps the email in the test outbox and does not call SES.
+# PAUSE_ALERT_FROM=alerts@example.com
+# PAUSE_ALERT_BATCH_SIZE=20
+# PAUSE_ALERT_FROM_NAME=Example Alerts
+# PAUSE_ALERT_DASHBOARD_URL=https://app.example.com/streams
+
 # The queue Worker (D-032). All made-up values. Real ones are set in the Cloudflare settings.
 SES_REGION=us-east-1
 SES_ACCESS_KEY_ID=example-access-key-id
