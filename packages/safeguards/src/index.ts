@@ -20,12 +20,15 @@ export {
 export {
   assertSendLimiterConfig,
   initialSendLimiterState,
+  type MarketingAccountDecision,
+  type MarketingAccountState,
   type MarketingWarmUp,
   marketingCapForDay,
   type SendLimiterConfig,
   type SendLimiterDecision,
   type SendLimiterState,
   type Stream,
+  tryMarketingAccountSlot,
   trySendSlot,
 } from "./send-limiter.js";
 export {

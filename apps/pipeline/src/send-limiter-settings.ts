@@ -21,6 +21,13 @@ export type SendLimiterSettings = {
   // day, only `MARKETING_DAILY_CAP` holds. Only marketing reads them.
   MARKETING_WARMUP_START?: string;
   MARKETING_WARMUP_DAILY_CAPS?: string;
+  // How marketing shares the send rate and the day (D-147). Both are optional, and both are read
+  // for a marketing send only. `MARKETING_RESERVED_SLOTS` is a whole number of slots of the burst
+  // that marketing may not take, so transactional goes first when the rate is short, such as "2".
+  // Not set means 0. `MARKETING_ACCOUNT_DAILY_CAP` is the most marketing sends that one account
+  // may make per UTC day: a whole number, or "none". Not set means "none".
+  MARKETING_RESERVED_SLOTS?: string;
+  MARKETING_ACCOUNT_DAILY_CAP?: string;
 };
 
 // The most days that a schedule may have. A plain bound on the size of the setting.
@@ -119,4 +126,35 @@ export function readMarketingWarmUp(settings: SendLimiterSettings): MarketingWar
     );
   }
   return warmUp;
+}
+
+// What marketing shares (D-147). It is read apart from `readSendLimiterConfig`, and only for a
+// marketing send, so a mistake in these two settings can stop marketing mail and can never stop a
+// transactional send (CLAUDE.md, rule 3). Not set means no reserve and no cap for an account. An
+// error names the setting and never shows the value.
+export function readMarketingShare(settings: SendLimiterSettings): {
+  marketingReservedSlots: number;
+  marketingAccountDailyCap: number | null;
+} {
+  const reserved = settings.MARKETING_RESERVED_SLOTS ?? "";
+  const cap = settings.MARKETING_ACCOUNT_DAILY_CAP ?? "";
+  if (reserved !== "" && !WHOLE_NUMBER.test(reserved)) {
+    throw new Error(
+      "The setting MARKETING_RESERVED_SLOTS must be a whole number, such as 2. Fix it.",
+    );
+  }
+  if (cap !== "" && cap !== "none" && !WHOLE_NUMBER.test(cap)) {
+    throw new Error(
+      "The setting MARKETING_ACCOUNT_DAILY_CAP must be a whole number, or the word none. Fix it.",
+    );
+  }
+  const reservedSlots = reserved === "" ? 0 : Number(reserved);
+  const accountCap = cap === "" || cap === "none" ? null : Number(cap);
+  if (
+    !Number.isSafeInteger(reservedSlots) ||
+    (accountCap !== null && !Number.isSafeInteger(accountCap))
+  ) {
+    throw new Error("A number in the marketing share settings is too big. Fix it.");
+  }
+  return { marketingReservedSlots: reservedSlots, marketingAccountDailyCap: accountCap };
 }

@@ -37,7 +37,7 @@ Each line is a rule in `CLAUDE.md` or a decision that nothing in the code does y
 - **Review of a large import** beyond the 1,000 address approval, and the **flagged transactional-misuse check** (marketing sent as transactional). D-016 item 12 says the pre-send check blocks only on legal must-haves and on marketing sent as transactional. No pre-send check exists.
 - **The free plan needs a card before the first marketing send.** There is no plan and no card in the code. See `docs/BILLING.md`.
 - **An alert when a stream pauses.** D-016 item 1 and D-018 item 3 say owners and admins get an email at once and the dashboard shows a banner. Neither exists.
-- **Transactional goes first** when both streams wait for the send rate (D-018 item 4), and a **cap for each account** next to the one for our whole SES account (D-018 item 5).
+- **Transactional goes first** when both streams wait for the send rate (D-018 item 4), and a **cap for each account** next to the one for our whole SES account (D-018 item 5). **Built (D-147, proposed):** `MARKETING_RESERVED_SLOTS` leaves the last slots of the burst to transactional, and `MARKETING_ACCOUNT_DAILY_CAP` holds one account's marketing at a daily number. Both are optional settings and both are for marketing only. Not built: a cap for each account on transactional mail. It would hold transactional mail, which rule 3 forbids, so it needs Mridu's decision (D-147 question 1).
 - **Opting in again after an unsubscribe** (D-017 question 2) and **double opt-in** with hosted forms (D-016 item 16).
 
 ## Rules for changing a safeguard

@@ -2,6 +2,30 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-147: Transactional goes first, and a daily cap for each account
+
+**Date:** 2027-01-01
+**Status:** Proposed. Second of five pieces of the round D-146 to D-150. It builds items 4 and 5 of D-018, which Mridu confirmed. The details below are the agent's choices. Please review once.
+
+**Why.** D-018 item 4 says transactional goes first when both streams wait for the send rate. Item 5 says one limiter for the whole SES account, plus a cap for each account, and the caps are settings. Until now the limiter knew two streams and one daily cap for all of marketing, so one customer with a large broadcast could use the whole marketing share of the day, and a broadcast could take the last slot before a password reset.
+
+**What it does**
+- **Reserved slots (item 4).** The limiter keeps a bucket of slots (`SES_BURST`) that refills at `SES_RATE_PER_SECOND`. A transactional send needs 1 free slot. A marketing send needs 1 free slot **plus** the reserved slots from `MARKETING_RESERVED_SLOTS`. So when the rate is short, marketing stops while the reserved slots are still there, and the next transactional send takes them at once. If transactional mail keeps the bucket empty, marketing waits. If it does not, marketing uses the rest.
+- **A daily cap for each account (item 5).** `MARKETING_ACCOUNT_DAILY_CAP` is the most marketing emails one account may send per UTC day. The limiter keeps one small count for each account that sends marketing. An account over its cap waits until the next UTC midnight (answer `marketing_account_cap`), and other accounts are not slowed. The count goes up only when the whole send is allowed, so a send held by the rate or by the daily cap for marketing is not counted. The count and the slot are saved in one write.
+- **Both are optional and both are for marketing only.** Not set means no reserve and no cap for an account. They are read only when a marketing email asks for a slot, so a mistake in them stops marketing and never a transactional send (CLAUDE.md, rule 3). The error names the setting and not the value.
+- **The queue passes the account** with a marketing slot (`limiter.trySlot(stream, job.accountId)`). The transactional queue and `packages/core` pass only the stream, so core is unchanged apart from one more word in two lists of reasons. The old scan test pins `deps.takeSlot(stream)`, so I kept it.
+- **No migration, no new package, no change to `/v1`.**
+
+**Not done**
+- **No cap for each account on transactional mail.** A cap that holds transactional mail is against rule 3, so I did not build one.
+- **A reserve is not a queue.** It does not order the sends that wait. It only keeps slots free. That is enough for the rule "transactional goes first", and it is easy to test. A real priority queue would be more work and more state.
+- **The count of an account stays in the limiter** and is never deleted. It is one small row for each account that ever sent marketing while the cap was set. If that grows, a clean-up job is a small addition.
+
+**Open questions for Mridu**
+1. Should transactional mail have a cap for each account too (for example to stop a broken customer loop from using the whole SES rate)? It would hold transactional mail, so it needs your yes and a rule for what stays allowed. Default: no.
+2. What numbers? I recommend about a fifth of the burst for `MARKETING_RESERVED_SLOTS`. For `MARKETING_ACCOUNT_DAILY_CAP`, I cannot pick a number without the plan limits (`docs/BILLING.md`). Default: not set.
+3. Should the cap of an account follow the plan of the account later (free gets less)? Default: one number for all accounts, for now.
+
 ## D-146: A signed-in person changes things with the cookie
 
 **Date:** 2027-01-01

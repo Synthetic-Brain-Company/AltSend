@@ -54,7 +54,11 @@ type Stream = "transactional" | "marketing";
 // The answer of the send limiter (D-029).
 export type SendSlotAnswer =
   | { allowed: true }
-  | { allowed: false; reason: "rate" | "marketing_daily_cap"; retryAfterMs: number };
+  | {
+      allowed: false;
+      reason: "rate" | "marketing_daily_cap" | "marketing_account_cap";
+      retryAfterMs: number;
+    };
 
 export type DeliverMessageDeps = {
   now: () => Date;
@@ -94,7 +98,12 @@ export type DeliveryFailureCode =
   | "outcome_unknown";
 
 export type RetryReason =
-  "rate" | "marketing_daily_cap" | "stream_paused" | "ses_throttled" | "ses_auth";
+  | "rate"
+  | "marketing_daily_cap"
+  | "marketing_account_cap"
+  | "stream_paused"
+  | "ses_throttled"
+  | "ses_auth";
 
 export type SkipReason = "not_found" | "not_queued" | "already_started" | "unsupported_stream";
 
