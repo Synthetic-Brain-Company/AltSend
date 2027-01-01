@@ -2,6 +2,36 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-148: An email to the owners and admins when a stream pauses
+
+**Date:** 2027-01-01
+**Status:** Proposed. Third of five pieces of the round D-146 to D-150. It builds the alert of D-016 item 1 and D-018 item 3, which Mridu confirmed. The details below are the agent's choices. Please review once.
+
+**Why.** A paused stream stops mail without a sound. A customer whose password reset emails stop should hear it from us at once, and not from their own customers. Until now the pause was saved and shown by the API, and nobody was told.
+
+**What it does**
+- **A timed job** (`alertStreamPauses` in `packages/core`, started by `runPauseAlertJob` in the pipeline Worker) looks at active pauses that nobody was told about. For each, it sends one email to every person who is an **owner or an admin** of the account. A developer or a marketer is not told.
+- **Once for each pause.** The new column `stream_pauses.alerted_at` (additive and empty by default) is the mark. The job takes a pause with one update that no other run can win, and only then sends. So two runs at the same time never tell the same people twice. If **no** email could be sent (SES is down, the limiter held the slot, the address is bad), the job gives the pause back, and the next run tries again. If at least one person was told, the pause stays marked. A lost alert is worse than a late one, and a crash between the claim and the send is the only way to lose one.
+- **A lifted pause is not told.** A pause that a person lifted before the job ran needs no alert. A new pause of the same stream later is a new row, and it is told.
+- **The email goes through the same limiter as every SES call**, as a transactional send, and it is built with the same mail builder. It is a message of ours and not of a customer, so it is not a row of `messages` and it is not counted for any account. The events that SES sends back for it match no message, and the event job already counts and drops those.
+- **The words** say the stream, the reason in plain words (`bounce_rate`, `complaint_rate`, `ses_block`), what it means, and what to do. It has a link to the dashboard when the setting is set. It holds no address and no name of a person.
+- **Settings, all plain.** `PAUSE_ALERT_FROM` (the address; the job is off until it is set), `PAUSE_ALERT_BATCH_SIZE` (required when on), and optional `PAUSE_ALERT_FROM_NAME` and `PAUSE_ALERT_DASHBOARD_URL` (https only). The code holds no address, no name and no link. A bad value stops this job before it opens the database and names the setting and not the value.
+- **The activity log** gets one entry for each pause told, `stream.pause_alerted.<stream>`, by the system, naming the pause only.
+- **Nothing is logged with an address.** The log line holds counts only. A scan test keeps it so.
+- **The job never holds transactional mail.** It reads nothing of a customer's contacts, suppressions or messages. It cannot pause, lift or change a pause. The transactional send path does not know of it.
+- **The job runs last**, in its own loop, so a failure of another job does not stop it, and its failure does not stop them. Old tests pin the other two lists of jobs, so I did not add it to them.
+- **Migration:** one nullable column, additive.
+
+**Not done**
+- **The banner in the dashboard.** There is no dashboard yet. The API already says which streams are paused (`GET /v1/streams`).
+- **A second email when nobody reacts,** an email when a pause is lifted, and an email to people who are not owners or admins.
+- **A choice for each person** to turn the alert off. An owner or an admin cannot opt out for now, on purpose: a paused stream is not a promotion.
+
+**Open questions for Mridu**
+1. **Which address and domain?** The job needs an address on a domain that SES may send from, for example `alerts@` on our own domain. Please verify the domain in SES and set `PAUSE_ALERT_FROM` before the first deploy. Default: the job stays off.
+2. **Should the alert also go to a second address of ours** (so that we know when a customer is paused)? Default: no.
+3. **Should a person be able to turn it off?** Default: no.
+
 ## D-147: Transactional goes first, and a daily cap for each account
 
 **Date:** 2027-01-01

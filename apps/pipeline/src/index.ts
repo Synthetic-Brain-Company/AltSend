@@ -1,4 +1,5 @@
 import {
+  alertStreamPauses,
   checkAutoPause,
   createR2BodyEraser,
   createR2BodyStore,
@@ -32,6 +33,7 @@ import {
   readBodyCleanupConfig,
   readDeliverConfig,
   readDomainCheckConfig,
+  readPauseAlertConfig,
   readScheduledSendConfig,
   readSesBlockErrorTypes,
   readSesConfig,
@@ -391,6 +393,13 @@ export default {
         failures.push(error);
       }
     }
+    for (const job of LAST_JOBS) {
+      try {
+        await job(env);
+      } catch (error) {
+        failures.push(error);
+      }
+    }
     // One failure is thrown as it is. Two are joined, so neither is lost.
     if (failures.length === 1) throw failures[0];
     if (failures.length > 1) {
@@ -402,6 +411,40 @@ export default {
     }
   },
 };
+
+// Tells the owners and the admins of an account that a stream was paused (D-148). It is off, and
+// does not open the database, until `PAUSE_ALERT_FROM` is set. It runs last of all, in its own
+// loop. A pause that the auto-pause job makes is told in the same run or the next one. The email goes
+// through the same limiter as every SES call, as a transactional send. The log line holds counts
+// only: no account, no name, no address.
+async function runPauseAlertJob(env: PipelineEnv): Promise<void> {
+  const config = readPauseAlertConfig(env);
+  if (config === null) return;
+  // Read before the database is opened, so a missing SES setting stops the run and nothing is
+  // claimed.
+  const send = senderFor(env);
+  const connectionString = env.HYPERDRIVE?.connectionString;
+  if (typeof connectionString !== "string" || connectionString === "") {
+    throw new Error("The HYPERDRIVE binding is not set. Add it in the Worker settings and retry.");
+  }
+  const { db, close } = createDb(connectionString);
+  try {
+    const limiter = env.SEND_LIMITER.getByName(SEND_LIMITER_NAME);
+    const summary = await alertStreamPauses(
+      db,
+      { now: () => new Date(), takeSlot: () => limiter.trySlot("transactional"), send },
+      config,
+    );
+    console.log(JSON.stringify({ event: "pause_alert", ...summary }));
+    if (summary.failed > 0) {
+      throw new Error(
+        "Some pause alert emails could not be sent. Check the SES settings and PAUSE_ALERT_FROM.",
+      );
+    }
+  } finally {
+    await close();
+  }
+}
 
 // Starts the sends that a person approved for a time that has now come (D-127). It is off, and
 // does not open the database, until `SCHEDULED_SEND_MAX_LATE_HOURS` is set. The emails are saved
@@ -476,3 +519,8 @@ async function runWordsCleanupJob(env: PipelineEnv): Promise<void> {
 
 // The jobs that the timer runs after the domain check, in this order. A new job goes at the end.
 const LATER_JOBS = [runScheduledSendJob, runWordsCleanupJob];
+
+// The job that tells people about a pause (D-148). It has its own list and its own loop, after all
+// the others, so the lists above keep the exact place that the older tests pin. A failure of any
+// job before it does not stop it, and its failure does not stop them.
+const LAST_JOBS = [runPauseAlertJob];

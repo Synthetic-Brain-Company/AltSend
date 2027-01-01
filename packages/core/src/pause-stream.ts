@@ -19,7 +19,8 @@ export type PauseStreamResult = { pauseId: string; alreadyPaused: boolean };
 //
 // Nothing here lifts a pause. `liftStreamPause` does that, and only an owner or an admin may call it
 // (D-052).
-// Not done here yet: who may call this (it is for our own jobs), and telling the account.
+// Not done here yet: who may call this (it is for our own jobs). Telling the owners and the admins
+// is done by `alertStreamPauses` (D-148), which a timed job runs.
 export async function pauseStream(db: Db, input: PauseStreamInput): Promise<PauseStreamResult> {
   const { accountId, actor, stream, reason } = input;
 

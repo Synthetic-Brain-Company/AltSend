@@ -1,0 +1,1 @@
+ALTER TABLE "stream_pauses" ADD COLUMN "alerted_at" timestamp with time zone;
