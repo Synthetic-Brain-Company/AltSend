@@ -2,6 +2,33 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-150: The four owner docs: architecture, deliverability, runbooks and AI agents
+
+**Date:** 2027-01-01
+**Status:** Proposed. Fifth of five pieces of the round D-146 to D-150. Docs only: no code, no test, no package, no migration.
+
+**Why.** `CLAUDE.md` sends each kind of task to an owner doc. Four of them did not exist: `docs/ARCHITECTURE.md`, `docs/DELIVERABILITY.md`, `docs/RUNBOOKS.md` and `docs/AI_AGENTS.md`. Two old decisions even say "`docs/DELIVERABILITY.md` does not exist yet" (D-012 and D-014). Those entries are old records and stay as they are. Each session had to find the same facts again in 149 decisions.
+
+**What was written**
+- `docs/ARCHITECTURE.md`: the three Workers, the service layer and its three doors, how a transactional email and a broadcast go out, the streams and queues, the send limiter, the path of SES news, the eight timed jobs (with the setting that turns each one on), the data rules, and what is not built.
+- `docs/DELIVERABILITY.md`: one email followed from the domain to the inbox: domain proof, the checks before a send, how fast we send (limiter, warm-up, sandbox), what SES tells us, the automatic pause, what a person must set up before the first real send, and what is not built.
+- `docs/RUNBOOKS.md`: ten runbooks (a paused stream, an SES block, rising bounces, SES news that does not arrive, emails that stay queued, a leaked key or an agent that acts wrong, a deletion request, a failing timed job, a missing setting, a failed deploy or migration), and when to stop and ask Mridu. It names only routes and log events that exist.
+- `docs/AI_AGENTS.md`: what is built (keys, scopes, approval modes, the approval gate and its six kinds, the activity log, what a key can never do), and what is not (the MCP server with its eight tools, the built-in agents).
+- `docs/SAFEGUARDS.md`: one line was wrong and is corrected (see below).
+
+**How the docs were checked.** Each claim was read from the code, from a Worker config or from a decision, and the route names were compared with the contract table. Five claims I first wrote from memory were wrong and are fixed: a "manual" pause reason (there are only three reasons), the contact route method, the name of the events route, a "change a domain" approval (only removing needs one), and the jobs that are off until a setting exists.
+
+**A mistake found in an older doc.** `docs/SAFEGUARDS.md` said the bounce rate per send is built. It is not, for marketing. The rule exists in `packages/safeguards`, but `checkAutoPause` feeds it only the transactional stream (the latest 500 emails). A marketing stream pauses on complaints only. The comment in `packages/core/src/check-auto-pause.ts` says this needs broadcasts "which do not exist yet". Broadcasts exist now, so that comment is stale. I did not change the code or the comment, because this piece is docs only.
+
+**Open questions for Mridu**
+1. Build the 4% bounce rule per send for marketing? Default: yes, in the next round. Each broadcast is one send, and its recipients are the emails saved for it. It would pause the marketing stream only.
+2. Should we check SPF and DMARC for a customer domain? Today only the three DKIM records are asked for. Default: no, not before the first beta.
+3. Do broadcasts need a Cloudflare Workflow? `CLAUDE.md` says they run as Workflows. Today one transaction saves the emails and the queue does the rest. Default: keep it, and decide when a send is too large for one transaction.
+4. Who asks AWS to move the SES account out of the sandbox, and when? It is by hand, and nothing can send to a customer before it is done.
+5. Should there be a route to pause a stream by hand, and a "lift all" for an SES block? Today there is neither. Default: no.
+
+**Not done.** No dashboard, site, MCP server, built-in agent or billing code exists, so the docs say "not built" for each. `docs/SCREENS.md`, `docs/PRD.md` and `docs/API.md` (the contract exists) are not part of this piece: `docs/SCREENS.md` and `docs/PRD.md` are still missing.
+
 ## D-149: The team routes: list the people, change a role, remove a person
 
 **Date:** 2027-01-01
