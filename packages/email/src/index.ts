@@ -33,6 +33,13 @@ export {
   readPlaceholders,
 } from "./template.js";
 export {
+  isTestEnvironment,
+  type OutboxBucket,
+  readFromTestOutbox,
+  storeInTestOutbox,
+  TEST_OUTBOX_PREFIX,
+} from "./test-outbox.js";
+export {
   addTracking,
   buildClickLink,
   buildOpenLink,

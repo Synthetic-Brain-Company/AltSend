@@ -57,6 +57,7 @@
 | Tracking link | A signed link in a marketing email that records an open (`/t/o/`) or a click (`/t/c/`) and, for a click, sends the person to the address inside the link. Same host and secrets as the unsubscribe link (D-136). |
 | Person | Someone who signs in to the dashboard with an email address and a password (D-139). A person has a role in a workspace (owner, admin, developer or marketer). A person is not an agent and has no scope. |
 | Workspace | The account of a person, in the words of the dashboard. A new person gets one, as its owner. The table is `accounts`. A `members` row says which person has which role in it (D-139). |
+| Test outbox | A place where a test environment saves the raw email instead of sending it to SES. It is on only when `ENV` is exactly `test` (D-143). |
 | Person read | A read that a signed-in person makes with the cookie, on the same GET route that a key uses. The role gives the read scopes. It never gives a write scope (D-141). |
 | Sign-in | The proof that a person is who they say: a cookie with a short signed code. It lasts 7 days. It is for people only. An agent uses an API key (D-139). |
 | Suppression scope | What a suppression blocks. `marketing` (from an unsubscribe or a run of soft bounces) blocks marketing mail only. `all` (from a bounce, a complaint or a manual entry) blocks all mail. |

@@ -1,4 +1,6 @@
 ENV=development
+# Local runs and tests only: `ENV=test` mounts GET /test/outbox/{message ID}, which reads the emails
+# that the queue Worker saved instead of sending them (D-143). Never set it in Cloudflare.
 # Made-up value for local runs. The real number is set in Cloudflare (D-035).
 MAX_REQUEST_BYTES=1048576
 

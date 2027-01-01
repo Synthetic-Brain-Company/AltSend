@@ -488,5 +488,48 @@ describe("the marketing queue", () => {
       expect(sesCalls.length - before).toBe(0);
       expect((await rowOf(job.messageId)).failureCode).toBe("recipient_suppressed");
     });
+
+    it("saves a marketing email in the test outbox, with the unsubscribe headers, when ENV is test (D-143)", async () => {
+      await resetLimiter();
+      const { job, contact } = await saved();
+      const key = `test-outbox/${job.messageId}.eml`;
+      const before = sesCalls.length;
+      try {
+        const marketing = makeMessage(job);
+        await run(
+          [marketing.message],
+          makeEnv([], {
+            ENV: "test",
+            SES_REGION: undefined,
+            SES_ACCESS_KEY_ID: undefined,
+            SES_SECRET_ACCESS_KEY: undefined,
+            SES_CONFIGURATION_SET: undefined,
+          }),
+        );
+        expect(marketing.calls).toEqual(["ack"]);
+        expect(sesCalls.length).toBe(before);
+        expect(await rowOf(job.messageId)).toMatchObject({
+          status: "sent",
+          sesMessageId: `test-${job.messageId}`,
+        });
+        const mime = (await (await env.BODIES.get(key))?.text()) ?? "";
+        expect(mime).toContain(`To: ${contact.email}`);
+        expect(mime).toContain("List-Unsubscribe: <https://links.example.com/");
+        expect(mime).toContain("List-Unsubscribe-Post: List-Unsubscribe=One-Click");
+      } finally {
+        await env.BODIES.delete(key);
+      }
+    });
+
+    it("sends a marketing email through SES, and saves nothing in the outbox, when ENV is not exactly test", async () => {
+      for (const ENV of ["Test", "production"]) {
+        await resetLimiter();
+        const { job } = await saved();
+        const before = sesCalls.length;
+        await run([makeMessage(job).message], makeEnv([], { ENV }));
+        expect(sesCalls.length - before, ENV).toBe(1);
+        expect(await env.BODIES.get(`test-outbox/${job.messageId}.eml`), ENV).toBeNull();
+      }
+    });
   });
 });

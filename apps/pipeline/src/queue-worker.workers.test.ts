@@ -366,5 +366,89 @@ describe("the queue Worker", () => {
       expect(calls).toEqual(["retry"]);
       expect(await rowOf(job.messageId)).toMatchObject({ status: "queued" });
     });
+
+    describe("with the test outbox (D-143)", () => {
+      const NO_SES = {
+        SES_REGION: undefined,
+        SES_ACCESS_KEY_ID: undefined,
+        SES_SECRET_ACCESS_KEY: undefined,
+        SES_CONFIGURATION_SET: undefined,
+      };
+      const outboxKey = (messageId: string) => `test-outbox/${messageId}.eml`;
+      const saved: string[] = [];
+      // A fresh limiter, so an earlier test cannot leave it without a free slot.
+      const freshLimiter = () =>
+        runInDurableObject(
+          env.SEND_LIMITER.getByName(SEND_LIMITER_NAME),
+          async (_object, state) => {
+            await state.storage.deleteAll();
+          },
+        );
+      afterAll(async () => {
+        for (const key of saved) await env.BODIES.delete(key);
+      });
+
+      it("saves the email in the outbox and marks it sent, with no SES setting and no call to SES", async () => {
+        await freshLimiter();
+        const { job } = await accept({ subject: "Outbox subject", text: "Hello from the outbox." });
+        saved.push(outboxKey(job.messageId));
+        const { message, calls } = makeMessage(job);
+        const before = sesCalls.length;
+
+        await run([message], makeEnv([], { ...NO_SES, ENV: "test" }));
+
+        expect(calls).toEqual(["ack"]);
+        expect(sesCalls.length).toBe(before);
+        expect(await rowOf(job.messageId)).toMatchObject({
+          status: "sent",
+          sesMessageId: `test-${job.messageId}`,
+        });
+        const object = await env.BODIES.get(outboxKey(job.messageId));
+        const mime = (await object?.text()) ?? "";
+        expect(mime).toContain("From: hello@verified.example.com");
+        expect(mime).toContain("Subject: Outbox subject");
+        const encodedBody = mime.split("\r\n\r\n")[1] ?? "";
+        expect(atob(encodedBody.replace(/\s+/g, ""))).toBe("Hello from the outbox.");
+      });
+
+      it("keeps one saved email, and sends nothing more, for a repeat job", async () => {
+        await freshLimiter();
+        const { job } = await accept();
+        saved.push(outboxKey(job.messageId));
+        const test = makeEnv([], { ...NO_SES, ENV: "test" });
+        await run([makeMessage(job).message], test);
+        const first = await (await env.BODIES.get(outboxKey(job.messageId)))?.text();
+        const again = makeMessage(job);
+        await run([again.message], test);
+        expect(again.calls).toEqual(["ack"]);
+        expect(await (await env.BODIES.get(outboxKey(job.messageId)))?.text()).toBe(first);
+      });
+
+      it("never saves in the outbox, and sends through SES, for any ENV that is not exactly test", async () => {
+        for (const ENV of [undefined, "", "Test", "testing", "production", "development"]) {
+          await freshLimiter();
+          const { job } = await accept();
+          saved.push(outboxKey(job.messageId));
+          const before = sesCalls.length;
+          await run([makeMessage(job).message], makeEnv([], ENV === undefined ? {} : { ENV }));
+          expect(sesCalls.length - before, String(ENV)).toBe(1);
+          expect(await env.BODIES.get(outboxKey(job.messageId)), String(ENV)).toBeNull();
+          expect(await rowOf(job.messageId), String(ENV)).toMatchObject({
+            status: "sent",
+            sesMessageId: "ses-example-message",
+          });
+        }
+      });
+
+      it("still throws on a missing SES setting when ENV is not test", async () => {
+        const { job } = await accept();
+        const { message, calls } = makeMessage(job);
+        await expect(run([message], makeEnv([], { ...NO_SES, ENV: "production" }))).rejects.toThrow(
+          "The setting SES_REGION is not set.",
+        );
+        expect(calls).toEqual([]);
+        expect(await rowOf(job.messageId)).toMatchObject({ status: "queued" });
+      });
+    });
   });
 });

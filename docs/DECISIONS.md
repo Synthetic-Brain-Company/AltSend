@@ -2,6 +2,35 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-143: A test outbox, on only when ENV is test
+
+**Date:** 2026-12-31
+**Status:** Proposed. Third of five pieces of the round D-141 to D-145. No new package, no migration.
+
+**Why.** CLAUDE.md says that tests never call SES, that `pnpm dev` runs with SES stubbed, and that "the test outbox works only when `ENV=test`, and a test proves production cannot use it". No outbox existed. Each runtime test faked SES with its own `fetch`, and a journey test (Playwright) had no way to read the email that Alt Send would send.
+
+**What was built**
+- `packages/email/src/test-outbox.ts`: `isTestEnvironment` (true only for the exact text `test`), `storeInTestOutbox` (saves the raw email in R2 as `test-outbox/{message ID}.eml` and answers as SES does, with the SES message ID `test-{message ID}`) and `readFromTestOutbox`.
+- `apps/pipeline/src/sender.ts`: `senderFor(env)`. When `ENV` is `test` it uses the outbox and needs no SES setting. In every other case it reads the SES settings and sends through SES, and throws on a missing setting as before. Both queue paths (transactional and marketing) use it, so the rate limiter, the pauses and the checks still run in a test environment, and only the last step changes.
+- `apps/api/src/test-outbox-app.ts`: `GET /test/outbox/{message ID}` gives back the raw email. The API Worker mounts it only when `ENV` is `test`. In any other environment the path is an unknown route, the same as any other, so a test cannot tell it from a route that never existed.
+- `ENV` joins the settings type of the queue Worker and the API Worker. It is the same `ENV` that `.dev.vars.example` already has (`development`).
+
+**How production is kept out**
+1. One check for the whole system: `isTestEnvironment(env.ENV)`. A scan test (`tests/safeguards/test-outbox.test.ts`) fails if any other code reads `ENV`, or if the check uses a lowercase, a trim or a "contains".
+2. A scan test fails if a committed Worker config (`wrangler.jsonc`) or a workflow sets `ENV`, and if an example settings file sets `ENV=test`.
+3. A scan test holds the list of files that name the outbox.
+4. Tests in the Cloudflare runtime send through both queue Workers with `ENV` set to nothing, an empty text, `Test`, `testing`, `production` and `development`, and show that SES is called and nothing is saved in the outbox.
+5. `docs/DEPLOYMENT.md` already says "Do not set `ENV` in production", and now says what `ENV=test` does.
+
+**Not covered.** The domain check (a timed job) still talks to SES, because it asks SES about a domain and not about an email. A test environment needs a fake for that, and that is left open.
+
+**Old tests changed on purpose.** None. Tests were added to `queue-worker.workers.test.ts` and `marketing-queue.workers.test.ts`. No test was removed or loosened.
+
+**Open questions for Mridu**
+1. The outbox keeps the whole email, with the address, until someone deletes it. Should a timed job delete old outbox files? Now nothing does, and the bucket of a test environment should be its own. Never point a test environment at the production bucket.
+2. `pnpm dev` is described as "SES stubbed". Should a local run set `ENV=test` by default? Now it does not, because a local run may want to call a real SES sandbox. It is one line in `.dev.vars` to turn on.
+3. Should the outbox have a list route (all emails of an account), so a journey test needs no message ID? Now it reads one email by ID only.
+
 ## D-142: Opens and clicks in the results of a broadcast
 
 **Date:** 2026-12-31
