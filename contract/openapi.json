@@ -9961,6 +9961,405 @@
         }
       }
     },
+    "/v1/team/members": {
+      "get": {
+        "operationId": "listTeamMembers",
+        "summary": "List the people in your account. Only an owner or an admin can.",
+        "tags": ["team"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": [],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-roles": ["owner", "admin"],
+        "x-altsend-errors": [
+          "not_signed_in",
+          "internal_error",
+          "server_misconfigured",
+          "invalid_request",
+          "missing_role",
+          "invalid_limit",
+          "invalid_cursor"
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{1,4}$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "accountId": {
+                            "type": "string"
+                          },
+                          "userId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "email": {
+                            "type": "string"
+                          },
+                          "role": {
+                            "type": "string",
+                            "enum": ["owner", "admin", "developer", "marketer"]
+                          },
+                          "joinedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "accountId",
+                          "userId",
+                          "name",
+                          "email",
+                          "role",
+                          "joinedAt"
+                        ]
+                      }
+                    },
+                    "nextCursor": {
+                      "type": ["string", "null"]
+                    }
+                  },
+                  "required": ["data", "nextCursor"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not in the right shape. `invalid_limit`: The page size is out of range. `invalid_cursor`: The cursor is not one that we gave you.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`not_signed_in`: No person is signed in, or the sign-in has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`missing_role`: Your role may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/team/members/{id}/role": {
+      "post": {
+        "operationId": "changeMemberRole",
+        "summary": "Change the role of a person in your account. Only an owner or an admin can.",
+        "tags": ["team"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": [],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-roles": ["owner", "admin"],
+        "x-altsend-errors": [
+          "not_signed_in",
+          "internal_error",
+          "server_misconfigured",
+          "invalid_origin",
+          "missing_role",
+          "invalid_request",
+          "request_too_large",
+          "member_not_found",
+          "invalid_role",
+          "last_owner"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "role": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  }
+                },
+                "required": ["role"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": ["owner", "admin", "developer", "marketer"]
+                    },
+                    "changed": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["id", "role", "changed"]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_request`: The request is not in the right shape. `invalid_role`: The role is not one of the four roles.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`not_signed_in`: No person is signed in, or the sign-in has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`invalid_origin`: A call that changes something came from a web address that is not trusted. `missing_role`: Your role may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`member_not_found`: No team member with this ID in your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`last_owner`: The account would have no owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`request_too_large`: The request body is too big.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/team/members/{id}": {
+      "delete": {
+        "operationId": "removeMember",
+        "summary": "Take a person out of your account. Only an owner or an admin can.",
+        "tags": ["team"],
+        "x-altsend-status": "live",
+        "x-altsend-scopes": [],
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-roles": ["owner", "admin"],
+        "x-altsend-errors": [
+          "not_signed_in",
+          "internal_error",
+          "server_misconfigured",
+          "invalid_origin",
+          "missing_role",
+          "member_not_found",
+          "last_owner"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "removed": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": ["id", "removed"]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`not_signed_in`: No person is signed in, or the sign-in has ended.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`invalid_origin`: A call that changes something came from a web address that is not trusted. `missing_role`: Your role may not do this.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`member_not_found`: No team member with this ID in your account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`last_owner`: The account would have no owner.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "`internal_error`: Something went wrong on our side. `server_misconfigured`: The service is not set up right.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/broadcasts": {
       "post": {
         "operationId": "createBroadcast",

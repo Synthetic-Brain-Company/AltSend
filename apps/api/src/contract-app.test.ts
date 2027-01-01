@@ -27,6 +27,8 @@ const PREFIX: Record<string, string> = {
   lists: "lst",
   templates: "tpl",
   segments: "seg",
+  // /v1/team/members/{id} (D-149)
+  team: "mem",
 };
 
 const BODIES: Record<string, unknown> = {
@@ -37,6 +39,7 @@ const BODIES: Record<string, unknown> = {
   "POST /v1/contacts": { email: "a@example.com" },
   "POST /v1/approvals/{id}/approve": { note: "Looks fine." },
   "POST /v1/approvals/{id}/reject": { note: "Not now." },
+  "POST /v1/team/members/{id}/role": { role: "marketer" },
   "PATCH /v1/contacts/{id}": { firstName: "A" },
   "POST /v1/segments": {
     name: "Pro users",
@@ -182,6 +185,7 @@ function coreResult(route: ContractRoute, status: number, body: AnswerBody): obj
     listTemplates: "templates",
     listSegments: "segments",
     listListContacts: "contacts",
+    listTeamMembers: "members",
   };
   const key = lists[route.deps];
   if (key) return page(key);

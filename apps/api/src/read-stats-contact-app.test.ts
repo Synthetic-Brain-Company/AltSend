@@ -92,6 +92,15 @@ function makeFakes(options: { caller?: KeyCaller; getStats?: AppDeps["getStats"]
     liftPause: async () => {
       throw new Error("The route should not call liftPause.");
     },
+    listTeamMembers: async () => {
+      throw new Error("The route should not call listTeamMembers.");
+    },
+    changeMemberRole: async () => {
+      throw new Error("The route should not call changeMemberRole.");
+    },
+    removeMember: async () => {
+      throw new Error("The route should not call removeMember.");
+    },
     updateTemplate: async () => {
       throw new Error("The route should not call updateTemplate.");
     },

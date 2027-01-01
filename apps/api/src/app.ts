@@ -10,6 +10,7 @@ import type {
   ChangeContactResult,
   ChangeKeyResult,
   ChangeKeySettingsInput,
+  ChangeMemberRoleResult,
   ChangeSegmentResult,
   ChangeTemplateResult,
   CountSegmentResult,
@@ -85,6 +86,8 @@ import type {
   ListSendersResult,
   ListSuppressionsInput,
   ListSuppressionsResult,
+  ListTeamMembersInput,
+  ListTeamMembersResult,
   ListTemplatesResult,
   MergeContactsResult,
   PersonCaller,
@@ -94,6 +97,7 @@ import type {
   ReadActivityResult,
   RemoveDomainResult,
   RemoveListContactResult,
+  RemoveMemberResult,
   RenameListResult,
   RenameSenderResult,
   RequestBroadcastSendResult,
@@ -272,6 +276,18 @@ export type AppDeps = {
     input: { approvalId: string; note?: string | undefined },
   ) => Promise<DecideApprovalResult>;
   liftPause: (caller: PersonCaller, input: { pauseId: string }) => Promise<LiftPauseByIdResult>;
+  // The team routes (D-149). For a person only, and only an owner or an admin. Core checks the
+  // role and the three rules about owners, so the dashboard, the API and the MCP server cannot
+  // skip them.
+  listTeamMembers: (
+    caller: PersonCaller,
+    input: ListTeamMembersInput,
+  ) => Promise<ListTeamMembersResult>;
+  changeMemberRole: (
+    caller: PersonCaller,
+    input: { memberId: string; role: string },
+  ) => Promise<ChangeMemberRoleResult>;
+  removeMember: (caller: PersonCaller, input: { memberId: string }) => Promise<RemoveMemberResult>;
   listConsents: (caller: KeyCaller, input: ListConsentsInput) => Promise<ListConsentsResult>;
   listPauses: (caller: KeyCaller, input: ListPausesInput) => Promise<ListPausesResult>;
   getSender: (caller: KeyCaller, input: { senderId: string }) => Promise<GetSenderResult>;
@@ -620,6 +636,18 @@ export const listContactsQuery = z.strictObject({
   until: queryTime.optional(),
 });
 
+// The query of GET /v1/team/members (D-149). The same rules as the other lists.
+export const listTeamMembersQuery = z.strictObject({
+  limit: z
+    .string()
+    .regex(/^\d{1,4}$/, "must be a whole number")
+    .optional(),
+  cursor: z.string().max(200).optional(),
+});
+
+// The body of POST /v1/team/members/{id}/role (D-149). Core checks that the role is one of the four.
+export const changeMemberRoleSchema = z.strictObject({ role: z.string().min(1).max(40) });
+
 // The query of GET /v1/streams/pauses (D-069). The same rules as the other lists.
 export const listPausesQuery = z.strictObject({
   limit: z
@@ -877,7 +905,13 @@ const APPROVAL_ID = /^apr_[0-9A-Za-z]{24}$/;
 const ACTIVITY_ID = /^act_[0-9A-Za-z]{24}$/;
 const EVENT_ID = /^evt_[0-9A-Za-z]{24}$/;
 const PAUSE_ID = /^pau_[0-9A-Za-z]{24}$/;
+const MEMBER_ID = /^mem_[0-9A-Za-z]{24}$/;
 const SEGMENT_ID = /^seg_[0-9A-Za-z]{24}$/;
+const MEMBER_NOT_FOUND: ApiError = {
+  code: "member_not_found",
+  message: "No team member with this ID. Check the ID and try again.",
+  field: "id",
+};
 const SEGMENT_NOT_FOUND: ApiError = {
   code: "segment_not_found",
   message: "No segment with this ID. Check the ID and try again.",
@@ -2923,6 +2957,64 @@ export function createApp(deps: AppDeps) {
   app.all("/v1/streams/pauses/:id/lift", (c) => {
     c.header("Allow", "POST");
     return reply(c, { code: "method_not_allowed", message: "Use POST for this route." });
+  });
+
+  // The team routes (D-149). For a person with a sign-in cookie only: a key has no cookie, so it
+  // gets `not_signed_in`. Core checks that the person is an owner or an admin.
+  app.get("/v1/team/members", async (c) => {
+    const who = await deps.authenticatePerson(c.req.raw);
+    if (!who.ok) return reply(c, who.error);
+    const query = readQuery(new URL(c.req.url).searchParams, listTeamMembersQuery);
+    if (!query.ok) return reply(c, query.error);
+    const { limit, cursor } = query.data;
+    const page = await deps.listTeamMembers(who.person, {
+      ...(limit === undefined ? {} : { limit: Number(limit) }),
+      ...(cursor === undefined ? {} : { cursor }),
+    });
+    if (!page.ok) return reply(c, page.error);
+    return c.json({ data: page.members, nextCursor: page.nextCursor }, 200);
+  });
+
+  app.post("/v1/team/members/:id/role", async (c) => {
+    const who = await deps.authenticatePerson(c.req.raw);
+    if (!who.ok) return reply(c, who.error);
+    const id = c.req.param("id");
+    if (!MEMBER_ID.test(id)) return reply(c, MEMBER_NOT_FOUND);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      changeMemberRoleSchema,
+      "The request body is too big. Send a smaller request.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const changed = await deps.changeMemberRole(who.person, { memberId: id, role: body.data.role });
+    if (!changed.ok) return reply(c, changed.error);
+    return c.json({ id: changed.id, role: changed.role, changed: changed.changed }, 200);
+  });
+
+  app.delete("/v1/team/members/:id", async (c) => {
+    const who = await deps.authenticatePerson(c.req.raw);
+    if (!who.ok) return reply(c, who.error);
+    const id = c.req.param("id");
+    if (!MEMBER_ID.test(id)) return reply(c, MEMBER_NOT_FOUND);
+    const removed = await deps.removeMember(who.person, { memberId: id });
+    if (!removed.ok) return reply(c, removed.error);
+    return c.json({ id: removed.id, removed: true }, 200);
+  });
+
+  app.all("/v1/team/members", (c) => {
+    c.header("Allow", "GET");
+    return reply(c, { code: "method_not_allowed", message: "Use GET for this route." });
+  });
+
+  app.all("/v1/team/members/:id/role", (c) => {
+    c.header("Allow", "POST");
+    return reply(c, { code: "method_not_allowed", message: "Use POST for this route." });
+  });
+
+  app.all("/v1/team/members/:id", (c) => {
+    c.header("Allow", "DELETE");
+    return reply(c, { code: "method_not_allowed", message: "Use DELETE for this route." });
   });
 
   // Saves a template (D-125): a subject and words with placeholders. It sends nothing.

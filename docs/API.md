@@ -1385,6 +1385,97 @@ A person lifts one stream pause (D-140). The stream sends again at once. Mail th
 
 **Errors:** `401 not_signed_in`, `403 invalid_origin`, `403 missing_role`, `404 pause_not_found`, `405 method_not_allowed` (the `Allow` header says `POST`), `500 internal_error`, `500 server_misconfigured`.
 
+## `GET /v1/team/members`
+
+Lists the people in your account (D-149), newest first, one page at a time. **For a person only**, in the same way as the routes above: a key gets `401 not_signed_in`, and only an owner or an admin may call it. It only reads, and it is not written to the activity log.
+
+The query is the same as for the other lists: `limit` (1 to 100, 20 if left out) and `cursor` (the `nextCursor` of the page before). No other field is allowed.
+
+**Answer: `200 OK`.**
+
+```json
+{
+  "data": [
+    {
+      "id": "mem_...",
+      "accountId": "acc_...",
+      "userId": "usr_...",
+      "name": "Ben Example",
+      "email": "ben@example.org",
+      "role": "developer",
+      "joinedAt": "2026-12-01T08:00:00.000Z"
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+- The `id` is the ID of the place of the person in this account (`mem_...`). Use it on the two routes below. The `userId` is the person.
+- Only the people of your account are listed. The address is shown to an owner or an admin of the same account, and to nobody else.
+- **There is no invite yet.** A second person in an account can only be put there by a change in the database for now. These routes are ready for it.
+
+**Errors:** `401 not_signed_in`, `403 missing_role`, `400 invalid_limit`, `400 invalid_cursor`, `400 invalid_request` (a query field that we do not know), `405 method_not_allowed` (the `Allow` header says `GET`), `500 internal_error`, `500 server_misconfigured`.
+
+## `POST /v1/team/members/{id}/role`
+
+Changes the role of one person in your account (D-149). **For a person only**: a key gets `401 not_signed_in`. Only an owner or an admin may call it, and a call needs a trusted `Origin`.
+
+```json
+{ "role": "developer" }
+```
+
+The role is `owner`, `admin`, `developer` or `marketer`. No other field is allowed.
+
+**Answer: `200 OK`.** `{ "id": "mem_...", "role": "developer", "changed": true }`. `changed` is `false` when the person had this role already. Nothing is written then, so it is safe to call twice.
+
+- **An owner** may give any role to anyone, and may step down.
+- **An admin** may change a developer, a marketer and another admin. An admin may not change an owner and may not make anybody an owner: `403 missing_role`.
+- **The account always keeps one owner.** The last owner cannot be made anything else: `409 last_owner`. Make another person an owner first. Two calls at the same moment cannot take the last owner away.
+- The change acts at once. The same person, with the same cookie, has the new role on the next call.
+- **Another account's person, an ID that does not exist and an ID that cannot be one of ours all get the same answer:** `404 member_not_found`. A developer or a marketer gets `403 missing_role` before the ID is looked at, so they cannot find out who is in the team.
+- It is in the activity log as `member.role_changed.<role>`, with the person as the actor and the `mem_...` ID as the target. It never holds a name or an address.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `not_signed_in` | No cookie, a bad cookie, or a key. |
+| 403 | `invalid_origin` | The `Origin` header is missing or not trusted. |
+| 403 | `missing_role` | The caller is a developer or a marketer, or an admin who tried to change an owner or to make an owner. |
+| 404 | `member_not_found` | See above. The `field` is `id`. |
+| 400 | `invalid_role` | The role is not one of the four. The `field` is `role`. |
+| 409 | `last_owner` | The change would leave the account with no owner. |
+| 400 | `invalid_request` | The body is missing, is not a JSON object, has no `role`, or has a field that we do not know. |
+| 413 | `request_too_large` | The body is too big. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `POST`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault, or a sign-in setting is bad. |
+
+## `DELETE /v1/team/members/{id}`
+
+Takes one person out of your account (D-149). **For a person only**: a key gets `401 not_signed_in`. Only an owner or an admin may call it, and a call needs a trusted `Origin`. There is no body.
+
+**Answer: `200 OK`.** `{ "id": "mem_...", "removed": true }`.
+
+- The person and their sign-in stay. Only their place in this account goes. On their next call with the same cookie they cannot open this account any more.
+- The same rules as for a role change hold: an admin may not remove an owner (`403 missing_role`), and the last owner cannot be removed (`409 last_owner`). A person may remove themselves, unless they are the last owner.
+- The keys that the person made stay with the account. An owner or an admin can stop them on the key routes.
+- It is the action of the person who calls it, so it does not wait for a second approval.
+- Calling it twice: the second call gets `404 member_not_found`, because the person is gone. Nothing is written then.
+- **Another account's person, an ID that does not exist and an ID that cannot be one of ours all get the same answer:** `404 member_not_found`. A developer or a marketer gets `403 missing_role` before the ID is looked at.
+- It is in the activity log as `member.removed`, with the person as the actor and the `mem_...` ID as the target. It never holds a name or an address.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `not_signed_in` | No cookie, a bad cookie, or a key. |
+| 403 | `invalid_origin` | The `Origin` header is missing or not trusted. |
+| 403 | `missing_role` | The caller is a developer or a marketer, or an admin who tried to remove an owner. |
+| 404 | `member_not_found` | See above. The `field` is `id`. |
+| 409 | `last_owner` | The person is the last owner of the account. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `DELETE`. |
+| 500 | `internal_error`, `server_misconfigured` | Our fault, or a sign-in setting is bad. |
+
 ## `GET /v1/keys/{id}`
 
 Reads one API key of your account by its ID. Scope: `keys:read` (D-072), the same as the list. It never shows a secret or a hash.

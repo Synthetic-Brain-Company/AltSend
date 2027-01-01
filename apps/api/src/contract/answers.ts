@@ -371,6 +371,18 @@ export const me = z.strictObject({
   email: z.string(),
 });
 
+// One member of the team (D-149). The address is shown to the owners and the admins of the same
+// account only.
+export const member = z.strictObject({
+  id: z.string(),
+  accountId: z.string(),
+  userId: z.string(),
+  name: z.string(),
+  email: z.string(),
+  role: z.enum(["owner", "admin", "developer", "marketer"]),
+  joinedAt: time,
+});
+
 export const limits = z.strictObject({
   activeContacts: z.strictObject({ limit: count.nullable() }),
   key: z.strictObject({

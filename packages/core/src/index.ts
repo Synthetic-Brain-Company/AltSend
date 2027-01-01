@@ -485,6 +485,16 @@ export {
   type SweepStream,
 } from "./sweep-queued.js";
 export {
+  type ChangeMemberRoleResult,
+  changeMemberRoleAs,
+  type ListTeamMembersInput,
+  type ListTeamMembersResult,
+  listTeamMembersAs,
+  type MemberRead,
+  type RemoveMemberResult,
+  removeMemberAs,
+} from "./team-members.js";
+export {
   type ChangeTemplateResult,
   type CreateTemplateInput,
   type CreateTemplateResult,

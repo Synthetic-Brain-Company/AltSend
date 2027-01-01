@@ -118,6 +118,9 @@ export type ServiceError = {
     | "approval_already_decided"
     | "approval_required"
     | "invalid_approval"
+    | "member_not_found"
+    | "invalid_role"
+    | "last_owner"
     | "missing_scope"
     | "missing_role";
   message: string;
