@@ -130,7 +130,8 @@ async function deliverMarketingBatch(
           db,
           {
             now: () => new Date(),
-            takeSlot: (stream) => limiter.trySlot(stream),
+            // The account goes with the slot, for the cap of an account (D-147).
+            takeSlot: (stream) => limiter.trySlot(stream, job.accountId),
             send,
             unsubscribeUrl: (messageId) => buildUnsubscribeLink(unsubscribe, messageId),
             trackHtml: trackingEnabled

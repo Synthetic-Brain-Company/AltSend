@@ -8,8 +8,15 @@
 // - A daily cap for marketing, for warm-up. Only marketing uses it. It can be one number, and it
 //   can also follow a warm-up schedule that gives a number for each day (D-132).
 //
-// Transactional mail is never held by the marketing cap. `CLAUDE.md` hard rule 3.
-// All numbers come from settings. Nothing here is a fixed limit.
+// Two more rules only marketing meets (D-147). Both come from settings, and both are off when
+// they are not set:
+// - Reserved slots: marketing may not use the last few slots of the burst. When both streams wait
+//   for the send rate, those slots are left for transactional mail, so transactional goes first.
+// - A daily cap for each account: one customer cannot use the whole marketing share of our SES
+//   account in one day. Other accounts are not slowed by it.
+//
+// Transactional mail is never held by the marketing cap, the reserve or the cap of an account.
+// `CLAUDE.md` hard rule 3. All numbers come from settings. Nothing here is a fixed limit.
 
 export type Stream = "transactional" | "marketing";
 
@@ -34,7 +41,27 @@ export type SendLimiterConfig = {
   // The warm-up schedule for marketing (D-132). Nothing, or `null`, means no schedule. When both
   // a schedule and `marketingDailyCap` apply on a day, the lower number holds.
   marketingWarmUp?: MarketingWarmUp | null | undefined;
+  // Slots of the burst that marketing may not take (D-147). Marketing needs `1 + this` free slots,
+  // and transactional needs 1. Nothing, or 0, means no reserve. It must leave room for one
+  // marketing send: `1 + this` cannot be more than `burst`.
+  marketingReservedSlots?: number | undefined;
+  // Marketing sends that one account may make per UTC day (D-147). Nothing, or `null`, means no
+  // cap for an account.
+  marketingAccountDailyCap?: number | null | undefined;
 };
+
+// What the limiter keeps for one account: the UTC day, and the marketing sends it made that day.
+export type MarketingAccountState = { day: string; sentToday: number };
+
+export type MarketingAccountDecision =
+  | { allowed: true; state: MarketingAccountState }
+  | {
+      allowed: false;
+      reason: "marketing_account_cap";
+      // Wait this long, then ask again. It is the time to the next UTC midnight.
+      retryAfterMs: number;
+      state: MarketingAccountState;
+    };
 
 export type SendLimiterState = {
   // Slots free now. Can hold a fraction.
@@ -71,6 +98,21 @@ export function assertSendLimiterConfig(config: SendLimiterConfig): void {
   const cap = config.marketingDailyCap;
   if (cap !== null && (!Number.isInteger(cap) || cap < 0)) {
     throw new Error("marketingDailyCap must be null or a whole number of at least 0.");
+  }
+  const reserved = config.marketingReservedSlots;
+  if (reserved !== undefined && (!Number.isSafeInteger(reserved) || reserved < 0)) {
+    throw new Error("marketingReservedSlots must be a whole number of at least 0.");
+  }
+  if (reserved !== undefined && 1 + reserved > config.burst) {
+    throw new Error("marketingReservedSlots must leave room for one marketing send in the burst.");
+  }
+  const accountCap = config.marketingAccountDailyCap;
+  if (
+    accountCap !== null &&
+    accountCap !== undefined &&
+    (!Number.isSafeInteger(accountCap) || accountCap < 0)
+  ) {
+    throw new Error("marketingAccountDailyCap must be null or a whole number of at least 0.");
   }
   const warmUp = config.marketingWarmUp;
   if (warmUp !== null && warmUp !== undefined) {
@@ -157,11 +199,14 @@ export function trySendSlot(
     };
   }
 
-  if (refilled.tokens + EPSILON < 1) {
+  // Transactional needs one free slot. Marketing needs the reserved slots on top, so when the
+  // rate is short, a transactional send takes the slot first (D-147).
+  const needed = stream === "marketing" ? 1 + (config.marketingReservedSlots ?? 0) : 1;
+  if (refilled.tokens + EPSILON < needed) {
     return {
       allowed: false,
       reason: "rate",
-      retryAfterMs: Math.ceil(((1 - refilled.tokens) / config.ratePerSecond) * 1000),
+      retryAfterMs: Math.ceil(((needed - refilled.tokens) / config.ratePerSecond) * 1000),
       state: refilled,
     };
   }
@@ -175,4 +220,31 @@ export function trySendSlot(
         stream === "marketing" ? refilled.marketingSentToday + 1 : refilled.marketingSentToday,
     },
   };
+}
+
+// Asks for one marketing send of one account (D-147). It is pure, and only marketing asks it. With
+// no cap for an account, it always allows and changes nothing. A new day, or no saved state,
+// starts the count at 0. A clock that goes back counts as the same day. A denied answer takes
+// nothing, so the caller must save the state only when the whole send was allowed.
+export function tryMarketingAccountSlot(
+  config: SendLimiterConfig,
+  saved: MarketingAccountState | undefined,
+  now: number,
+): MarketingAccountDecision {
+  assertSendLimiterConfig(config);
+  const today = utcDay(now);
+  const current: MarketingAccountState =
+    saved === undefined || saved.day < today ? { day: today, sentToday: 0 } : saved;
+  const cap = config.marketingAccountDailyCap ?? null;
+  if (cap === null) return { allowed: true, state: current };
+  if (current.sentToday >= cap) {
+    const nextMidnight = (Math.floor(now / DAY_MS) + 1) * DAY_MS;
+    return {
+      allowed: false,
+      reason: "marketing_account_cap",
+      retryAfterMs: nextMidnight - now,
+      state: current,
+    };
+  }
+  return { allowed: true, state: { day: current.day, sentToday: current.sentToday + 1 } };
 }

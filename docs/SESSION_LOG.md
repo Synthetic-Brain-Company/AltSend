@@ -4,6 +4,23 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 147: Transactional first, and a cap for each account (branch `feat/send-priority`)
+
+**Date:** 2027-01-01
+**Scope:** Piece 2 of the round D-146 to D-150. It builds items 4 and 5 of D-018.
+**Done:**
+- The limiter leaves reserved slots of the burst to transactional mail (`MARKETING_RESERVED_SLOTS`).
+- The limiter holds one account's marketing at a daily number (`MARKETING_ACCOUNT_DAILY_CAP`). The count is saved together with the slot, and only for a send that was allowed.
+- Both settings are optional, read for marketing only, and a mistake in them never stops a transactional send.
+- The marketing queue passes the account. Core changed by one word in two lists.
+- New tests: pure rules, the settings, the Durable Object, the marketing queue in the real runtime, and a scan that keeps both rules for marketing only.
+- D-147, deployment doc, safeguards doc, glossary, example settings.
+**Not done / open:** a cap for each account on transactional mail (rule 3), a clean-up of old counts. See D-147.
+**Mridu must do:** pick the two numbers and set them in Cloudflare before the first deploy, if wanted.
+**Next:** D-148.
+
+---
+
 ## Session 146: A person changes things with the cookie (branch `feat/person-writes`)
 
 **Date:** 2027-01-01

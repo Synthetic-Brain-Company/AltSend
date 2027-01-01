@@ -7,6 +7,12 @@
 SES_RATE_PER_SECOND=1
 SES_BURST=1
 MARKETING_DAILY_CAP=0
+# Optional (D-147). How marketing shares the send rate and the day. Marketing only: transactional
+# mail never reads them. Not set means no reserve and no cap for an account.
+# Slots of the burst that marketing may not take, so transactional goes first.
+# MARKETING_RESERVED_SLOTS=0
+# The most marketing emails one account may send per UTC day. A whole number, or none.
+# MARKETING_ACCOUNT_DAILY_CAP=none
 
 # The queue Worker (D-032). All made-up values. Real ones are set in the Cloudflare settings.
 SES_REGION=us-east-1
