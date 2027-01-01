@@ -4,6 +4,18 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 144: The owner docs (branch `docs/owner-docs`)
+
+**Date:** 2026-12-31
+**Scope:** Piece 4 of the round D-141 to D-145. Docs only. Stacked on piece 3 (session 143).
+**Done:**
+- `docs/SAFEGUARDS.md`, `docs/SECURITY.md`, `docs/TESTING.md` and `docs/BILLING.md`, each with a status line and each claim read from the code or from a decision.
+- D-144, roadmap.
+**Not done / open:** the billing questions (seven, in `docs/BILLING.md`), and the first-broadcast review, which has no design. See D-144.
+**Next:** D-145.
+
+---
+
 ## Session 143: A test outbox (branch `feat/test-outbox`)
 
 **Date:** 2026-12-31

@@ -2,6 +2,26 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-144: The owner docs: safeguards, security, testing and billing
+
+**Date:** 2026-12-31
+**Status:** Proposed. Fourth of five pieces of the round D-141 to D-145. Docs only: no code, no test, no package, no migration.
+
+**Why.** `CLAUDE.md` sends each kind of task to an owner doc: `docs/SAFEGUARDS.md`, `docs/SECURITY.md`, `docs/TESTING.md` and `docs/BILLING.md`. None of them existed, so each session had to find the same facts again in 140 decisions, or guessed. `CLAUDE.md` says that a session that first needs a doc creates it, with a status line.
+
+**What was written**
+- `docs/SAFEGUARDS.md`: the two promises, a table of every safeguard that is built (with the decision that holds the reason), a list of what is **not** built, and the rules for changing a safeguard.
+- `docs/SECURITY.md`: secrets, API keys, sign-in, customer data, outside news, production and test environments, a table of threats and where each is met, and what is not done.
+- `docs/TESTING.md`: the kinds of test, the commands, the rules for writing a test, how a piece is proved with planted bugs, what CI runs, and what is not built (journeys, size budgets, coverage).
+- `docs/BILLING.md`: the rules that are settled, what exists for counting active contacts, the costs that we know, seven questions that Mridu must decide, and a plan for how billing will be built.
+
+**How the docs were checked.** Each claim was read from the code or from a decision. Where the code does not do a thing (for example the pause alert, the first-broadcast review and the free-plan card), the doc says "not built".
+
+**Open questions for Mridu**
+1. The seven billing questions in `docs/BILLING.md`. Billing cannot be built without them.
+2. Should `pnpm test:safeguards` also run `tests/safeguards`? Today it runs `packages/safeguards` only (`docs/TESTING.md`).
+3. Who reviews the first broadcast of an account, and how? `docs/SAFEGUARDS.md` lists it as not built.
+
 ## D-143: A test outbox, on only when ENV is test
 
 **Date:** 2026-12-31
