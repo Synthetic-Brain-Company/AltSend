@@ -15,7 +15,7 @@ import {
   sql,
   streamPauses,
 } from "@altsend/db";
-import { type KeyCaller, mayAskApproval } from "./api-keys.js";
+import { actorOf, asPerson, type KeyCaller, mayAskApproval } from "./api-keys.js";
 import { useApproval } from "./approvals.js";
 import { audienceCondition, audienceRule } from "./broadcasts.js";
 import { checkWriteLimit } from "./key-control.js";
@@ -181,7 +181,7 @@ export async function sendBroadcastAs(
       // The approval is used last among the checks, so a send that cannot happen never uses it.
       const used = await useApproval(tx, {
         accountId,
-        actor: { type: "key", id: caller.keyId },
+        actor: actorOf(caller),
         kind: "broadcast_send",
         subjectType: "broadcast",
         subjectId: `${row.id}.r${row.revision}`,
@@ -195,6 +195,7 @@ export async function sendBroadcastAs(
       await tx.insert(activityLogEntries).values({
         accountId,
         actorType: "key",
+        ...asPerson(caller),
         actorId: caller.keyId,
         action: "broadcast.send_started",
         targetType: "broadcast",
@@ -399,7 +400,7 @@ export async function scheduleBroadcastAs(
     }
     const used = await useApproval(tx, {
       accountId,
-      actor: { type: "key", id: caller.keyId },
+      actor: actorOf(caller),
       kind: "broadcast_send",
       subjectType: "broadcast",
       subjectId: `${row.id}.r${row.revision}`,
@@ -412,6 +413,7 @@ export async function scheduleBroadcastAs(
     await tx.insert(activityLogEntries).values({
       accountId,
       actorType: "key",
+      ...asPerson(caller),
       actorId: caller.keyId,
       action: "broadcast.scheduled",
       targetType: "broadcast",

@@ -12,7 +12,7 @@ import {
   ne,
   suppressions,
 } from "@altsend/db";
-import { type KeyCaller, mayAskApproval } from "./api-keys.js";
+import { actorOf, type KeyCaller, mayAskApproval } from "./api-keys.js";
 import { openApproval, useApproval } from "./approvals.js";
 import {
   type CheckedDetails,
@@ -238,7 +238,7 @@ export async function importContactsAs(
       .where(and(eq(lists.accountId, accountId), eq(lists.id, listId)));
     if (!list) return noList();
   }
-  const actor = { type: "key" as const, id: caller.keyId };
+  const actor = actorOf(caller);
   const needsApproval = emails.length > IMPORT_APPROVAL_THRESHOLD;
   const detailsKey = detailsKeyOf(unique);
   const fingerprint = (
@@ -453,7 +453,7 @@ export async function deleteContactAs(
   if (!(await exists())) return notFound();
   // A person is not asked to approve something that cannot happen.
   if (await historyOf(db, accountId, contactId)) return hasHistory();
-  const actor = { type: "key" as const, id: caller.keyId };
+  const actor = actorOf(caller);
 
   try {
     const used = await db.transaction(async (tx) => {
@@ -595,7 +595,7 @@ export async function mergeContactsAs(
   if (input.contactId === input.intoId) return sameContact();
   const { accountId } = caller;
   const { contactId, intoId } = input;
-  const actor = { type: "key" as const, id: caller.keyId };
+  const actor = actorOf(caller);
 
   // Reads both contacts of this account. A contact of another account is not found.
   // Inside the transaction the two rows are locked, in the order of their IDs, so two merges at

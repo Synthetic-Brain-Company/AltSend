@@ -17,6 +17,15 @@
         "tags": ["emails"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["emails:send"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -26,6 +35,8 @@
           "server_misconfigured",
           "invalid_request",
           "request_too_large",
+          "not_signed_in",
+          "invalid_origin",
           "invalid_email",
           "invalid_subject",
           "invalid_reply_to",
@@ -144,7 +155,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -154,7 +165,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `sender_domain_not_allowed`: You may not send from this domain. `sender_domain_not_verified`: The domain is not verified yet.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted. `sender_domain_not_allowed`: You may not send from this domain. `sender_domain_not_verified`: The domain is not verified yet.",
             "content": {
               "application/json": {
                 "schema": {
@@ -503,6 +514,15 @@
         "tags": ["emails"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["emails:send"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -511,7 +531,9 @@
           "internal_error",
           "server_misconfigured",
           "invalid_request",
-          "request_too_large"
+          "request_too_large",
+          "not_signed_in",
+          "invalid_origin"
         ],
         "parameters": [
           {
@@ -630,7 +652,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -640,7 +662,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1208,6 +1230,15 @@
         "tags": ["contacts"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["contacts:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-conditional-scopes": [
           {
             "scope": "contacts:subscribe",
@@ -1224,6 +1255,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "invalid_email",
           "invalid_note",
           "invalid_name",
@@ -1332,7 +1365,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1342,7 +1375,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1746,6 +1779,15 @@
         "tags": ["contacts"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["contacts:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -1756,6 +1798,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "contact_not_found",
           "invalid_name",
           "invalid_attributes"
@@ -1864,7 +1908,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1874,7 +1918,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1931,6 +1975,15 @@
         "tags": ["contacts"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["contacts:delete"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -1939,6 +1992,8 @@
           "internal_error",
           "server_misconfigured",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "contact_not_found",
           "contact_has_history",
           "approval_required"
@@ -2004,7 +2059,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2014,7 +2069,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2073,6 +2128,15 @@
         "tags": ["contacts"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["contacts:write", "contacts:delete"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -2083,6 +2147,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "contact_not_found",
           "invalid_merge",
           "invalid_attributes",
@@ -2189,7 +2255,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2199,7 +2265,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2598,6 +2664,15 @@
         "tags": ["contacts"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["contacts:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-conditional-scopes": [
           {
             "scope": "contacts:subscribe",
@@ -2618,6 +2693,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "list_not_found",
           "invalid_import",
           "invalid_email",
@@ -2765,7 +2842,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2775,7 +2852,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2844,6 +2921,15 @@
         "tags": ["contacts"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["contacts:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -2852,6 +2938,8 @@
           "internal_error",
           "server_misconfigured",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "contact_not_found"
         ],
         "parameters": [
@@ -2928,7 +3016,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2938,7 +3026,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2987,6 +3075,15 @@
         "tags": ["contacts"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["contacts:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -2997,6 +3094,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "invalid_import",
           "contact_not_found"
         ],
@@ -3054,7 +3153,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3064,7 +3163,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3292,6 +3391,15 @@
         "tags": ["suppressions"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["contacts:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -3302,6 +3410,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "invalid_email"
         ],
         "requestBody": {
@@ -3395,7 +3505,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3405,7 +3515,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3565,6 +3675,15 @@
         "tags": ["suppressions"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["contacts:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -3575,6 +3694,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "invalid_import",
           "invalid_email"
         ],
@@ -3632,7 +3753,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3642,7 +3763,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5499,6 +5620,15 @@
         "tags": ["senders"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["domains:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -5509,6 +5639,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "invalid_email",
           "invalid_from_name",
           "sender_domain_not_found",
@@ -5615,7 +5747,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5625,7 +5757,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `sender_domain_not_allowed`: You may not send from this domain.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted. `sender_domain_not_allowed`: You may not send from this domain.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5811,6 +5943,15 @@
         "tags": ["senders"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["domains:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -5821,6 +5962,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "sender_not_found",
           "invalid_from_name",
           "sender_in_use"
@@ -5896,7 +6039,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5906,7 +6049,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -5973,6 +6116,15 @@
         "tags": ["senders"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["domains:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -5981,6 +6133,8 @@
           "internal_error",
           "server_misconfigured",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "sender_not_found",
           "sender_in_use",
           "approval_required"
@@ -6046,7 +6200,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6056,7 +6210,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6271,6 +6425,15 @@
         "tags": ["domains"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["domains:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -6281,6 +6444,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "invalid_domain",
           "domain_taken",
           "domain_service_unavailable"
@@ -6412,7 +6577,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6422,7 +6587,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6596,6 +6761,15 @@
         "tags": ["domains"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["domains:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -6604,6 +6778,8 @@
           "internal_error",
           "server_misconfigured",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "domain_not_found",
           "domain_service_unavailable",
           "approval_required"
@@ -6690,7 +6866,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6700,7 +6876,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6769,6 +6945,15 @@
         "tags": ["domains"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["domains:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -6777,6 +6962,8 @@
           "internal_error",
           "server_misconfigured",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "domain_not_found",
           "domain_service_unavailable"
         ],
@@ -6841,7 +7028,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6851,7 +7038,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7596,6 +7783,15 @@
         "tags": ["keys"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["keys:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -7606,6 +7802,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "invalid_key_name",
           "invalid_scopes",
           "invalid_approval_mode",
@@ -7747,7 +7945,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7757,7 +7955,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7974,6 +8172,15 @@
         "tags": ["keys"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["keys:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -7984,6 +8191,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "invalid_key_name",
           "invalid_key_expiry",
           "key_not_found",
@@ -8125,7 +8334,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8135,7 +8344,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8202,6 +8411,15 @@
         "tags": ["keys"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["keys:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -8209,6 +8427,8 @@
           "missing_scope",
           "internal_error",
           "server_misconfigured",
+          "not_signed_in",
+          "invalid_origin",
           "key_not_found"
         ],
         "parameters": [
@@ -8317,7 +8537,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8327,7 +8547,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8366,6 +8586,15 @@
         "tags": ["keys"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["keys:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -8373,6 +8602,8 @@
           "missing_scope",
           "internal_error",
           "server_misconfigured",
+          "not_signed_in",
+          "invalid_origin",
           "key_not_found"
         ],
         "parameters": [
@@ -8481,7 +8712,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8491,7 +8722,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8530,6 +8761,15 @@
         "tags": ["keys"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["keys:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -8540,6 +8780,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "invalid_key_expiry",
           "invalid_scopes",
           "invalid_approval_mode",
@@ -8706,7 +8948,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8716,7 +8958,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9198,6 +9440,15 @@
         "tags": ["approvals"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["approvals:read"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -9205,6 +9456,8 @@
           "missing_scope",
           "internal_error",
           "server_misconfigured",
+          "not_signed_in",
+          "invalid_origin",
           "approval_not_found",
           "approval_already_decided"
         ],
@@ -9243,7 +9496,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9253,7 +9506,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9715,6 +9968,15 @@
         "tags": ["broadcasts"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["broadcasts:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -9725,6 +9987,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "invalid_broadcast",
           "sender_not_found",
           "list_not_found",
@@ -9975,7 +10239,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -9985,7 +10249,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10277,6 +10541,15 @@
         "tags": ["segments"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["segments:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -10287,6 +10560,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "invalid_segment",
           "list_not_found"
         ],
@@ -10603,7 +10878,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -10613,7 +10888,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11003,6 +11278,15 @@
         "tags": ["segments"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["segments:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -11013,6 +11297,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "segment_not_found",
           "invalid_segment",
           "list_not_found"
@@ -11199,7 +11485,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11209,7 +11495,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11266,6 +11552,15 @@
         "tags": ["segments"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["segments:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -11274,6 +11569,8 @@
           "internal_error",
           "server_misconfigured",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "segment_not_found",
           "segment_in_use",
           "approval_required"
@@ -11339,7 +11636,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11349,7 +11646,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11510,6 +11807,15 @@
         "tags": ["templates"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["templates:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -11520,6 +11826,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "invalid_template"
         ],
         "parameters": [
@@ -11669,7 +11977,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11679,7 +11987,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -11982,6 +12290,15 @@
         "tags": ["templates"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["templates:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -11992,6 +12309,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "template_not_found",
           "invalid_template"
         ],
@@ -12090,7 +12409,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12100,7 +12419,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12157,6 +12476,15 @@
         "tags": ["templates"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["templates:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -12165,6 +12493,8 @@
           "internal_error",
           "server_misconfigured",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "template_not_found",
           "approval_required"
         ],
@@ -12229,7 +12559,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12239,7 +12569,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12298,6 +12628,15 @@
         "tags": ["templates"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["templates:read"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -12307,6 +12646,8 @@
           "server_misconfigured",
           "invalid_request",
           "request_too_large",
+          "not_signed_in",
+          "invalid_origin",
           "template_not_found",
           "invalid_template_values"
         ],
@@ -12379,7 +12720,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12389,7 +12730,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12601,6 +12942,15 @@
         "tags": ["broadcasts"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["broadcasts:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -12611,6 +12961,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "broadcast_not_found",
           "broadcast_not_draft",
           "invalid_broadcast",
@@ -12766,7 +13118,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12776,7 +13128,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12843,6 +13195,15 @@
         "tags": ["broadcasts"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["broadcasts:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -12851,6 +13212,8 @@
           "internal_error",
           "server_misconfigured",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "broadcast_not_found",
           "broadcast_not_draft"
         ],
@@ -12955,7 +13318,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -12965,7 +13328,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13024,6 +13387,15 @@
         "tags": ["broadcasts"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["broadcasts:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -13032,6 +13404,8 @@
           "internal_error",
           "server_misconfigured",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "broadcast_not_found",
           "broadcast_not_draft"
         ],
@@ -13136,7 +13510,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13146,7 +13520,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13203,6 +13577,15 @@
         "tags": ["broadcasts"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["broadcasts:send"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -13211,6 +13594,8 @@
           "internal_error",
           "server_misconfigured",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "broadcast_not_found",
           "broadcast_not_draft",
           "invalid_broadcast",
@@ -13293,7 +13678,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13303,7 +13688,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `sender_domain_not_verified`: The domain is not verified yet.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted. `sender_domain_not_verified`: The domain is not verified yet.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13362,6 +13747,15 @@
         "tags": ["broadcasts"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["broadcasts:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -13370,6 +13764,8 @@
           "internal_error",
           "server_misconfigured",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "broadcast_not_found",
           "broadcast_not_draft",
           "sender_domain_not_verified",
@@ -13439,7 +13835,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13449,7 +13845,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `sender_domain_not_verified`: The domain is not verified yet.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted. `sender_domain_not_verified`: The domain is not verified yet.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13508,6 +13904,15 @@
         "tags": ["broadcasts"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["broadcasts:send"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -13516,6 +13921,8 @@
           "internal_error",
           "server_misconfigured",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "broadcast_not_found",
           "broadcast_not_draft",
           "approval_required",
@@ -13575,7 +13982,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13585,7 +13992,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `sender_domain_not_verified`: The domain is not verified yet.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted. `sender_domain_not_verified`: The domain is not verified yet.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13644,6 +14051,15 @@
         "tags": ["broadcasts"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["broadcasts:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -13651,6 +14067,8 @@
           "missing_scope",
           "internal_error",
           "server_misconfigured",
+          "not_signed_in",
+          "invalid_origin",
           "broadcast_not_found",
           "broadcast_not_sending"
         ],
@@ -13692,7 +14110,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13702,7 +14120,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13751,6 +14169,15 @@
         "tags": ["broadcasts"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["broadcasts:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -13760,6 +14187,8 @@
           "server_misconfigured",
           "invalid_request",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "broadcast_not_found",
           "broadcast_words_deleted"
         ],
@@ -13974,7 +14403,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -13984,7 +14413,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14373,6 +14802,15 @@
         "tags": ["lists"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["lists:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -14383,6 +14821,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "invalid_list"
         ],
         "requestBody": {
@@ -14480,7 +14920,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14490,7 +14930,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14797,6 +15237,15 @@
         "tags": ["lists"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["lists:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -14807,6 +15256,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "list_not_found",
           "invalid_list",
           "list_name_taken"
@@ -14883,7 +15334,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14893,7 +15344,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -14960,6 +15411,15 @@
         "tags": ["lists"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["lists:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -14968,6 +15428,8 @@
           "internal_error",
           "server_misconfigured",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "list_not_found",
           "list_in_use",
           "approval_required"
@@ -15033,7 +15495,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -15043,7 +15505,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -15102,6 +15564,15 @@
         "tags": ["lists"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["lists:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -15112,6 +15583,8 @@
           "invalid_request",
           "request_too_large",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "invalid_list_members",
           "list_not_found",
           "contact_not_found"
@@ -15177,7 +15650,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -15187,7 +15660,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {
@@ -15390,6 +15863,15 @@
         "tags": ["lists"],
         "x-altsend-status": "live",
         "x-altsend-scopes": ["lists:write"],
+        "security": [
+          {
+            "apiKey": []
+          },
+          {
+            "session": []
+          }
+        ],
+        "x-altsend-person-write": true,
         "x-altsend-errors": [
           "invalid_key",
           "key_expired",
@@ -15398,6 +15880,8 @@
           "internal_error",
           "server_misconfigured",
           "key_limit_reached",
+          "not_signed_in",
+          "invalid_origin",
           "list_not_found",
           "contact_not_found"
         ],
@@ -15437,7 +15921,7 @@
             }
           },
           "401": {
-            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over.",
+            "description": "`invalid_key`: The API key is missing, wrong or revoked. `key_expired`: The key was swapped and its time is over. `not_signed_in`: No person is signed in, or the sign-in has ended.",
             "content": {
               "application/json": {
                 "schema": {
@@ -15447,7 +15931,7 @@
             }
           },
           "403": {
-            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs.",
+            "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
             "content": {
               "application/json": {
                 "schema": {

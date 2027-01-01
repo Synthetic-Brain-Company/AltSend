@@ -1,6 +1,6 @@
 import { activityLogEntries, and, type Db, domains, eq, ne, sql } from "@altsend/db";
 import { checkSenderDomain } from "@altsend/safeguards";
-import { type KeyCaller, mayAskApproval } from "./api-keys.js";
+import { actorOf, asPerson, type KeyCaller, mayAskApproval } from "./api-keys.js";
 import { openApproval, useApproval } from "./approvals.js";
 import { checkWriteLimit } from "./key-control.js";
 import { loadSenderDomainConfig } from "./load-sender-domain-config.js";
@@ -191,6 +191,7 @@ export async function addDomainAs(
       await tx.insert(activityLogEntries).values({
         accountId,
         actorType: "key",
+        ...asPerson(caller),
         actorId: caller.keyId,
         action: "domain.added",
         targetType: "domain",
@@ -255,6 +256,7 @@ export async function verifyDomainAs(
     await db.insert(activityLogEntries).values({
       accountId,
       actorType: "key",
+      ...asPerson(caller),
       actorId: caller.keyId,
       action: `domain.${state}`,
       targetType: "domain",
@@ -320,7 +322,7 @@ export async function removeDomainAs(
   if (row.status === "removed") {
     return { ok: true, outcome: "removed", changed: false, domain: row };
   }
-  const actor = { type: "key" as const, id: caller.keyId };
+  const actor = actorOf(caller);
 
   try {
     const outcome = await db.transaction(async (tx) => {
@@ -355,6 +357,7 @@ export async function removeDomainAs(
       await tx.insert(activityLogEntries).values({
         accountId,
         actorType: "key",
+        ...asPerson(caller),
         actorId: caller.keyId,
         action: "domain.removed",
         targetType: "domain",

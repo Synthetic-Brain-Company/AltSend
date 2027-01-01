@@ -115,12 +115,12 @@ import type {
   VerifyDomainResult,
   WithdrawApprovalResult,
 } from "@altsend/core";
-import { readerFor } from "@altsend/core";
+import { readerFor, writerFor } from "@altsend/core";
 import { type Context, Hono } from "hono";
 import { routePath } from "hono/route";
 import { z } from "zod";
 import { type ApiError, errorBody, statusFor } from "./errors.js";
-import { isPersonReadable } from "./person-reads.js";
+import { isPersonReadable, isPersonWritable } from "./person-reads.js";
 
 // A queue job is two IDs and nothing else (D-032).
 export type Job = { accountId: string; messageId: string };
@@ -1121,15 +1121,7 @@ export function createApp(deps: AppDeps) {
 
   app.post("/v1/emails", async (c) => {
     // 1. Who is calling. This comes first, so a caller we do not know costs us no body read.
-    const secret = BEARER.exec(c.req.header("authorization") ?? "")?.[1];
-    if (secret === undefined) {
-      return reply(c, {
-        code: "invalid_key",
-        message: "Send your API key in the Authorization header, as: Bearer <key>.",
-        field: "Authorization",
-      });
-    }
-    const auth = await deps.authenticate(secret);
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
 
     // 2. The body, with a size limit.
@@ -1199,15 +1191,7 @@ export function createApp(deps: AppDeps) {
   // Adds a contact, or finds the one we have (D-056). Safe to repeat, so it does not need an
   // Idempotency-Key and does not read one.
   app.post("/v1/contacts", async (c) => {
-    const secret = BEARER.exec(c.req.header("authorization") ?? "")?.[1];
-    if (secret === undefined) {
-      return reply(c, {
-        code: "invalid_key",
-        message: "Send your API key in the Authorization header, as: Bearer <key>.",
-        field: "Authorization",
-      });
-    }
-    const auth = await deps.authenticate(secret);
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
 
     const body = await readJsonBody(
@@ -1234,15 +1218,7 @@ export function createApp(deps: AppDeps) {
   // nothing. After a person approved it, the same call (same addresses, same options) imports.
   // Safe to repeat, so it does not read an Idempotency-Key.
   app.post("/v1/contacts/import", async (c) => {
-    const secret = BEARER.exec(c.req.header("authorization") ?? "")?.[1];
-    if (secret === undefined) {
-      return reply(c, {
-        code: "invalid_key",
-        message: "Send your API key in the Authorization header, as: Bearer <key>.",
-        field: "Authorization",
-      });
-    }
-    const auth = await deps.authenticate(secret);
+    const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
     if (!auth.caller.scopes.includes("contacts:write")) {
       return reply(c, {
@@ -1291,23 +1267,28 @@ export function createApp(deps: AppDeps) {
   // Who is calling, for a route that reads or changes things for a key. The same checks as the send
   // route, in the same order.
   //
-  // A signed-in person may also read (D-141). A call with the sign-in cookie, no Authorization
-  // header and the method GET, on a route that `isPersonReadable` allows, gets a caller with the
-  // read scopes of the role. A key in the header always wins: the cookie is then not looked at.
-  // A write route never takes the cookie, and a person never gets a write scope from it.
+  // A signed-in person may also call these routes (D-141, D-146). A call with the sign-in cookie
+  // and no Authorization header gets a caller with the scopes of the role: the read scopes for a
+  // GET on a route that `isPersonReadable` allows, and the read and write scopes for a call that
+  // changes something, which also needs a trusted `Origin`. A key in the header always wins: the
+  // cookie is then not looked at. The approval gate is in core, so a scope never skips it.
   const callerOf = async (c: Context) => {
     const header = c.req.header("authorization");
     const secret = BEARER.exec(header ?? "")?.[1];
     if (secret !== undefined) return deps.authenticate(secret);
     const pattern = routePath(c).replace(/:(\w+)/g, "{$1}");
-    if (
-      header === undefined &&
-      c.req.header("cookie") !== undefined &&
-      isPersonReadable(c.req.method, pattern)
-    ) {
-      const who = await deps.authenticatePerson(c.req.raw);
-      if (!who.ok) return { ok: false as const, error: who.error };
-      return { ok: true as const, caller: readerFor(who.person) };
+    if (header === undefined && c.req.header("cookie") !== undefined) {
+      const reads = isPersonReadable(c.req.method, pattern);
+      if (reads || isPersonWritable(c.req.method)) {
+        // `authenticatePerson` also checks the `Origin` header when the call changes something.
+        const who = await deps.authenticatePerson(c.req.raw);
+        if (!who.ok) return { ok: false as const, error: who.error };
+        // A read gets the read scopes only. A change gets the scopes of the role (D-146).
+        return {
+          ok: true as const,
+          caller: reads ? readerFor(who.person) : writerFor(who.person),
+        };
+      }
     }
     return {
       ok: false as const,

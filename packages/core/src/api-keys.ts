@@ -48,7 +48,25 @@ export type KeyCaller = {
   // The time the key stops working (D-118), or null for a key that does not expire. A key that
   // expires can make only keys that expire no later than it does.
   expiresAt?: Date | null;
+  // Set only for a signed-in person who acts through the routes of a key (D-146). It has no effect
+  // on what the caller may do: the scopes decide that. It only changes who the activity log and
+  // the approval requests name. A real key never has it.
+  actorType?: "person";
 };
+
+// Who the activity log names for an action of this caller: the key, or the signed-in person whose
+// cookie made the call (D-146). `keyId` holds the user ID of a person.
+export type CallerActor = { type: "key" | "person"; id: string };
+export function actorOf(caller: KeyCaller): CallerActor {
+  return { type: caller.actorType ?? "key", id: caller.keyId };
+}
+
+// For a row of the activity log that is written with `actorType: "key"` as its default: spread this
+// after it and a signed-in person is named as a person (D-146). A real key adds nothing, so the
+// default stays `key`.
+export function asPerson(caller: KeyCaller): { actorType?: "person" } {
+  return caller.actorType === "person" ? { actorType: "person" } : {};
+}
 
 // What a key does when its action needs a person to approve it (D-100).
 export const API_KEY_APPROVAL_MODES = ["pending_approval", "blocked"] as const;

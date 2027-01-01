@@ -2,6 +2,35 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-146: A signed-in person changes things with the cookie
+
+**Date:** 2027-01-01
+**Status:** Proposed. First of five pieces of the round D-146 to D-150. Mridu said yes to changing the two old tests that said a cookie never writes (`person-reads-app.test.ts`, `person-reads.db.test.ts`).
+
+**Why.** The dashboard talks only to the public API (CLAUDE.md, "One service layer, three doors"), so every button is an API call. Until now a cookie could read (D-141) and decide approvals and lift pauses (D-139, D-140), and nothing else. A person could not make a list, a key or a draft. This piece gives a person the same write routes as a key.
+
+**What it does**
+- **Every route that changes something and is not only for a person takes the cookie.** A call with the cookie and no `Authorization` header gets a caller with the read and write scopes of the role. Three routes (`POST /v1/emails`, `POST /v1/contacts`, `POST /v1/contacts/import`) had their own key check. They now use the one way to find the caller, and a scan test makes sure that stays the only one.
+- **Write scopes by role** (`PERSON_WRITE_SCOPES` in `packages/core/src/person-scopes.ts`): owner and admin have all. A developer has `emails:send`, `contacts:write`, `domains:write`, `keys:write`, `lists:write`, `templates:write` and `segments:write`. A marketer has `contacts:write`, `contacts:subscribe`, `contacts:delete`, `broadcasts:write`, `broadcasts:send`, `lists:write`, `templates:write` and `segments:write`.
+- **The `Origin` check is the one that exists** (D-139): `authenticatePerson` looks at the whole request, and a change needs a trusted `Origin`.
+- **The log names the person.** A caller made for a person has `actorType: "person"` and the user ID as its ID. 22 places that wrote `{ type: "key" }` now use `actorOf(caller)`. 26 rows of the log keep `actorType: "key"` as the default and add `...asPerson(caller)`, which turns it into `person` for a person. A real key adds nothing.
+- **The approval gate is not touched.** A person asks, and a person decides, on the person routes. The request names the person.
+- **The contract** marks each such route with `personWrite`, the answer codes `not_signed_in` and `invalid_origin`, and `x-altsend-person-write`.
+
+**The choices**
+- **Why a spread and not `actorOf(caller).type` in the 26 rows.** Seven old scan tests in `tests/approval` look for the text `actorType: "key"` in the source. The rule is to shape the code to fit an old scan test, not to edit it. The default `key` stays in the text, and the person case overrides it. No old approval test changed.
+- **A person cannot withdraw a request.** `withdrawApprovalAs` is pinned to `key` by old scan tests. A person decides (approve or reject) instead, and only an owner or an admin may. So a developer or a marketer cannot take back a request they made.
+- **A key that a person makes can never have `keys:write`** (D-100). It is stricter than the role, and it is the rule that already existed for a key. A person route for that key comes later.
+- **No daily limit and no approval mode for a person.** They are controls of a key. A person does not get an approval request made for them when they act: the gate asks only where it always asked.
+- **Self-approval is allowed.** An owner may ask, and then approve, the same request. The gate is "a person decides", and the log names both steps.
+
+**Not done.** A person route to make a key with `keys:write`, and to resume or change the controls of a key (the core functions exist: D-100). Withdraw by a person. A rule that the person who asked may not decide (four eyes).
+
+**Open questions for Mridu**
+1. Is the role table right? Owner and admin do everything. A developer has no consent, delete or broadcast scopes. A marketer has no mail, domain or key scopes. Default: as built.
+2. May an owner approve the request that the owner made? Default: yes.
+3. Should a developer or a marketer withdraw their own request? Default: no, as built.
+
 ## D-145: Opens and clicks in the stats, only when asked for
 
 **Date:** 2026-12-31

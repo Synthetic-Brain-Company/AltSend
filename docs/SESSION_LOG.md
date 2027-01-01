@@ -4,6 +4,21 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 146: A person changes things with the cookie (branch `feat/person-writes`)
+
+**Date:** 2027-01-01
+**Scope:** Piece 1 of the round D-146 to D-150. Mridu said yes to changing two old access tests.
+**Done:**
+- Every route that changes something now takes the cookie, with the write scopes of the role. The log and approval requests name the person.
+- `PERSON_WRITE_SCOPES`, `writerFor`, `actorOf`, `asPerson` in core. Three routes moved to the one caller check.
+- Old tests changed on purpose: `person-reads-app.test.ts` and `person-reads.db.test.ts`, one each. Seven old approval scan tests stayed as they were.
+- New tests: 13 core, 11 route, 16 access (every role on every write route), 3 runtime.
+- D-146, `docs/API.md`, security, glossary, roadmap, contract file.
+**Not done / open:** withdraw by a person, a person route for keys with `keys:write`, four eyes. See D-146.
+**Next:** D-147.
+
+---
+
 ## Session 145: Opens and clicks in the stats (branch `feat/stats-engagement`)
 
 **Date:** 2026-12-31

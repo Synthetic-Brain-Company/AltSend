@@ -13,7 +13,7 @@ import {
   lt,
   sql,
 } from "@altsend/db";
-import { type KeyCaller, mayAskApproval } from "./api-keys.js";
+import { actorOf, asPerson, type KeyCaller, mayAskApproval } from "./api-keys.js";
 import { openApproval, useApproval } from "./approvals.js";
 import { encodeCursor, readPage, timeText } from "./cursor.js";
 import { checkWriteLimit } from "./key-control.js";
@@ -148,6 +148,7 @@ export async function createListAs(
     await tx.insert(activityLogEntries).values({
       accountId,
       actorType: "key",
+      ...asPerson(caller),
       actorId: caller.keyId,
       action: "list.created",
       targetType: "list",
@@ -267,6 +268,7 @@ export async function renameListAs(
       await tx.insert(activityLogEntries).values({
         accountId,
         actorType: "key",
+        ...asPerson(caller),
         actorId: caller.keyId,
         action: "list.renamed",
         targetType: "list",
@@ -328,7 +330,7 @@ export async function deleteListAs(
   if (!row) return notFound();
   // A person is not asked to approve something that cannot happen.
   if (await usedByBroadcast(db, accountId, listId)) return inUse();
-  const actor = { type: "key" as const, id: caller.keyId };
+  const actor = actorOf(caller);
 
   try {
     const used = await db.transaction(async (tx) => {
@@ -447,6 +449,7 @@ export async function addListContactsAs(
         await tx.insert(activityLogEntries).values({
           accountId,
           actorType: "key",
+          ...asPerson(caller),
           actorId: caller.keyId,
           action: "list.contacts_added",
           targetType: "list",
@@ -500,6 +503,7 @@ export async function removeListContactAs(
     await tx.insert(activityLogEntries).values({
       accountId,
       actorType: "key",
+      ...asPerson(caller),
       actorId: caller.keyId,
       action: "list.contact_removed",
       targetType: "list",

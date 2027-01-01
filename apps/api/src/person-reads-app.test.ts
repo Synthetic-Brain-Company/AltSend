@@ -156,20 +156,35 @@ describe("a signed-in person reads with the cookie", () => {
     expect(m.people).toHaveLength(0);
   });
 
-  it("never takes the cookie on a route that writes", async () => {
-    const m = makeApp();
-    const res = await m.app.request("/v1/lists", {
+  // Changed on purpose (D-146): a cookie may now change things, with the scopes of the role. What
+  // stays true is that nothing changes without a real sign-in. The positive cases are in
+  // `person-writes-app.test.ts`.
+  it("never changes anything without a real sign-in", async () => {
+    const headers = {
+      origin: "https://app.example.test",
+      "content-type": "application/json",
+    };
+    const body = JSON.stringify({ name: "Example" });
+    // No cookie and no key: the same answer as for any other call without a key, and the person
+    // is never looked up.
+    const none = makeApp();
+    const bare = await none.app.request("/v1/lists", { method: "POST", headers, body });
+    expect(bare.status).toBe(401);
+    expect(((await bare.json()) as { error: { code: string } }).error.code).toBe("invalid_key");
+    expect(none.people).toHaveLength(0);
+    // A cookie that is not a sign-in: not_signed_in, and core is not reached (the fake throws).
+    const bad = makeApp({
+      ok: false,
+      error: { code: "not_signed_in", message: "Sign in to do this." },
+    });
+    const res = await bad.app.request("/v1/lists", {
       method: "POST",
-      headers: {
-        cookie: "a=b",
-        origin: "https://app.example.test",
-        "content-type": "application/json",
-      },
-      body: JSON.stringify({ name: "Example" }),
+      headers: { ...headers, cookie: "a=b" },
+      body,
     });
     expect(res.status).toBe(401);
-    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_key");
-    expect(m.people).toHaveLength(0);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("not_signed_in");
+    expect(bad.people).toHaveLength(1);
   });
 
   it("allows only GET, and not the excluded paths", () => {

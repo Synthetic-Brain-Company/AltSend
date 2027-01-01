@@ -22,7 +22,7 @@
 - Sign-in uses Better Auth with an email and a password of 12 to 128 characters. A session lasts 7 days. Sign-in and sign-up are rate limited in the database (D-139).
 - A call that changes something, with the cookie, must come from a trusted web address (the `Origin` header). A read does not need it, because a browser does not let another site read the answer, and the API sends no open CORS header (D-139, D-141).
 - The role is read from the `members` table on every call, so a change of role works at once.
-- A signed-in person may read what their role's read scopes allow, on the same routes as a key. A cookie never opens a route that writes (D-141).
+- A signed-in person may read and change what their role's scopes allow, on the same routes as a key (D-141, D-146). A change needs a trusted `Origin`. The approval gate is the same as for a key: a scope never skips it.
 - **Not built:** email check, password reset, sign-out of all sessions, two-factor sign-in, inviting a teammate. Sign-up is open. See the open questions of D-139.
 
 ## Customer data

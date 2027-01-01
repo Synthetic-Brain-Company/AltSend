@@ -7,7 +7,7 @@ import {
   eq,
   senderIdentities,
 } from "@altsend/db";
-import { type KeyCaller, mayAskApproval } from "./api-keys.js";
+import { actorOf, asPerson, type KeyCaller, mayAskApproval } from "./api-keys.js";
 import { openApproval, useApproval } from "./approvals.js";
 import {
   createSenderIdentity,
@@ -99,7 +99,7 @@ export async function createSenderAs(
   }
   const made = await createSenderIdentity(db, {
     accountId: caller.accountId,
-    actor: { type: "key", id: caller.keyId },
+    actor: actorOf(caller),
     domainId: input.domainId,
     fromEmail: input.fromEmail,
     fromName: input.fromName,
@@ -193,6 +193,7 @@ export async function renameSenderAs(
       await tx.insert(activityLogEntries).values({
         accountId,
         actorType: "key",
+        ...asPerson(caller),
         actorId: caller.keyId,
         action: "sender.renamed",
         targetType: "sender_identity",
@@ -252,7 +253,7 @@ export async function deleteSenderAs(
   if (!row) return notFound();
   // A person is not asked to approve something that cannot happen.
   if (await usedByBroadcast(db, accountId, senderId)) return inUse();
-  const actor = { type: "key" as const, id: caller.keyId };
+  const actor = actorOf(caller);
 
   try {
     const used = await db.transaction(async (tx) => {

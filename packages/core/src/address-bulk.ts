@@ -1,5 +1,5 @@
 import { and, contacts, type Db, eq, inArray } from "@altsend/db";
-import type { KeyCaller } from "./api-keys.js";
+import { actorOf, type KeyCaller } from "./api-keys.js";
 import { normalizeEmail } from "./email.js";
 import { checkWriteLimit } from "./key-control.js";
 import type { ServiceError } from "./send-transactional.js";
@@ -147,7 +147,7 @@ async function suppressEach(
   for (const email of emails) {
     const saved = await suppressAddress(db, {
       accountId: caller.accountId,
-      actor: { type: "key", id: caller.keyId },
+      actor: actorOf(caller),
       email,
       reason,
     });

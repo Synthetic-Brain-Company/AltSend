@@ -221,16 +221,24 @@ describe("a signed-in person reads with the cookie", () => {
     expect(await codeOf(wrong)).toBe("invalid_key");
   });
 
-  it("never lets a cookie open a route that writes, and changes nothing", async () => {
+  // Changed on purpose (D-146): a cookie may now change things, with the scopes of the role. What
+  // stays true is that nothing changes without a real sign-in. The positive cases are in
+  // `person-writes.db.test.ts`.
+  it("never lets a call with no real sign-in change anything", async () => {
     const person = await signUp("no-write");
     const before = await db.select().from(apiKeys).where(eq(apiKeys.accountId, person.accountId));
-    const response = await app.request("/v1/keys", {
-      method: "POST",
-      headers: { cookie: person.cookie, origin: APP, "content-type": "application/json" },
-      body: JSON.stringify({ name: "Example key", scopes: ["account:read"] }),
-    });
-    expect(response.status).toBe(401);
-    expect(await codeOf(response)).toBe("invalid_key");
+    const change = (headers: Record<string, string>) =>
+      app.request("/v1/keys", {
+        method: "POST",
+        headers: { origin: APP, "content-type": "application/json", ...headers },
+        body: JSON.stringify({ name: "Example key", scopes: ["account:read"] }),
+      });
+    const none = await change({});
+    expect(none.status).toBe(401);
+    expect(await codeOf(none)).toBe("invalid_key");
+    const bad = await change({ cookie: "__Secure-auth.session_token=nonsense" });
+    expect(bad.status).toBe(401);
+    expect(await codeOf(bad)).toBe("not_signed_in");
     const after = await db.select().from(apiKeys).where(eq(apiKeys.accountId, person.accountId));
     expect(after).toHaveLength(before.length);
   });

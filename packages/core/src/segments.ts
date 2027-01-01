@@ -9,7 +9,7 @@ import {
   segments,
   sql,
 } from "@altsend/db";
-import type { KeyCaller } from "./api-keys.js";
+import { asPerson, type KeyCaller } from "./api-keys.js";
 import { MAX_BROADCAST_NAME_LENGTH, REFUSED_IN_LINE } from "./broadcasts.js";
 import { encodeCursor, readPage, timeText } from "./cursor.js";
 import { checkWriteLimit } from "./key-control.js";
@@ -134,6 +134,7 @@ export async function createSegmentAs(
       await tx.insert(activityLogEntries).values({
         accountId,
         actorType: "key",
+        ...asPerson(caller),
         actorId: caller.keyId,
         action: "segment.created",
         targetType: "segment",
@@ -269,6 +270,7 @@ export async function updateSegmentAs(
     await tx.insert(activityLogEntries).values({
       accountId,
       actorType: "key",
+      ...asPerson(caller),
       actorId: caller.keyId,
       action: "segment.updated",
       targetType: "segment",

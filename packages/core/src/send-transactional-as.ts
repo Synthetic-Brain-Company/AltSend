@@ -1,5 +1,5 @@
 import type { Db } from "@altsend/db";
-import type { KeyCaller } from "./api-keys.js";
+import { actorOf, type KeyCaller } from "./api-keys.js";
 import { normalizeEmail } from "./email.js";
 import { loadTemplate } from "./load-template.js";
 import {
@@ -41,7 +41,7 @@ export async function sendTransactionalAs(
     };
   }
   const { templateId, values, subject, ...rest } = input;
-  const actor = { type: "key" as const, id: caller.keyId };
+  const actor = actorOf(caller);
 
   if (templateId === undefined) {
     if (values !== undefined) {
