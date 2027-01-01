@@ -17,7 +17,7 @@ import {
   senderIdentities,
   sql,
 } from "@altsend/db";
-import { type KeyCaller, mayAskApproval } from "./api-keys.js";
+import { actorOf, asPerson, type KeyCaller, mayAskApproval } from "./api-keys.js";
 import { openApproval } from "./approvals.js";
 import { encodeCursor, readPage, timeText } from "./cursor.js";
 import { checkWriteLimit } from "./key-control.js";
@@ -419,6 +419,7 @@ export async function createBroadcastDraftAs(
       await tx.insert(activityLogEntries).values({
         accountId,
         actorType: "key",
+        ...asPerson(caller),
         actorId: caller.keyId,
         action: "broadcast.created",
         targetType: "broadcast",
@@ -712,6 +713,7 @@ export async function updateBroadcastDraftAs(
     await tx.insert(activityLogEntries).values({
       accountId,
       actorType: "key",
+      ...asPerson(caller),
       actorId: caller.keyId,
       action: "broadcast.updated",
       targetType: "broadcast",
@@ -721,6 +723,7 @@ export async function updateBroadcastDraftAs(
       await tx.insert(activityLogEntries).values({
         accountId,
         actorType: "key",
+        ...asPerson(caller),
         actorId: caller.keyId,
         action: "broadcast.schedule_ended",
         targetType: "broadcast",
@@ -760,6 +763,7 @@ export async function discardBroadcastAs(
       await tx.insert(activityLogEntries).values({
         accountId,
         actorType: "key",
+        ...asPerson(caller),
         actorId: caller.keyId,
         action: "broadcast.discarded",
         targetType: "broadcast",
@@ -818,6 +822,7 @@ export async function pullBackSendTimeAs(
     await tx.insert(activityLogEntries).values({
       accountId,
       actorType: "key",
+      ...asPerson(caller),
       actorId: caller.keyId,
       action: "broadcast.schedule_ended",
       targetType: "broadcast",
@@ -964,7 +969,7 @@ export async function requestBroadcastSendAs(
 
   const asked = await openApproval(db, {
     accountId,
-    actor: { type: "key", id: caller.keyId },
+    actor: actorOf(caller),
     kind: "broadcast_send",
     subjectType: "broadcast",
     subjectId: `${row.id}.r${row.revision}`,

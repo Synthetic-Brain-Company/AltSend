@@ -1,6 +1,6 @@
 import { activityLogEntries, and, type Db, desc, eq, sql, templates } from "@altsend/db";
 import { fillPlaceholders, MAX_PLACEHOLDER_NAME_LENGTH, readPlaceholders } from "@altsend/email";
-import type { KeyCaller } from "./api-keys.js";
+import { asPerson, type KeyCaller } from "./api-keys.js";
 import {
   MAX_BROADCAST_HTML_LENGTH,
   MAX_BROADCAST_NAME_LENGTH,
@@ -207,6 +207,7 @@ export async function createTemplateAs(
       await tx.insert(activityLogEntries).values({
         accountId,
         actorType: "key",
+        ...asPerson(caller),
         actorId: caller.keyId,
         action: "template.created",
         targetType: "template",
@@ -390,6 +391,7 @@ export async function updateTemplateAs(
     await tx.insert(activityLogEntries).values({
       accountId,
       actorType: "key",
+      ...asPerson(caller),
       actorId: caller.keyId,
       action: "template.updated",
       targetType: "template",

@@ -13,6 +13,8 @@ import {
 import {
   API_KEY_SCOPES,
   type ApiKeyScope,
+  actorOf,
+  asPerson,
   type CreateApiKeyResult,
   checkKeyControls,
   createApiKey,
@@ -210,7 +212,7 @@ export async function createKeyAs(
 
   return createApiKey(db, {
     accountId: caller.accountId,
-    actor: { type: "key", id: caller.keyId },
+    actor: actorOf(caller),
     name: input.name,
     scopes: asked,
     approvalMode: controls.approvalMode,
@@ -234,7 +236,7 @@ export async function revokeKeyAs(
   if (!KEY_ID.test(input.keyId)) return notFound();
   const revoked = await revokeApiKey(db, {
     accountId: caller.accountId,
-    actor: { type: "key", id: caller.keyId },
+    actor: actorOf(caller),
     keyId: input.keyId,
   });
   if (!revoked.ok) return notFound();
@@ -271,6 +273,7 @@ export async function pauseKeyAs(
     await tx.insert(activityLogEntries).values({
       accountId,
       actorType: "key",
+      ...asPerson(caller),
       actorId: caller.keyId,
       action: "api_key.paused",
       targetType: "api_key",
@@ -461,7 +464,7 @@ export async function rotateKeyAs(
   if (until === undefined) {
     const revoked = await revokeApiKey(db, {
       accountId,
-      actor: { type: "key", id: caller.keyId },
+      actor: actorOf(caller),
       keyId: old.id,
     });
     if (!revoked.ok) return revoked;
@@ -492,6 +495,7 @@ export async function rotateKeyAs(
     await tx.insert(activityLogEntries).values({
       accountId,
       actorType: "key",
+      ...asPerson(caller),
       actorId: caller.keyId,
       action: "api_key.expiry_set",
       targetType: "api_key",
@@ -589,6 +593,7 @@ export async function changeKeyAs(
         await tx.insert(activityLogEntries).values({
           accountId,
           actorType: "key",
+          ...asPerson(caller),
           actorId: caller.keyId,
           action: "api_key.renamed",
           targetType: "api_key",
@@ -617,6 +622,7 @@ export async function changeKeyAs(
         await tx.insert(activityLogEntries).values({
           accountId,
           actorType: "key",
+          ...asPerson(caller),
           actorId: caller.keyId,
           action: "api_key.expiry_set",
           targetType: "api_key",

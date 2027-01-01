@@ -1,5 +1,5 @@
 import { activityLogEntries, and, contacts, type Db, eq } from "@altsend/db";
-import type { KeyCaller } from "./api-keys.js";
+import { actorOf, type KeyCaller } from "./api-keys.js";
 import {
   type ContactDetailsInput,
   checkContactDetails,
@@ -109,7 +109,7 @@ export async function upsertContactAs(
     details.attributes !== undefined;
 
   const { accountId } = caller;
-  const actor = { type: "key" as const, id: caller.keyId };
+  const actor = actorOf(caller);
 
   const made = await db.transaction(async (tx) => {
     const [row] = await tx

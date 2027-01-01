@@ -1,5 +1,5 @@
 import { activityLogEntries, and, broadcasts, type Db, eq, segments, templates } from "@altsend/db";
-import { type KeyCaller, mayAskApproval } from "./api-keys.js";
+import { actorOf, type KeyCaller, mayAskApproval } from "./api-keys.js";
 import { openApproval, useApproval } from "./approvals.js";
 import { checkWriteLimit } from "./key-control.js";
 import { segmentNotFound } from "./load-segment.js";
@@ -114,7 +114,7 @@ export async function deleteTemplateAs(
   const templateId = input.templateId;
   const name = await readTemplateName(db, accountId, templateId);
   if (name === null) return templateNotFound();
-  const actor = { type: "key" as const, id: caller.keyId };
+  const actor = actorOf(caller);
 
   try {
     const used = await db.transaction(async (tx) => {
@@ -182,7 +182,7 @@ export async function deleteSegmentAs(
   if (name === null) return segmentNotFound();
   // A person is not asked to approve something that cannot happen.
   if (await usedByBroadcast(db, accountId, segmentId)) return segmentInUse();
-  const actor = { type: "key" as const, id: caller.keyId };
+  const actor = actorOf(caller);
 
   try {
     const used = await db.transaction(async (tx) => {

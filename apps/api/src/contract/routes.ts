@@ -50,7 +50,7 @@ import {
   upsertContactSchema,
 } from "../app.js";
 import type { ApiErrorCode } from "../errors.js";
-import { isPersonReadable } from "../person-reads.js";
+import { isPersonReadable, isPersonWritable } from "../person-reads.js";
 import * as answers from "./answers.js";
 
 // Every public route, for the contract bundle (D-120). The request rules are the same objects that
@@ -74,6 +74,10 @@ export type ContractRoute = {
   // A route for a key that a signed-in person may also read, with the cookie (D-141). It is set for
   // every read route that `isPersonReadable` allows. It is never set on a route with `roles`.
   personRead?: true;
+  // A route for a key that a signed-in person may also call to change something, with the cookie
+  // (D-146). It is set for every route that is not a read and has no `roles`. It is never set on a
+  // route with `roles` or with `personRead`.
+  personWrite?: true;
   // A scope that is needed only for some requests. `body` is a request that needs it.
   moreScopes?: readonly { scope: ApiKeyScope; when: string; body: unknown }[];
   query?: z.ZodType;
@@ -1253,11 +1257,14 @@ const TABLE: readonly ContractRoute[] = [
 
 // Every read route of a key is also open to a signed-in person (D-141), except the ones that
 // `PERSON_READ_EXCLUDED` names.
-export const ROUTES: readonly ContractRoute[] = TABLE.map((route) =>
-  route.roles === undefined && isPersonReadable(route.method, route.path)
-    ? { ...route, personRead: true as const }
-    : route,
-);
+// Every other route that has no `roles` is open to a signed-in person too, to change things with
+// the scopes of the role (D-146).
+export const ROUTES: readonly ContractRoute[] = TABLE.map((route) => {
+  if (route.roles !== undefined) return route;
+  if (isPersonReadable(route.method, route.path)) return { ...route, personRead: true as const };
+  if (isPersonWritable(route.method)) return { ...route, personWrite: true as const };
+  return route;
+});
 
 // The codes of one route: its own, and the ones that come from what the route does.
 export function errorsOf(route: ContractRoute): ApiErrorCode[] {
@@ -1282,6 +1289,7 @@ export function errorsOf(route: ContractRoute): ApiErrorCode[] {
     shared.push("invalid_limit", "invalid_cursor");
   }
   if (route.dailyLimit) shared.push("key_limit_reached");
-  if (route.personRead) shared.push("not_signed_in");
+  if (route.personRead || route.personWrite) shared.push("not_signed_in");
+  if (route.personWrite) shared.push("invalid_origin");
   return [...new Set([...shared, ...route.errors])];
 }

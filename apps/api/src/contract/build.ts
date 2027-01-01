@@ -121,6 +121,11 @@ function operation(route: ContractRoute): Json {
     ...(route.personRead
       ? { security: [{ apiKey: [] }, { session: [] }], "x-altsend-person-read": true }
       : {}),
+    // A signed-in person may change this route too, with the cookie and the scopes of the role
+    // (D-146).
+    ...(route.personWrite
+      ? { security: [{ apiKey: [] }, { session: [] }], "x-altsend-person-write": true }
+      : {}),
     ...(route.moreScopes
       ? {
           "x-altsend-conditional-scopes": route.moreScopes.map(({ scope, when }) => ({

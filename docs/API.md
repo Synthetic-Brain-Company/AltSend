@@ -567,7 +567,7 @@ Counts the **active contacts** and the emails of your account in one calendar mo
 
 ## Sign-in (`/auth`) and `GET /v1/me`
 
-For the dashboard (D-139). A person signs in with an email address and a password. Agents never do: they use an API key. A key never opens a person route, and a cookie never opens a key route.
+For the dashboard (D-139). A person signs in with an email address and a password. Agents never do: they use an API key. A key never opens a person route. A cookie may open a route of a key, with the scopes of the role of the person: to read (D-141) and to change things (D-146).
 
 **Four routes are open.** Every other path under `/auth` answers `404 not_found`.
 
@@ -612,11 +612,34 @@ A signed-in person may call 40 of the GET routes without a key. They send the si
 
 - The account is the account of the person. A person never reads another account, and another account's thing gives `404`, as for a key.
 - A key in the `Authorization` header always wins. A wrong key gives `401 invalid_key`, and the cookie is not used.
-- The cookie works on GET only. A route that writes still needs a key, or a route that is made for a person (approve, reject, lift).
+- For a call that changes something, see "Changes with a sign-in cookie" below (D-146).
 - `GET /v1/account/limits` is for a key only. It says what the key may do.
 - A call with no key and no valid cookie gets `401 invalid_key` when there is no cookie at all, and `401 not_signed_in` when the cookie is not a sign-in.
 - A read is not written to the activity log.
 - In the contract bundle, such a route has `security: [{ apiKey: [] }, { session: [] }]` and `x-altsend-person-read: true`.
+
+## Changes with a sign-in cookie (D-146)
+
+A signed-in person may also call the routes that change something, without a key: every `POST`, `PATCH` and `DELETE` route that is not made only for a person. They send the sign-in cookie, a trusted `Origin` header and no `Authorization` header. The route then works as it does for a key, with the scopes of the role of the person.
+
+| Role | Scopes to change things |
+|---|---|
+| owner, admin | all of them: `emails:send`, `contacts:write`, `contacts:subscribe`, `contacts:delete`, `domains:write`, `keys:write`, `broadcasts:write`, `broadcasts:send`, `lists:write`, `templates:write`, `segments:write` |
+| developer | `emails:send`, `contacts:write`, `domains:write`, `keys:write`, `lists:write`, `templates:write`, `segments:write` |
+| marketer | `contacts:write`, `contacts:subscribe`, `contacts:delete`, `broadcasts:write`, `broadcasts:send`, `lists:write`, `templates:write`, `segments:write` |
+
+The person also has every read scope of the role (D-141). A role that lacks a scope gets `403 missing_scope`, as a key does.
+
+- **`Origin` is needed.** A call that changes something with no `Origin`, or with one that we do not trust, gets `403 invalid_origin`, and nothing changes. A call with a bad cookie gets `401 not_signed_in`. A call with no cookie and no key gets `401 invalid_key`.
+- **A key in the `Authorization` header always wins.** The cookie is then not looked at, and the scopes of the key apply.
+- **The account is the account of the person.** Another account's thing gives `404`.
+- **The role is read from our database on every call,** so a change of role works at once.
+- **The log names the person.** The entry has `actorType: "person"` and the user ID as `actorId`. A request for approval made by a person names the person too.
+- **The approval gate is the same.** A broadcast send, a big import, a delete and a merge still wait for a decision. A person decides on the routes that are made for a person (`approve`, `reject`, `lift`). A scope never skips the gate.
+- **A person has no daily write limit and no approval mode.** Those are controls of a key.
+- **A key that a person makes** can have only the scopes that the role has, and never `keys:write`. It is shown once, as for a key.
+- **Only a key can withdraw** an approval request (`POST /v1/approvals/{id}/withdraw`). A person decides it instead.
+- In the contract bundle, such a route has `security: [{ apiKey: [] }, { session: [] }]` and `x-altsend-person-write: true`.
 
 ## `GET /v1/account`
 

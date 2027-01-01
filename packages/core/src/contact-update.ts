@@ -1,5 +1,5 @@
 import { activityLogEntries, and, contacts, type Db, eq } from "@altsend/db";
-import type { KeyCaller } from "./api-keys.js";
+import { actorOf, type CallerActor, type KeyCaller } from "./api-keys.js";
 import {
   type CheckedDetails,
   type ContactDetailsInput,
@@ -26,7 +26,7 @@ export async function applyDetails(
   accountId: string,
   where: { id: string } | { email: string },
   details: CheckedDetails,
-  actor: { type: "key"; id: string },
+  actor: CallerActor,
 ): Promise<
   | { ok: true; changed: boolean; contactId: string }
   | { ok: false; error: ServiceError | "not_found" }
@@ -114,10 +114,7 @@ export async function changeContactDetailsAs(
 
   const { accountId } = caller;
   const result = await db.transaction((tx) =>
-    applyDetails(tx, accountId, { id: input.contactId }, checked.details, {
-      type: "key",
-      id: caller.keyId,
-    }),
+    applyDetails(tx, accountId, { id: input.contactId }, checked.details, actorOf(caller)),
   );
   if (!result.ok)
     return result.error === "not_found" ? notFound() : { ok: false, error: result.error };

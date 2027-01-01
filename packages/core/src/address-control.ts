@@ -1,5 +1,5 @@
 import { and, contacts, type Db, eq, suppressions } from "@altsend/db";
-import type { KeyCaller } from "./api-keys.js";
+import { actorOf, type KeyCaller } from "./api-keys.js";
 import { normalizeEmail } from "./email.js";
 import { checkWriteLimit } from "./key-control.js";
 import type { SuppressionRead } from "./list-suppressions.js";
@@ -67,7 +67,7 @@ export async function blockAddressAs(
   }
   const saved = await suppressAddress(db, {
     accountId: caller.accountId,
-    actor: { type: "key", id: caller.keyId },
+    actor: actorOf(caller),
     email,
     reason: "manual",
   });
@@ -118,7 +118,7 @@ export async function unsubscribeContactAs(
 
   const saved = await suppressAddress(db, {
     accountId: caller.accountId,
-    actor: { type: "key", id: caller.keyId },
+    actor: actorOf(caller),
     email: contact.email,
     reason: "unsubscribe",
   });

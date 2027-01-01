@@ -35,7 +35,9 @@ export {
   type ApiKeyApprovalMode,
   type ApiKeyScope,
   type AuthenticateResult,
+  actorOf,
   authenticateApiKey,
+  type CallerActor,
   type CreateApiKeyInput,
   type CreateApiKeyResult,
   createApiKey,
@@ -337,7 +339,12 @@ export {
   type StreamName,
 } from "./pause-stream.js";
 export { PERSON_ROLES, type PersonCaller, type PersonRole } from "./person-caller.js";
-export { PERSON_READ_SCOPES, readerFor } from "./person-scopes.js";
+export {
+  PERSON_READ_SCOPES,
+  PERSON_WRITE_SCOPES,
+  readerFor,
+  writerFor,
+} from "./person-scopes.js";
 export { type ContactForWords, contactValues, fillWords, type Words } from "./personalize.js";
 export { ALWAYS_THERE, type PlaceholderPlace, placeholderMessage } from "./placeholders.js";
 export {

@@ -9,7 +9,7 @@ import {
   sql,
 } from "@altsend/db";
 import { buildRawMime, previewFooter } from "@altsend/email";
-import type { KeyCaller } from "./api-keys.js";
+import { asPerson, type KeyCaller } from "./api-keys.js";
 import {
   type BroadcastRead,
   type BroadcastStatus,
@@ -133,6 +133,7 @@ export async function duplicateBroadcastAs(
       await tx.insert(activityLogEntries).values({
         accountId,
         actorType: "key",
+        ...asPerson(caller),
         actorId: caller.keyId,
         action: "broadcast.duplicated",
         targetType: "broadcast",

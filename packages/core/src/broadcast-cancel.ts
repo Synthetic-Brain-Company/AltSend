@@ -1,5 +1,5 @@
 import { activityLogEntries, and, broadcasts, type Db, eq, isNull, messages } from "@altsend/db";
-import type { KeyCaller } from "./api-keys.js";
+import { asPerson, type KeyCaller } from "./api-keys.js";
 import type { ServiceError } from "./send-transactional.js";
 
 // Stops a broadcast that is sending (D-115). It needs `broadcasts:write`. Stopping is the safe
@@ -106,6 +106,7 @@ export async function cancelBroadcastAs(
     await tx.insert(activityLogEntries).values({
       accountId,
       actorType: "key",
+      ...asPerson(caller),
       actorId: caller.keyId,
       action: "broadcast.cancelled",
       targetType: "broadcast",
