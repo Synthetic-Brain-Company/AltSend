@@ -20,6 +20,7 @@ const RESULTS: BroadcastResults = {
   recipients: 3,
   counts: { queued: 1, sent: 1, delivered: 0, bounced: 0, complained: 0, failed: 1 },
   failures: [{ code: "recipient_suppressed", count: 1 }],
+  engagement: { opened: 1, clicked: 0, likelyMachineOpened: 2, likelyMachineClicked: 1 },
 };
 
 function makeApp(

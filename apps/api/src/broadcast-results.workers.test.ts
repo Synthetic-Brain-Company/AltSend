@@ -8,6 +8,7 @@ import {
   contacts,
   createDb,
   domains,
+  emailEvents,
   eq,
   inArray,
   messages,
@@ -132,6 +133,7 @@ describe("the results route in the Worker", () => {
   });
 
   afterAll(async () => {
+    await db.delete(emailEvents).where(inArray(emailEvents.accountId, accountIds));
     await db.delete(messages).where(inArray(messages.accountId, accountIds));
     await db.delete(broadcasts).where(inArray(broadcasts.accountId, accountIds));
     await db.delete(contacts).where(inArray(contacts.accountId, accountIds));
@@ -152,7 +154,50 @@ describe("the results route in the Worker", () => {
       recipients: 5,
       counts: { queued: 1, sent: 1, delivered: 2, bounced: 0, complained: 0, failed: 1 },
       failures: [{ code: "recipient_suppressed", count: 1 }],
+      // The new field is added on purpose (D-142). There are no tracking events in this test.
+      engagement: { opened: 0, clicked: 0, likelyMachineOpened: 0, likelyMachineClicked: 0 },
     });
+  });
+
+  it("counts the opens and clicks of the broadcast by email, and keeps programs apart (D-142)", async () => {
+    const rows = await db.select().from(messages).where(eq(messages.broadcastId, broadcastId));
+    const [first, second] = rows;
+    if (!first || !second) throw new Error("Setup failed.");
+    const at = new Date("2026-12-30T10:00:00.000Z");
+    const event = (
+      messageId: string,
+      type: "opened" | "clicked",
+      likelyMachine: boolean,
+      n: number,
+    ) => ({
+      accountId,
+      messageId,
+      type,
+      sourceEventId: `eng-${run}-${n}`,
+      occurredAt: at,
+      likelyMachine,
+    });
+    await db
+      .insert(emailEvents)
+      .values([
+        event(first.id, "opened", false, 1),
+        event(first.id, "opened", false, 2),
+        event(first.id, "clicked", false, 3),
+        event(second.id, "opened", true, 4),
+        event(second.id, "clicked", true, 5),
+      ]);
+    try {
+      const answer = await get(`/v1/broadcasts/${broadcastId}/results`, readKey);
+      expect(answer.status).toBe(200);
+      expect((answer.body as { engagement: unknown }).engagement).toEqual({
+        opened: 1,
+        clicked: 1,
+        likelyMachineOpened: 1,
+        likelyMachineClicked: 1,
+      });
+    } finally {
+      await db.delete(emailEvents).where(eq(emailEvents.accountId, accountId));
+    }
   });
 
   it("answers 404 to another account's key, the same as for an unknown broadcast", async () => {

@@ -9,6 +9,7 @@ import {
   sql,
 } from "@altsend/db";
 import type { KeyCaller } from "./api-keys.js";
+import { type BroadcastEngagement, countBroadcastEngagement } from "./record-engagement.js";
 import type { ServiceError } from "./send-transactional.js";
 import type { QueuedMessage } from "./sweep-queued.js";
 
@@ -117,6 +118,11 @@ export type BroadcastResults = {
   counts: Record<(typeof RESULT_STATUSES)[number], number>;
   // Why the failed emails failed, most common first. A code, never a person's address.
   failures: { code: string; count: number }[];
+  // What people did with the emails (D-142). Each number counts emails, not events: an email that
+  // was opened five times counts once. An open or a click that looks like a program (a link
+  // scanner, a mail privacy proxy, or a fetch that came too soon) is counted apart and never in
+  // `opened` or `clicked` (D-136). All four are 0 when tracking is off or nobody opened anything.
+  engagement: BroadcastEngagement;
 };
 
 export type GetBroadcastResultsResult = { ok: true; results: BroadcastResults } | Failure;
@@ -159,8 +165,20 @@ export async function getBroadcastResultsAs(
   // was moved on by a later delivery event keeps its code in the table, but it is not a failure.
   failures.sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
   const recipients = RESULT_STATUSES.reduce((sum, name) => sum + counts[name], 0);
+
+  const engagement = await countBroadcastEngagement(db, {
+    accountId: caller.accountId,
+    broadcastId: input.broadcastId,
+  });
   return {
     ok: true,
-    results: { id: broadcast.id, status: broadcast.status, recipients, counts, failures },
+    results: {
+      id: broadcast.id,
+      status: broadcast.status,
+      recipients,
+      counts,
+      failures,
+      engagement,
+    },
   };
 }

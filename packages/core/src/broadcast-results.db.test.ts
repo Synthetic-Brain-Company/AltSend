@@ -5,6 +5,7 @@ import {
   contacts,
   createDb,
   domains,
+  emailEvents,
   eq,
   messages,
   senderIdentities,
@@ -136,6 +137,7 @@ describe("broadcast results and the end of a broadcast", () => {
     for (const id of accountIds) {
       await db.delete(suppressions).where(eq(suppressions.accountId, id));
       await db.delete(activityLogEntries).where(eq(activityLogEntries.accountId, id));
+      await db.delete(emailEvents).where(eq(emailEvents.accountId, id));
       await db.delete(messages).where(eq(messages.accountId, id));
       await db.delete(broadcasts).where(eq(broadcasts.accountId, id));
       await db.delete(senderIdentities).where(eq(senderIdentities.accountId, id));
@@ -408,6 +410,8 @@ describe("broadcast results and the end of a broadcast", () => {
             { code: "recipient_suppressed", count: 2 },
             { code: "sender_domain_not_verified", count: 1 },
           ],
+          // No tracking events here. The new field is added on purpose (D-142).
+          engagement: { opened: 0, clicked: 0, likelyMachineOpened: 0, likelyMachineClicked: 0 },
         },
       });
     });
@@ -447,6 +451,8 @@ describe("broadcast results and the end of a broadcast", () => {
           recipients: 0,
           counts: { queued: 0, sent: 0, delivered: 0, bounced: 0, complained: 0, failed: 0 },
           failures: [],
+          // The new field is added on purpose (D-142).
+          engagement: { opened: 0, clicked: 0, likelyMachineOpened: 0, likelyMachineClicked: 0 },
         },
       });
     });
@@ -507,6 +513,120 @@ describe("broadcast results and the end of a broadcast", () => {
       await results(s, b.id);
       expect(await logOf(s.accountId)).toEqual(before);
       expect(await statusOf(b.id)).toBe("sending");
+    });
+
+    describe("engagement (D-142)", () => {
+      let eventCounter = 0;
+      const event = (
+        s: Setup,
+        messageId: string,
+        type: "opened" | "clicked" | "delivered",
+        likelyMachine = false,
+      ) =>
+        db.insert(emailEvents).values({
+          accountId: s.accountId,
+          messageId,
+          type,
+          sourceEventId: `evt-${run}-${++eventCounter}`,
+          occurredAt: NOW,
+          likelyMachine,
+        });
+
+      it("counts emails and not events, so an email that was opened three times counts once", async () => {
+        const s = await setup();
+        const b = await broadcast(s);
+        const one = await email(s, b.id, { status: "delivered" });
+        const two = await email(s, b.id, { status: "delivered" });
+        await email(s, b.id, { status: "delivered" });
+        for (let i = 0; i < 3; i++) await event(s, one.message.id, "opened");
+        await event(s, two.message.id, "opened");
+        await event(s, one.message.id, "clicked");
+        const answer = await results(s, b.id);
+        expect(answer.ok && answer.results.engagement).toEqual({
+          opened: 2,
+          clicked: 1,
+          likelyMachineOpened: 0,
+          likelyMachineClicked: 0,
+        });
+      });
+
+      it("counts what looks like a program apart, and never in opened or clicked", async () => {
+        const s = await setup();
+        const b = await broadcast(s);
+        const one = await email(s, b.id, { status: "delivered" });
+        const two = await email(s, b.id, { status: "delivered" });
+        await event(s, one.message.id, "opened", true);
+        await event(s, one.message.id, "clicked", true);
+        await event(s, two.message.id, "opened", true);
+        const answer = await results(s, b.id);
+        expect(answer.ok && answer.results.engagement).toEqual({
+          opened: 0,
+          clicked: 0,
+          likelyMachineOpened: 2,
+          likelyMachineClicked: 1,
+        });
+      });
+
+      it("counts an email in both when it has an open of a person and an open of a program", async () => {
+        const s = await setup();
+        const b = await broadcast(s);
+        const one = await email(s, b.id, { status: "delivered" });
+        await event(s, one.message.id, "opened", false);
+        await event(s, one.message.id, "opened", true);
+        const answer = await results(s, b.id);
+        expect(answer.ok && answer.results.engagement).toMatchObject({
+          opened: 1,
+          likelyMachineOpened: 1,
+        });
+      });
+
+      it("does not count delivery news as engagement", async () => {
+        const s = await setup();
+        const b = await broadcast(s);
+        const one = await email(s, b.id, { status: "delivered" });
+        await event(s, one.message.id, "delivered");
+        const answer = await results(s, b.id);
+        expect(answer.ok && answer.results.engagement).toEqual({
+          opened: 0,
+          clicked: 0,
+          likelyMachineOpened: 0,
+          likelyMachineClicked: 0,
+        });
+      });
+
+      it("counts only the emails of this broadcast, and only of this account", async () => {
+        const s = await setup();
+        const other = await setup();
+        const b = await broadcast(s);
+        const second = await broadcast(s);
+        const mine = await email(s, b.id, { status: "delivered" });
+        const sibling = await email(s, second.id, { status: "delivered" });
+        const transactional = await email(s, null, { status: "delivered" });
+        const foreignBroadcast = await broadcast(other);
+        const foreign = await email(other, foreignBroadcast.id, { status: "delivered" });
+        await event(s, mine.message.id, "opened");
+        await event(s, sibling.message.id, "opened");
+        await event(s, transactional.message.id, "opened");
+        await event(other, foreign.message.id, "opened");
+        const answer = await results(s, b.id);
+        expect(answer.ok && answer.results.engagement.opened).toBe(1);
+        // An account never sees the engagement of another account's broadcast.
+        const crossed = await results(s, foreignBroadcast.id);
+        expect(crossed.ok).toBe(false);
+      });
+
+      it("is all zeros when nobody opened or clicked anything", async () => {
+        const s = await setup();
+        const b = await broadcast(s);
+        await email(s, b.id, { status: "delivered" });
+        const answer = await results(s, b.id);
+        expect(answer.ok && answer.results.engagement).toEqual({
+          opened: 0,
+          clicked: 0,
+          likelyMachineOpened: 0,
+          likelyMachineClicked: 0,
+        });
+      });
     });
   });
 });
