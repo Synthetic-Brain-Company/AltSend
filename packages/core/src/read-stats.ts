@@ -12,6 +12,14 @@ import {
   sql,
 } from "@altsend/db";
 import type { KeyCaller } from "./api-keys.js";
+import {
+  countEngagementByDay,
+  countEngagementByStream,
+  countEngagementInWindow,
+  type Engagement,
+  type EngagementWindow,
+  noEngagement,
+} from "./record-engagement.js";
 import type { ServiceError } from "./send-transactional.js";
 
 // The longest time that one stats question may cover, in days (D-062). A question about a longer
@@ -60,13 +68,17 @@ export type StatsStream = (typeof STATS_STREAMS)[number];
 export type StatsView = StatsCounts & {
   since: Date;
   until: Date;
+  // With `include: "engagement"` (D-145): what people did with the emails, as in the results of a
+  // broadcast (D-142). It counts emails, not events, by the time of the open or the click. The
+  // same field is on each day and each stream. Without it, the answer is the same as before.
+  engagement?: Engagement;
   // With `interval: "day"` (D-121): one entry for each UTC day that the time touches, oldest first,
   // with 0 for a day with no mail. The counts of a day are the counts of the part of the time that
   // falls on that day, so all the days add up to the numbers above. `day` is "2026-12-10".
-  days?: ({ day: string } & StatsCounts)[];
+  days?: ({ day: string; engagement?: Engagement } & StatsCounts)[];
   // With `groupBy: "stream"` (D-121): the same counts for each stream. Both streams are always
   // there. The two add up to the numbers above.
-  byStream?: Record<StatsStream, StatsCounts>;
+  byStream?: Record<StatsStream, StatsCounts & { engagement?: Engagement }>;
 };
 
 export type GetStatsInput = {
@@ -89,6 +101,9 @@ export type GetStatsInput = {
   interval?: "day";
   // Also count each stream on its own (D-121). The only value is `stream`.
   groupBy?: "stream";
+  // Also count opens and clicks (D-145). The only value is `engagement`. Left out by default, so an
+  // answer that was asked for before does not change.
+  include?: "engagement";
 };
 
 export type GetStatsResult = { ok: true; stats: StatsView } | { ok: false; error: ServiceError };
@@ -177,15 +192,45 @@ export async function getStatsAs(
   ]);
 
   const whole = countsOf(emailRows, eventRows);
-  const days = input.interval === "day" ? await dayCounts(db, input, emailWhere, eventWhere) : null;
-  const byStream =
+  let days: StatsView["days"] | null =
+    input.interval === "day" ? await dayCounts(db, input, emailWhere, eventWhere) : null;
+  let byStream: StatsView["byStream"] | null =
     input.groupBy === "stream" ? await streamCounts(db, caller, input, emailWhere) : null;
+  let engagement: Engagement | null = null;
+  if (input.include === "engagement") {
+    // The same filters as the rest of the answer, and the same account.
+    const window: EngagementWindow = {
+      accountId: caller.accountId,
+      since: input.since,
+      until: input.until,
+      ...(input.domainId === undefined ? {} : { domainId: input.domainId }),
+      ...(input.stream === undefined ? {} : { stream: input.stream }),
+      ...(input.contactId === undefined ? {} : { contactId: input.contactId }),
+      ...(input.broadcastId === undefined ? {} : { broadcastId: input.broadcastId }),
+    };
+    engagement = await countEngagementInWindow(db, window);
+    if (days !== null) {
+      const perDay = await countEngagementByDay(db, window);
+      days = days.map((entry) => ({
+        ...entry,
+        engagement: perDay.get(entry.day) ?? noEngagement(),
+      }));
+    }
+    if (byStream !== null) {
+      const perStream = await countEngagementByStream(db, window);
+      byStream = {
+        transactional: { ...byStream.transactional, engagement: perStream.transactional },
+        marketing: { ...byStream.marketing, engagement: perStream.marketing },
+      };
+    }
+  }
   return {
     ok: true,
     stats: {
       since: input.since,
       until: input.until,
       ...whole,
+      ...(engagement === null ? {} : { engagement }),
       ...(days === null ? {} : { days }),
       ...(byStream === null ? {} : { byStream }),
     },

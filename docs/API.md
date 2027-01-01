@@ -1707,6 +1707,7 @@ Counts your emails and what SES told us about them, in a time that you choose. O
 | `broadcastId` | Optional. Count only the emails of this broadcast, and their events (D-110). It must be a broadcast ID, such as `bct_` and 24 letters or digits. |
 | `interval` | Optional. `day`: also count each UTC day on its own (D-121). Any other value gives `400 invalid_request` with the field `interval`. |
 | `groupBy` | Optional. `stream`: also count each stream on its own (D-121). Any other value gives `400 invalid_request` with the field `groupBy`. |
+| `include` | Optional. `engagement`: also count opens and clicks (D-145). Any other value gives `400 invalid_request` with the field `include`. |
 
 A time is in UTC, to the second, with up to three digits after it: `2026-12-10T00:00:00Z` or `2026-12-10T00:00:00.123Z`. The same shape as for `GET /v1/events`. There is no default time, so an answer never depends on the day that you asked. The time must not be empty and must not be longer than 92 days.
 
@@ -1767,13 +1768,15 @@ With `broadcastId`, the emails are the ones of that broadcast, and the events ar
 
 `interval` and `groupBy` can be used together, and with every other filter. Without them, the answer has no `days` and no `byStream`, as before.
 
+**Opens and clicks (`include=engagement`, D-145).** The answer also has `engagement` with four numbers: `opened`, `clicked`, `likelyMachineOpened` and `likelyMachineClicked`. They are the same four numbers as in the results of a broadcast (D-142). Each counts **emails, not events**: an email that was opened five times counts once. An open or a click that looks like a program (a link scanner, or mail privacy protection) counts only in the `likelyMachine…` numbers, never in `opened` or `clicked`. An email that has both kinds counts in both. The time is the time of the open or the click, not the time of the email: `since` is included and `until` is not. All the other filters (`domainId`, `stream`, `contactId`, `broadcastId`) work on the email of the open or click. With `interval=day`, each entry in `days` has its own `engagement`. With `groupBy=stream`, each entry in `byStream` has its own `engagement`. A day that was opened on twice for one email counts that email on each day, so the days can add up to more than the whole. The numbers are 0 when tracking is off. Without `include`, none of these fields is in the answer, so an answer that you asked for before does not change. `events` stays the news of SES only: an open or a click is never in `events.total` or `events.byType`. Any other value of `include` gives `400 invalid_request` with the field `include`. The scope is still `emails:read`, and a person with the cookie may read it (D-141).
+
 **Errors**
 
 | Status | Code | When |
 |---|---|---|
 | 401 | `invalid_key` | No key, a malformed key, an unknown key or a revoked key. |
 | 403 | `missing_scope` | The key has no `emails:read` scope. |
-| 400 | `invalid_request` | A missing time, a query name that we do not know, a name that comes twice, a value of `interval` or `groupBy` that we do not know, or a time in a wrong shape. The `field` names it. |
+| 400 | `invalid_request` | A missing time, a query name that we do not know, a name that comes twice, a value of `interval`, `groupBy` or `include` that we do not know, or a time in a wrong shape. The `field` names it. |
 | 400 | `invalid_window` | The `since` time is not before the `until` time, or the time is longer than 92 days. The `field` is `since`. |
 | 405 | `method_not_allowed` | Another method. The `Allow` header says `GET`. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault. |

@@ -4,6 +4,20 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 145: Opens and clicks in the stats (branch `feat/stats-engagement`)
+
+**Date:** 2026-12-31
+**Scope:** Piece 5 of the round D-141 to D-145. Stacked on piece 4 (session 144).
+**Done:**
+- `GET /v1/stats?include=engagement` adds four numbers (opened, clicked, and the two likely-machine numbers), in the whole answer, each day and each stream. Without `include`, nothing changes.
+- The queries are in `record-engagement.ts`. No old test was changed.
+- Tests: 10 database tests, 5 route tests, 3 runtime tests.
+- D-145, `docs/API.md`, the contract file, roadmap.
+**Not done / open:** a rate, and the base of a rate. See D-145.
+**Next:** the round is done. Open: MCP server (needs two packages), Polar billing (needs decisions).
+
+---
+
 ## Session 144: The owner docs (branch `docs/owner-docs`)
 
 **Date:** 2026-12-31
