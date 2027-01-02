@@ -80,6 +80,7 @@ export {
   useApproval,
   type WithdrawApprovalResult,
   withdrawApprovalAs,
+  withdrawOwnApprovalAsPerson,
 } from "./approvals.js";
 export {
   type BodyBucket,

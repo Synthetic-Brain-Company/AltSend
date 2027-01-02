@@ -2287,9 +2287,9 @@ export function createApp(deps: AppDeps) {
   });
 
   // Makes an API key (D-100). The secret is in this answer and nowhere else, so it is shown once.
-  // The create route cannot be repeated safely, because a secret cannot be saved to be given
-  // again, so it does not read an Idempotency-Key. Core checks the scope, and that the new key is
-  // not stronger than the caller.
+  // A secret cannot be saved to be given again. So a repeat with the same Idempotency-Key (D-155)
+  // makes no second key: it gets `409 key_already_created`, with the ID of the first key. Core
+  // checks the scope, and that the new key is not stronger than the caller.
   app.post("/v1/keys", async (c) => {
     const auth = await callerOf(c);
     if (!auth.ok) return reply(c, auth.error);
@@ -2301,7 +2301,18 @@ export function createApp(deps: AppDeps) {
       "The request body is too big. Send a smaller request.",
     );
     if (!body.ok) return reply(c, body.error);
+    const idempotencyKey = c.req.header("idempotency-key");
+    if (idempotencyKey !== undefined && !IDEMPOTENCY_KEY.test(idempotencyKey)) {
+      return reply(
+        c,
+        invalidRequest(
+          "The Idempotency-Key must be 1 to 255 visible characters, with no spaces.",
+          "Idempotency-Key",
+        ),
+      );
+    }
     const made = await deps.createKey(auth.caller, {
+      ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
       name: body.data.name,
       scopes: body.data.scopes,
       ...(body.data.approvalMode === undefined ? {} : { approvalMode: body.data.approvalMode }),

@@ -1,4 +1,4 @@
-import { activityLogEntries, and, apiKeys, type Db, eq, isNull } from "@altsend/db";
+import { accounts, activityLogEntries, and, apiKeys, type Db, eq, isNull } from "@altsend/db";
 import type { Actor, ServiceError } from "./send-transactional.js";
 
 // API keys (D-034). A key belongs to one account and has scopes, never a role. The secret is
@@ -152,6 +152,9 @@ export type CreateApiKeyInput = {
   // The time the key stops working (D-118). Leave it out for a key that does not expire. Core
   // checks that it is in the future before it gets here.
   expiresAt?: Date | undefined;
+  // The Idempotency-Key of the call (D-155). A second call with the same value in the same account
+  // makes no key and gets `key_already_created`, because the secret cannot be shown again.
+  idempotencyKey?: string | undefined;
 };
 
 export type CreateApiKeyResult =
@@ -175,7 +178,9 @@ export type CreateApiKeyResult =
 // Makes a key and logs it, in one transaction. The log names the key by ID. It never holds the
 // secret or its hash.
 //
-// Not done here yet: who may make a key (roles arrive with auth). No route calls this yet.
+// With an `idempotencyKey`, a repeat makes no second key and no second secret. The answer is
+// `key_already_created`, with the ID of the first key. The secret is not saved, so it cannot be
+// given again. Who may make a key is checked by `createKeyAs` in `key-control.ts`.
 export async function createApiKey(db: Db, input: CreateApiKeyInput): Promise<CreateApiKeyResult> {
   const name = input.name.trim();
   if (name.length === 0 || name.length > NAME_MAX_LENGTH) {
@@ -204,10 +209,35 @@ export async function createApiKey(db: Db, input: CreateApiKeyInput): Promise<Cr
   const { accountId, actor } = input;
   const expiresAt = input.expiresAt ?? null;
 
-  const id = await db.transaction(async (tx) => {
+  const idempotencyKey = input.idempotencyKey ?? null;
+  const made = await db.transaction(async (tx) => {
+    if (idempotencyKey !== null) {
+      // Calls of one account with a key go one after the other, so two calls at the same moment
+      // cannot both pass the check below.
+      await tx
+        .select({ id: accounts.id })
+        .from(accounts)
+        .where(eq(accounts.id, accountId))
+        .for("update");
+      const [same] = await tx
+        .select({ id: apiKeys.id })
+        .from(apiKeys)
+        .where(and(eq(apiKeys.accountId, accountId), eq(apiKeys.idempotencyKey, idempotencyKey)));
+      if (same) return { again: same.id };
+    }
     const [row] = await tx
       .insert(apiKeys)
-      .values({ accountId, name, keyHash, last4, scopes, approvalMode, dailyWriteLimit, expiresAt })
+      .values({
+        accountId,
+        name,
+        keyHash,
+        last4,
+        scopes,
+        approvalMode,
+        dailyWriteLimit,
+        expiresAt,
+        idempotencyKey,
+      })
       .returning({ id: apiKeys.id });
     if (!row) throw new Error("The key was not saved.");
     await tx.insert(activityLogEntries).values({
@@ -218,8 +248,16 @@ export async function createApiKey(db: Db, input: CreateApiKeyInput): Promise<Cr
       targetType: "api_key",
       targetId: row.id,
     });
-    return row.id;
+    return { id: row.id };
   });
+  if ("again" in made) {
+    return fail(
+      "key_already_created",
+      `A key was already made with this Idempotency-Key. Its ID is ${made.again}. Its secret was shown once and cannot be shown again. Use that key, or make a new key with a new Idempotency-Key.`,
+      "Idempotency-Key",
+    );
+  }
+  const id = made.id;
   return {
     ok: true,
     key: { id, name, scopes, last4, approvalMode, dailyWriteLimit, expiresAt, secret },
@@ -286,7 +324,7 @@ export type RevokeApiKeyResult =
 // Stops a key for good. Another account's key is "not found", the same as a key that does not
 // exist. Revoking twice is fine and writes one log entry.
 //
-// Not done here yet: who may revoke (roles arrive with auth). No route calls this yet.
+// Who may revoke is checked by `revokeKeyAs` in `key-control.ts`, which the route calls.
 export async function revokeApiKey(
   db: Db,
   input: { accountId: string; actor: Actor; keyId: string },

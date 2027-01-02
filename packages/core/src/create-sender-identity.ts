@@ -38,8 +38,10 @@ function fail(
 // waits. Sending still needs a verified domain.
 // The activity log names rows by ID and never holds an address or a name.
 //
-// Not done here yet: who may call this (roles come with auth), changing or removing an
-// identity, and sending with one (`sendTransactional` still takes a plain `from` address).
+// Who may call this is checked by `sender-control.ts`.
+//
+// Not done here yet: changing or removing an identity, and sending with one
+// (`sendTransactional` still takes a plain `from` address).
 export async function createSenderIdentity(
   db: Db,
   input: CreateSenderIdentityInput,

@@ -2,6 +2,31 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-155: Three small known gaps: a person takes back a request, a repeat of "make a key", and old comments
+
+**Date:** 2027-01-02
+**Status:** Proposed. Last of five pieces of the round D-151 to D-155. Mridu said "Pick next five" and did not pick the design. Please read the open questions once.
+
+**Why.** Three gaps were written down in earlier docs and nobody had closed them.
+
+**What it does**
+- **A person takes back their own approval request** with the cookie, on the same route as a key: `POST /v1/approvals/{id}/withdraw`. Until now only a key could, so a developer or a marketer who held a request (for example a delete of a contact) had to ask an owner to reject it. Now the person who asked may end it. It only ends a request that is waiting, or approved and not used. It cannot approve, reject or use anything. Every role has the scope `approvals:read`, so every role may take back its **own** request. It is not possible to take back the request of someone else, or of a key: that is `404 approval_not_found`, the same answer as an unknown ID. An owner or an admin who wants to end the request of someone else rejects it, as before.
+- **How it is built.** The old function for keys, `withdrawApprovalAs`, is pinned to keys by old scan tests, so it is not changed. A new function, `withdrawOwnApprovalAsPerson`, is next to it. The API door picks one by `caller.actorType`. No new route, no new dependency, no contract change. The activity log names the person and the request ID, never the summary.
+- **A repeat of "make a key" with the same `Idempotency-Key` makes no second key.** `POST /v1/keys` was the only create route that did not read the header, because a secret is not saved and cannot be given again. Now a repeat in the same account gets `409 key_already_created` (new code). The message names the ID of the first key. It shows no secret and writes no log entry. If the first answer was lost, swap the key with rotate, or revoke it and make a new one with a new header value. The check runs after a lock on the account, so two calls at the same moment make exactly one key, and a unique index of the database is the second guard. A call that is refused for another reason does not use up the value. A call without the header behaves as before.
+- **Migration `0044`** adds the column `api_keys.idempotency_key` and a unique index for one account and one value (only where the value is set). It is additive.
+- **Old comments fixed.** Comments that said "who is told when a stream pauses is not done" (it is, D-148), "roles arrive with auth" and "no route calls this yet" are now true. Each was checked against the code that calls the function. Only comments changed.
+- **No new package.**
+
+**Old tests changed on purpose.** None. `tests/approval/key-settings.test.ts` pins the shape of the call to `createApiKey`, so the new field was put before `expiresAt` to fit it.
+
+**Tested.** Database tests of the person withdraw (each role, twice, others' requests, keys' requests, another account, unknown ID, approved and rejected and used, frees the action, two calls at the same moment, the log), database tests of the key repeat (first, repeat, other fields, other account, race, refused call does not use up the value, `keys:write` still refused), app tests of the header, runtime tests through `worker.fetch` (cookie withdraw, Origin check, key withdraw still works, key repeat, bad header), and scan tests.
+
+**Open questions for Mridu**
+1. **May a developer or a marketer take back their own request?** Default: yes, only their own. Before, D-114 said no. It only makes things safer, and the person could ask an owner to reject it anyway.
+2. **Should an owner or an admin be able to take back any request with this route?** Default: no. They reject it, and that is in the log as a decision.
+3. **Should a repeat with other fields (name, scopes) be a different error?** Default: no, the same `409`. The first key exists, and its secret is gone either way.
+4. **Should the first key's secret be kept for a short time so a repeat can show it again?** Default: no. The rule is that a secret is shown once and is never saved.
+
 ## D-154: Clean-up of old sign-in rows, and invite-only sign-up
 
 **Date:** 2027-01-02

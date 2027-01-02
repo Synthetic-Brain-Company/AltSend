@@ -134,6 +134,9 @@ export type CreateKeyAsInput = {
   dailyWriteLimit?: number | null | undefined;
   // The time the new key stops working (D-118). Leave it out for a key that does not expire.
   expiresAt?: Date | undefined;
+  // The Idempotency-Key of the call (D-155). A repeat gets `key_already_created`, with no second
+  // key and no second secret.
+  idempotencyKey?: string | undefined;
 };
 
 // Makes a key for the caller's account (D-100). Needs `keys:write`. The new key can have only the
@@ -217,6 +220,7 @@ export async function createKeyAs(
     scopes: asked,
     approvalMode: controls.approvalMode,
     dailyWriteLimit: controls.dailyWriteLimit,
+    idempotencyKey: input.idempotencyKey,
     expiresAt,
   });
 }

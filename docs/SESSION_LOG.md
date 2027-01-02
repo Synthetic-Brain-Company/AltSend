@@ -4,6 +4,21 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 155: Three small known gaps (branch `feat/known-gaps`)
+
+**Date:** 2027-01-02
+**Scope:** Piece 5 of the round D-151 to D-155.
+**Done:**
+- A signed-in person takes back their own approval request with the cookie. It only ends a request.
+- A repeat of `POST /v1/keys` with the same `Idempotency-Key` gets `409 key_already_created` and makes no second key. Migration `0044`.
+- Old "not done here yet" comments fixed where the code now does the thing.
+- Docs: API, AI agents, D-155.
+**Not done / open:** four questions. See D-155.
+**Old tests changed on purpose:** None.
+**Next:** Mridu merges PRs 156 and this one in order. Then the next five.
+
+---
+
 ## Session 154: Clean-up of old sign-in rows, and invite-only sign-up (branch `feat/sign-in-housekeeping`)
 
 **Date:** 2027-01-02

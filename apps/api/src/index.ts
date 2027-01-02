@@ -114,6 +114,7 @@ import {
   upsertContactAs,
   verifyDomainAs,
   withdrawApprovalAs,
+  withdrawOwnApprovalAsPerson,
 } from "@altsend/core";
 import { createDb, type Db } from "@altsend/db";
 import { isTestEnvironment } from "@altsend/email";
@@ -639,7 +640,12 @@ export default {
       listKeys: (caller, input) => listKeysAs(db, caller, input),
       listApprovals: (caller, input) => listApprovalsAs(db, caller, input),
       getApproval: (caller, input) => getApprovalAs(db, caller, input),
-      withdrawApproval: (caller, input) => withdrawApprovalAs(db, caller, input),
+      // A person who signed in takes back a request that they asked for. A key takes back its own
+      // (D-155).
+      withdrawApproval: (caller, input) =>
+        caller.actorType === "person"
+          ? withdrawOwnApprovalAsPerson(db, caller, input)
+          : withdrawApprovalAs(db, caller, input),
       approveApproval: (caller, input) => approveApprovalAs(db, caller, input),
       rejectApproval: (caller, input) => rejectApprovalAs(db, caller, input),
       liftPause: (caller, input) => liftPauseAs(db, caller, input),

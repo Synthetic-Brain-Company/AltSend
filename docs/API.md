@@ -665,7 +665,7 @@ The person also has every read scope of the role (D-141). A role that lacks a sc
 - **The approval gate is the same.** A broadcast send, a big import, a delete and a merge still wait for a decision. A person decides on the routes that are made for a person (`approve`, `reject`, `lift`). A scope never skips the gate.
 - **A person has no daily write limit and no approval mode.** Those are controls of a key.
 - **A key that a person makes** can have only the scopes that the role has, and never `keys:write`. It is shown once, as for a key.
-- **Only a key can withdraw** an approval request (`POST /v1/approvals/{id}/withdraw`). A person decides it instead.
+- **A person can take back their own approval request** with the cookie (`POST /v1/approvals/{id}/withdraw`, D-155). Only the request that this person asked for: a request of a key or of another person gets `404 approval_not_found`. Any other decision is for an owner or an admin on `approve` and `reject`.
 - In the contract bundle, such a route has `security: [{ apiKey: [] }, { session: [] }]` and `x-altsend-person-write: true`.
 
 ## `GET /v1/account`
@@ -1299,7 +1299,7 @@ A time is in UTC, to the second, with up to three digits after it: `2026-12-22T0
 - `requestedByType` is `person`, `agent`, `key` or `system`. `requestedById` is `null` when there is no ID.
 - `decidedAt`, `decidedById` and `decisionNote` are `null` while the request is `pending`. `decidedById` is the user ID of the person who decided.
 - `usedAt` is the time the approved action ran. It is `null` until then. An approval runs one action, once.
-- **`expired`** (D-114) means nobody decided in time, or a person approved and the action did not run in time. The time limit is a setting of ours. It may be off. An expired request cannot be decided or used, and the same action can be asked again. **`withdrawn`** means the key that asked took the request back (see below). Neither one is a decision by a person, so `decidedAt` stays `null` for them.
+- **`expired`** (D-114) means nobody decided in time, or a person approved and the action did not run in time. The time limit is a setting of ours. It may be off. An expired request cannot be decided or used, and the same action can be asked again. **`withdrawn`** means the key or the person that asked took the request back (see below). Neither one is a decision by a person, so `decidedAt` stays `null` for them.
 - Asking twice for the same action gives the same request, so a retry does not fill the list.
 - `nextCursor` is `null` on the last page.
 - Reading is not written to the activity log.
@@ -1336,13 +1336,13 @@ Reads one approval request of your account by its ID. Scope: `approvals:read` (D
 
 ## `POST /v1/approvals/{id}/withdraw`
 
-Lets the key that asked take its own request back (D-114). Scope: `approvals:read`, the scope that sees the request. There is no body. It only ever makes things safer: the action cannot run after it, and the same action can be asked again as a new request. **It cannot approve, reject or use anything.** Only a person approves.
+Lets the key that asked, or the signed-in person who asked, take their own request back (D-114, D-155). Scope: `approvals:read`, the scope that sees the request. Every role has it. There is no body. It only ever makes things safer: the action cannot run after it, and the same action can be asked again as a new request. **It cannot approve, reject or use anything.** Only a person approves.
 
 **Answer: `200 OK`.** `{ "id": "apr_...", "status": "withdrawn", "changed": true }`. `changed` is `false` when the request was withdrawn already. Nothing was written then, so it is safe to call twice.
 
 - It works on a request that is `pending`, or `approved` and not used yet. A request that a person already rejected, that was used, or that expired cannot be withdrawn: the answer is `409 approval_already_decided`.
-- **Only the key that made the request may withdraw it.** A request of another key, a request that a person made, a request of another account, an ID that does not exist and an ID that cannot be one of ours all get the same answer: `404 approval_not_found`.
-- A key that reached its daily limit (D-100) may still withdraw. The withdraw is in the activity log as `approval.withdrawn.<kind>`, with the key as the actor and the request ID as the target. It never holds the summary.
+- **Only who made the request may withdraw it.** A key withdraws only a request that it made. A signed-in person (cookie, with a trusted `Origin` header) withdraws only a request that they made. A request of another key, of another person, of a key when a person calls (and the other way round), of another account, an ID that does not exist and an ID that cannot be one of ours all get the same answer: `404 approval_not_found`. An owner or an admin who wants to end the request of someone else rejects it.
+- A key that reached its daily limit (D-100) may still withdraw. The withdraw is in the activity log as `approval.withdrawn.<kind>`, with the key (or the person) as the actor and the request ID as the target. It never holds the summary.
 
 **Errors**
 
@@ -1679,7 +1679,7 @@ Makes a new API key in your account. Scope: `keys:write` (D-100). The secret is 
 - A key that has a daily limit can make only keys with a limit that is the same or lower. It must give one.
 - A key that stops working at a time can make only keys that stop then or sooner. It must give an `expiresAt` that is not later than its own (D-118).
 
-**Not safe to repeat.** This route does not read an `Idempotency-Key`, because the secret cannot be saved to be given again. If you do not get the answer, check `GET /v1/keys` and revoke a key that you did not get the secret of.
+**Safe to repeat with an `Idempotency-Key` (D-155).** Send the header `Idempotency-Key` (1 to 255 visible characters, no spaces). A second call with the same value in the same account makes **no second key** and shows **no secret**, because a secret cannot be saved to be given again. The answer is `409 key_already_created`, and the message holds the ID of the first key. If you did not get the answer the first time, swap the first key with `POST /v1/keys/{id}/rotate` (it gives a new secret), or revoke it and make a new one with a new `Idempotency-Key`. The refusal does not depend on the body: a repeat with other fields is refused too. A call without the header makes a key every time, as before. A call that is refused for another reason does not use up the value.
 
 **Errors**
 
@@ -1694,6 +1694,8 @@ Makes a new API key in your account. Scope: `keys:write` (D-100). The secret is 
 | 400 | `invalid_approval_mode` | An `approvalMode` that we do not know, or `pending_approval` from a key that is `blocked`. |
 | 400 | `invalid_key_limit` | A limit that is not a whole number from 1 to 1,000,000, or a limit that is higher than the calling key's own, or no limit from a key that has one. |
 | 400 | `invalid_key_expiry` | An `expiresAt` that is not in the future, or no `expiresAt` or a later one from a key that itself stops working. The `field` is `expiresAt`. |
+| 400 | `invalid_request` | (also) The `Idempotency-Key` is empty, longer than 255 characters or has a space. The `field` is `Idempotency-Key`. |
+| 409 | `key_already_created` | A key was already made with this `Idempotency-Key` (D-155). The message holds its ID. The secret is not shown again. The `field` is `Idempotency-Key`. |
 | 429 | `key_limit_reached` | The calling key used its daily limit. |
 | 413 | `request_too_large` | The body is over the limit. |
 | 405 | `method_not_allowed` | Another method. The `Allow` header says `GET, POST`. |

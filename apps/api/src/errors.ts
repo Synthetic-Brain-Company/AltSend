@@ -92,6 +92,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   invite_already_used: 409,
   already_member: 409,
   too_many_invites: 429,
+  key_already_created: 409,
   contact_not_found: 404,
   domain_not_found: 404,
   key_not_found: 404,
