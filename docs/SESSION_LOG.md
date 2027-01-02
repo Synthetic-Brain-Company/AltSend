@@ -4,6 +4,22 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 149: The team routes (branch `feat/team-routes`)
+
+**Date:** 2027-01-01
+**Scope:** Piece 4 of the round D-146 to D-150. It builds the first routes that change who has access to an account.
+**Done:**
+- Three routes for a signed-in owner or admin: list the people, change a role, remove a person (`/v1/team/members`). No key can call them.
+- An admin cannot touch an owner. The last owner cannot be demoted or removed, even when two owners try at the same moment (one transaction, owners locked).
+- New error codes `member_not_found`, `invalid_role`, `last_owner`. Contract, `docs/API.md` and `contract/` updated.
+- New tests: 38 database tests in core, 28 route tests, 6 tests with a real sign-in, 4 runtime tests through the real Worker, 10 scan tests, and the generic access tests now cover the three routes.
+- D-149, glossary, roadmap.
+**Not done / open:** an invite (a second person can only be added with a database change), a choice between two accounts, stopping the keys of a removed person. See D-149.
+**Old tests changed on purpose:** 52 test files got three unused stubs. `contract-app.test.ts` got three table entries. `route-access.db.test.ts` got the kind `team`. `person-access.db.test.ts` got the three routes and a sample body (approved by Mridu). `lists.test.ts` was not changed: the new names were shaped to fit it. See D-149.
+**Next:** D-150.
+
+---
+
 ## Session 148: An email when a stream pauses (branch `feat/pause-alert`)
 
 **Date:** 2027-01-01

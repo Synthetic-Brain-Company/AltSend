@@ -171,6 +171,12 @@ export const ERROR_TEXT: Record<ApiErrorCode, readonly [string, string]> = {
   activity_not_found: ["No log entry with this ID in your account.", "Check the ID."],
   event_not_found: ["No event with this ID in your account.", "Check the ID."],
   pause_not_found: ["No pause with this ID in your account.", "Check the ID."],
+  member_not_found: ["No team member with this ID in your account.", "Check the ID."],
+  invalid_role: [
+    "The role is not one of the four roles.",
+    "Use owner, admin, developer or marketer.",
+  ],
+  last_owner: ["The account would have no owner.", "Make another person an owner first."],
   contact_not_found: ["No contact with this ID in your account.", "Check the ID."],
   domain_not_found: ["No domain with this ID in your account.", "Check the ID."],
   key_not_found: ["No API key with this ID in your account.", "Check the ID."],

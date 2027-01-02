@@ -391,6 +391,24 @@
       "action": "Check the ID."
     },
     {
+      "code": "member_not_found",
+      "status": 404,
+      "meaning": "No team member with this ID in your account.",
+      "action": "Check the ID."
+    },
+    {
+      "code": "invalid_role",
+      "status": 400,
+      "meaning": "The role is not one of the four roles.",
+      "action": "Use owner, admin, developer or marketer."
+    },
+    {
+      "code": "last_owner",
+      "status": 409,
+      "meaning": "The account would have no owner.",
+      "action": "Make another person an owner first."
+    },
+    {
       "code": "contact_not_found",
       "status": 404,
       "meaning": "No contact with this ID in your account.",

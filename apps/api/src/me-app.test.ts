@@ -32,6 +32,15 @@ function makeApp(result?: PersonAuthResult) {
     liftPause: async () => {
       throw new Error("The route should not call liftPause.");
     },
+    listTeamMembers: async () => {
+      throw new Error("The route should not call listTeamMembers.");
+    },
+    changeMemberRole: async () => {
+      throw new Error("The route should not call changeMemberRole.");
+    },
+    removeMember: async () => {
+      throw new Error("The route should not call removeMember.");
+    },
   } as unknown as AppDeps;
   return { seen, app: createApp(deps) };
 }

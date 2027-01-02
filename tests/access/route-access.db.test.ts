@@ -15,12 +15,14 @@ import {
   eq,
   inArray,
   lists,
+  members,
   messages,
   segments,
   senderIdentities,
   streamPauses,
   suppressions,
   templates,
+  user,
 } from "../../packages/db/src/index.ts";
 
 // Who may do what, for every public route (D-138, CLAUDE.md rules 2 and 8 and "Tenant isolation").
@@ -244,6 +246,18 @@ describe("who may do what, on every route", () => {
       scopes: ["emails:read"],
     });
     if (!key.ok) throw new Error("Setup failed.");
+    // A person of B with a place in B (D-149). The team routes are for a person only, so no key
+    // route uses this kind. It is set up so that this list of kinds stays complete. The routes
+    // are tested in person-access.db.test.ts.
+    const [teammate] = await db
+      .insert(user)
+      .values({ name: "Example teammate of B", email: `teammate-${run}@example.org` })
+      .returning();
+    if (!teammate) throw new Error("Setup failed.");
+    const [teamMember] = await db
+      .insert(members)
+      .values({ accountId: accountB, userId: teammate.id, role: "developer" })
+      .returning();
     const made = {
       emails: message.id,
       events: event?.id,
@@ -259,6 +273,7 @@ describe("who may do what, on every route", () => {
       lists: list?.id,
       templates: template?.id,
       segments: segment?.id,
+      team: teamMember?.id,
     };
     for (const [kind, id] of Object.entries(made)) {
       if (!id) throw new Error(`Setup failed for ${kind}.`);
@@ -281,6 +296,7 @@ describe("who may do what, on every route", () => {
     lists: "lst",
     templates: "tpl",
     segments: "seg",
+    team: "mem",
   };
   const kindOf = (route: ContractRoute) => route.path.split("/")[2] ?? "";
   const absent = (route: ContractRoute) => `${PREFIX[kindOf(route)]}_${"z".repeat(24)}`;
@@ -386,6 +402,8 @@ describe("who may do what, on every route", () => {
       await db.delete(senderIdentities).where(inArray(senderIdentities.accountId, accountIds));
       await db.delete(domains).where(inArray(domains.accountId, accountIds));
       await db.delete(apiKeys).where(inArray(apiKeys.accountId, accountIds));
+      await db.delete(members).where(inArray(members.accountId, accountIds));
+      await db.delete(user).where(eq(user.email, `teammate-${run}@example.org`));
       await db.delete(accounts).where(inArray(accounts.id, accountIds));
     }
     await close();

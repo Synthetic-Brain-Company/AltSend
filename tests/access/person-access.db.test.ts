@@ -44,6 +44,11 @@ const APP = "https://app.example.test";
 const PASSWORD = "correct horse battery";
 const PERSON_ROUTES = ROUTES.filter((route) => route.roles !== undefined);
 const name = (route: ContractRoute) => `${route.method.toUpperCase()} ${route.path}`;
+// A route that cannot work with an empty body gets a sample body here (D-149). Every check below
+// sends it, so the route is held to the same checks as the others.
+const SAMPLE_BODIES: Record<string, unknown> = {
+  "POST /v1/team/members/{id}/role": { role: "marketer" },
+};
 
 describe("who may do what, on every route for a person", () => {
   const { db, close } = createDb(connectionString);
@@ -75,6 +80,12 @@ describe("who may do what, on every route for a person", () => {
       core.decideApprovalAs(db, caller, { ...input, decision: "reject" }),
     liftPause: (caller: core.PersonCaller, input: { pauseId: string }) =>
       core.liftPauseAs(db, caller, input),
+    listTeamMembers: (caller: core.PersonCaller, input: core.ListTeamMembersInput) =>
+      core.listTeamMembersAs(db, caller, input),
+    changeMemberRole: (caller: core.PersonCaller, input: { memberId: string; role: string }) =>
+      core.changeMemberRoleAs(db, caller, input),
+    removeMember: (caller: core.PersonCaller, input: { memberId: string }) =>
+      core.removeMemberAs(db, caller, input),
   } as unknown as AppDeps);
 
   async function signUp(label: string) {
@@ -104,7 +115,32 @@ describe("who may do what, on every route for a person", () => {
   // call can change: a request that waits for a person, or a pause that is on.
   type Target = { path: string; untouched: () => Promise<boolean> };
   async function targetFor(route: ContractRoute, accountId: string): Promise<Target> {
-    if (route.path === "/v1/me") return { path: route.path, untouched: async () => true };
+    if (route.path === "/v1/me" || route.path === "/v1/team/members") {
+      return { path: route.path, untouched: async () => true };
+    }
+    if (route.path.startsWith("/v1/team/members/{id}")) {
+      // A developer in the account that is given. Both an owner and an admin may change or remove
+      // one, so every listed role can call the route.
+      const helperEmail = `helper-${run}-${++counter}@example.org`;
+      emails.push(helperEmail);
+      const [helper] = await db
+        .insert(user)
+        .values({ name: "Example helper", email: helperEmail })
+        .returning();
+      if (!helper) throw new Error("Setup failed.");
+      const [member] = await db
+        .insert(members)
+        .values({ accountId, userId: helper.id, role: "developer" })
+        .returning();
+      if (!member) throw new Error("Setup failed.");
+      return {
+        path: route.path.replace("{id}", member.id),
+        untouched: async () => {
+          const [now] = await db.select().from(members).where(eq(members.id, member.id));
+          return now?.role === "developer";
+        },
+      };
+    }
     if (route.path.startsWith("/v1/approvals/{id}/")) {
       const opened = await core.openApproval(db, {
         accountId,
@@ -203,7 +239,7 @@ describe("who may do what, on every route for a person", () => {
     "%s",
     (_name, route) => {
       const unsafe = route.method !== "get";
-      const body = unsafe ? {} : undefined;
+      const body = unsafe ? (SAMPLE_BODIES[name(route)] ?? {}) : undefined;
       // A call that changes something must carry a trusted `Origin`.
       const origin = unsafe ? { origin: APP } : {};
       const hasId = route.path.includes("{id}");

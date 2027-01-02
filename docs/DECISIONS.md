@@ -2,6 +2,47 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-149: The team routes: list the people, change a role, remove a person
+
+**Date:** 2027-01-01
+**Status:** Proposed. Fourth of five pieces of the round D-146 to D-150. The four roles come from D-016, which Mridu confirmed. The rules below are the agent's choices. Please review once.
+
+**Why.** A person can sign in (D-139) and has a role, but nobody can see who is in an account, change a role or take a person out. An owner needs all three. These are the first routes that change who has access, so the rules about owners must be right from the start.
+
+**What it does**
+- **Three new routes**, for a signed-in person only: `GET /v1/team/members`, `POST /v1/team/members/{id}/role` (body `{ "role": "..." }`) and `DELETE /v1/team/members/{id}`. The `{id}` is the `mem_...` ID of the place of the person in the account. The contract and `docs/API.md` have all three.
+- **Only an owner or an admin may call them.** A key never can: it has no cookie, so it gets `401 not_signed_in`. There is no key scope for the team, and no MCP tool. The role is checked in `packages/core`, first thing, before the ID is looked at, so a developer or a marketer cannot find out who is in the team.
+- **Owners are guarded.** An admin may change a developer, a marketer or another admin, and remove them. An admin may not change or remove an owner, and may not make anybody an owner. Only an owner may.
+- **The account always keeps one owner.** The last owner cannot be made anything else and cannot be removed: `409 last_owner`. The check and the change run in one transaction. The owners and the person named are locked in one statement, in ID order. So two owners who step down each other at the same moment cannot leave the account with none. A test runs this race 15 times, and it fails when the lock is taken out.
+- **It acts at once.** The role is read from the `members` table on each call, so a demoted person gets `403 missing_role` on the next call with the same cookie. A removed person cannot open the old account on the next call. Their sign-in stays, and the existing repair in `personFromRequest` gives them a new workspace of their own.
+- **The log** gets `member.role_changed.<role>` and `member.removed`, with the person as the actor and the `mem_...` ID as the target, in the same transaction as the change. It holds no name and no address. A call that changes nothing (the person had the role already) writes nothing.
+- **Safe to call twice.** A second role change says `changed: false`. A second removal says `404 member_not_found`, because the person is gone.
+- **Another account's person** gets the same `404 member_not_found` as an ID that does not exist or cannot be ours.
+- **The address of each person** is shown in the list, to an owner or an admin of the same account only. It never goes in a log.
+- **Three new error codes,** all additive: `member_not_found` (404), `invalid_role` (400), `last_owner` (409).
+- **No migration and no new package.**
+
+**Not done**
+- **There is no invite yet,** so a second person can only be put in an account by a change in the database. These routes are ready for it. Until then, each real account has one owner, and these routes mostly say `last_owner`.
+- **A person who belongs to two accounts** cannot choose between them. `personFromRequest` takes the oldest place. This is older than this decision.
+- **The keys of a removed person** stay with the account. An owner or an admin can stop them on the key routes.
+- **An email to the person** who was removed or whose role changed.
+- **A filter by role** on the list.
+
+**Old tests changed on purpose**
+- 52 old test files in `apps/api/src` list every dependency of the app by hand. Each got three unused stubs (`listTeamMembers`, `changeMemberRole`, `removeMember`), as for every earlier route. No check changed.
+- `apps/api/src/contract-app.test.ts` got three entries in its tables: the ID prefix of `/v1/team`, the list key of `listTeamMembers`, and a sample body for the role route.
+- `tests/access/route-access.db.test.ts` lists the kinds of resource exactly. It got the kind `team`: a prefix (`mem`) and one team member of account B, so the list stays complete. No key route uses it. The team routes are tested in the person tests.
+- `tests/approval/lists.test.ts` was **not** changed. It finds every source file that holds the word `listMembers` (the members of a contact list), so the three new names use `listTeamMembers...` instead.
+- `tests/access/person-access.db.test.ts` got the three routes in its wiring, a target for each (a developer in the account that is given), and a sample body for the role route, because that route cannot work with an empty body. Mridu approved this one in plain words ("Add a sample request"). Every check in the test stays as strict as before.
+
+**Open questions for Mridu**
+1. **May an admin change or remove another admin?** Default: yes. Only owners are guarded.
+2. **Should a removal wait for a second person to approve it?** Default: no. The person who calls it is the person who approves, and a key can never call it. This fits "agents prepare, people approve".
+3. **Should the keys of a removed person stop at once?** Default: no, because a key belongs to the account.
+4. **May a person remove themselves?** Default: yes, unless they are the last owner.
+5. **Should the person be told by email?** Default: no.
+
 ## D-148: An email to the owners and admins when a stream pauses
 
 **Date:** 2027-01-01

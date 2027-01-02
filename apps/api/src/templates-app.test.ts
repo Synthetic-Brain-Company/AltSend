@@ -90,6 +90,15 @@ function makeApp(options: { caller?: KeyCaller; maxRequestBytes?: number } = {})
     liftPause: async () => {
       throw new Error("The route should not call liftPause.");
     },
+    listTeamMembers: async () => {
+      throw new Error("The route should not call listTeamMembers.");
+    },
+    changeMemberRole: async () => {
+      throw new Error("The route should not call changeMemberRole.");
+    },
+    removeMember: async () => {
+      throw new Error("The route should not call removeMember.");
+    },
     updateTemplate: async (
       _caller: KeyCaller,
       input: UpdateTemplateInput,
