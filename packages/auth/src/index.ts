@@ -1,5 +1,6 @@
 export {
   type Auth,
+  type AuthMail,
   type CreateAuthOptions,
   createAuth,
   MAX_PASSWORD_LENGTH,

@@ -2,6 +2,42 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-152: Our own mail: reset of a password and check of an email address
+
+**Date:** 2027-01-02
+**Status:** Proposed. Second of five pieces of the round D-151 to D-155. It answers open question 1 of D-139 ("No email check and no reset by email yet"). Mridu said "Pick next five" and did not pick the design. Please read the open questions once.
+
+**Why.** A person who forgets a password had no way back, and anyone could sign up with any address. Both need an email that comes from us.
+
+**What it does**
+- **System mail is transactional mail from one account of ours** (`sendSystemMail` in `packages/core/src/system-mail.ts`). It calls the same `sendTransactional` as every send, with the system as the actor. So it passes the same checks and the same queue and the same send limiter. A suppressed address, an unverified domain and a paused transactional stream stop it, and nothing else does. A paused marketing stream and any billing limit never hold it (CLAUDE.md, rule 3). There is no second way to call SES.
+- **Two settings, and both are optional:** `SYSTEM_MAIL_ACCOUNT_ID` and `SYSTEM_MAIL_FROM`. Both set, or neither. With neither, nothing changes: no new route opens and sign-in works as before. With one, sign-in answers `server_misconfigured` and names the setting. The account is an ordinary account that Mridu makes by signing up, and it needs a verified sending domain (see `docs/DEPLOYMENT.md`).
+- **Reset of a password:** three routes open when system mail is set: `POST /auth/request-password-reset`, `GET /auth/reset-password/{token}` and `POST /auth/reset-password`. The link works once and for one hour. A reset ends every other sign-in of that person. Only a redirect to a trusted web address is accepted.
+- **Check of an email address:** a third setting, `AUTH_REQUIRE_EMAIL_CHECK` (`true` or `false`, default off, needs system mail). When on, a sign-up sends a link and does not sign the person in, and sign-in answers `401 invalid_credentials` with a plain message until the link is opened. The two routes `GET /auth/verify-email` and `POST /auth/send-verification-email` open only then.
+- **No one can learn who has an account from the reset.** The answer is `200` with the same body for an address that is ours and one that is not. The email is saved after the answer is sent (`ctx.waitUntil`), so the time is the same too. If the save fails (a suppressed address, a paused stream, a fault), the person still sees the same answer. The log line holds the kind of fault and no address. The connection to the database closes only after this work ends.
+- **A limit on asks:** 5 an hour from one network address for the reset and for a new check email, in the same rate limit table as sign-in.
+- **The words are fixed** in `packages/core/src/system-mail.ts`: a subject, a short text and one link. Nothing from a person goes into them. There is no tracking and no unsubscribe link, because this is mail about the person's own sign-in.
+- **The library's own address checks now stay on in tests.** The library turned them off when it ran in a test, so no test could show that a redirect to a foreign site is refused. `disableOriginCheck: false` in `packages/auth/src/create-auth.ts` keeps them on in every run. In production nothing changes.
+- **No migration, no new package.** The two tables that the library uses for these links already exist (`verification`).
+
+**Old tests changed on purpose.** None. `auth-app.test.ts` still lists four routes and still expects 404 for the reset paths, because the new routes are added to the door only when the setup turns them on (`passwordReset`, `emailCheck`). `settings.test.ts` still passes because the new field is there only when the check is on.
+
+**Tested.** 20 database tests of the reset and the check through the real library, 9 for system mail in core, 11 runtime tests through `worker.fetch` (saved mail, the queue job with two IDs only, the same answer for a stranger, a paused stream, the full reset from link to a new password, bad settings, the check, and a setup with mail and the check off), and unit tests for both settings readers and the routes.
+
+**Break tests.** 47 planted bugs. 44 were caught at first. Three survived and all three were real gaps: no test for the rate limit of a new check link, and no test that the check routes stay closed when mail is set and the check is off (two planted bugs). I added tests and all are caught now. The run also showed that two test files shared one range of network addresses for their rate limit counts, so a cleanup in one could wipe the counts of the other. The new file has its own range (`198.19.0.x`).
+
+**Not done, on purpose**
+- **Nothing sends these emails until SES is out of the sandbox and the pipeline Worker has its SES settings.** The mail waits in the queue as `queued`. The sweep job (D-070) and the normal queue path send it later.
+- **System mail makes contacts in the system account.** Each person who asks gets a "never subscribed" contact there, and they count as active contacts of that account in the month. The system account should stay on a plan with no limit that matters. Nothing in the code blocks a send for that reason (rule 3).
+- **The redirect page.** The dashboard must have a page at the `redirectTo` address that reads `?token=` and `?error=`. That is a dashboard task.
+
+**Open questions for Mridu**
+1. **Should the email check be on at launch?** Default is off. With it on, a typo in the address locks a new person out until they sign up again, and every new person needs a working mail path first. Default: off until SES works, then turn it on.
+2. **Should sign-up stay open?** Still open (D-139 question 2). The next piece has a setting for it.
+3. **How long should a link work?** One hour. Default: keep.
+4. **Should a person who is signed in be told by email when the password changes?** Not built. Default: yes, later.
+5. **Which address sends?** A name such as `no-reply@` cannot be answered. Default: use it until there is a support address.
+
 ## D-151: The marketing stream pauses when one broadcast bounces too much
 
 **Date:** 2027-01-02

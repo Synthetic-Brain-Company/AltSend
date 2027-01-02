@@ -4,6 +4,21 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 152: Our own mail: reset of a password and check of an email address (branch `feat/system-mail`)
+
+**Date:** 2027-01-02
+**Scope:** Piece 2 of the round D-151 to D-155. It answers open question 1 of D-139.
+**Done:**
+- System mail (`sendSystemMail`): an email from one account of ours, through the same checks, queue and limiter as any transactional send. Off until `SYSTEM_MAIL_ACCOUNT_ID` and `SYSTEM_MAIL_FROM` are set.
+- Reset of a password by email (three routes under `/auth`) and an optional check of the email address (`AUTH_REQUIRE_EMAIL_CHECK`, two routes). The answer to a reset request is the same for every address.
+- A fix in the same piece: the database connection now closes after the work that runs after the answer.
+- Docs: API, deployment, security, glossary, D-152.
+**Not done / open:** the dashboard page for the reset link, and five questions. See D-152.
+**Old tests changed on purpose:** None.
+**Next:** D-153.
+
+---
+
 ## Session 151: The marketing bounce rule per send (branch `feat/marketing-bounce-rule`)
 
 **Date:** 2027-01-02
