@@ -10,6 +10,8 @@ import {
   inArray,
   isNotNull,
   messages,
+  type SQL,
+  sql,
   streamPauses,
 } from "@altsend/db";
 import {
@@ -47,8 +49,10 @@ export type CheckAutoPauseResult = {
   pause: PauseStreamResult | null;
   // The counts the decision used, for the dashboard and the log.
   window: { sent: number; complaints: number };
-  // The latest emails the bounce check looked at. `null` for marketing, which is judged per
-  // send, and that waits for broadcasts (D-018).
+  // The emails the bounce check looked at. For transactional mail these are the latest emails of
+  // the stream. For marketing they are the emails of one broadcast, the one with the highest
+  // bounce rate among those with enough emails, or the biggest one when none has enough (D-151).
+  // `null` when there was nothing to look at.
   bounceWindow: { emails: number; hardBounces: number } | null;
 };
 
@@ -56,10 +60,11 @@ export type CheckAutoPauseResult = {
 // rules and pauses the stream when they say so. It judges one stream of one account, and only
 // that stream pauses. It is safe to run again and again: a second run finds the first pause.
 //
-// Complaints are judged for both streams over 30 days. Bounces are judged only for the
-// transactional stream, over its latest `bounceWindow` emails (D-018). Marketing bounces are
-// judged per send, and that needs broadcasts, which do not exist yet. A marketing stream is
-// told it has no sends, so the rules leave its bounce rate out.
+// Complaints are judged for both streams over 30 days. Bounces are judged in two ways (D-018,
+// D-151). The transactional stream looks at its latest `bounceWindow` emails. The marketing stream
+// is judged per send: each broadcast on its own, over the emails that SES took for it, and the
+// worst broadcast decides. A marketing email that belongs to no broadcast is not part of a send, so
+// it is not judged for bounces.
 //
 // After a person lifts a pause, only mail that SES took after the lift counts (D-052). Without
 // this, the same old bounces would pause the stream again at once. The counts below use the latest
@@ -160,6 +165,13 @@ export async function checkAutoPause(
       hardBounces = bounceRow?.value ?? 0;
     }
     recent = { emails: ids.length, hardBounces };
+  } else {
+    recent = await worstBroadcast(db, {
+      inStream,
+      // Only mail that SES took after the last lift, and not older than the 30 days.
+      from: liftedAt !== null && liftedAt > since ? liftedAt : since,
+      enough: rules.minBounceSample,
+    });
   }
 
   const decision = evaluateAutoPause(rules, {
@@ -178,4 +190,59 @@ export async function checkAutoPause(
     : null;
 
   return { decision, pause, window: { sent, complaints }, bounceWindow: recent };
+}
+
+// The broadcast whose bounce rate is the highest, among the broadcasts of one stream that have at
+// least `enough` emails taken by SES since `from`. When no broadcast has enough, the biggest one is
+// given, so the result still says what was looked at. A bounce counts once for each email, even
+// when SES sends it twice. `null` when no broadcast has any mail.
+async function worstBroadcast(
+  db: Db,
+  input: { inStream: SQL | undefined; from: Date; enough: number },
+): Promise<BroadcastCount | null> {
+  const rows = await db
+    .select({
+      emails: countDistinct(messages.id),
+      hardBounces: countDistinct(
+        sql`case when ${emailEvents.type} = 'hard_bounce' then ${emailEvents.messageId} end`,
+      ),
+    })
+    .from(messages)
+    .leftJoin(
+      emailEvents,
+      and(eq(emailEvents.accountId, messages.accountId), eq(emailEvents.messageId, messages.id)),
+    )
+    .where(
+      and(
+        input.inStream,
+        inArray(messages.status, [...SENT_STATUSES]),
+        isNotNull(messages.broadcastId),
+        gte(messages.sentAt, input.from),
+      ),
+    )
+    .groupBy(messages.broadcastId);
+
+  let worst: BroadcastCount | null = null;
+  for (const row of rows) {
+    if (worst === null || isWorse(row, worst, input.enough)) worst = row;
+  }
+  return worst;
+}
+
+type BroadcastCount = { emails: number; hardBounces: number };
+
+// A broadcast with enough emails beats one without. Among those with enough, the higher rate wins,
+// then the bigger one. Among those without, the bigger one wins, then the one with more bounces.
+// Two broadcasts that tie have the same counts, so the answer does not depend on the row order.
+function isWorse(a: BroadcastCount, b: BroadcastCount, enough: number): boolean {
+  const aEnough = a.emails >= enough;
+  const bEnough = b.emails >= enough;
+  if (aEnough !== bEnough) return aEnough;
+  if (aEnough) {
+    const byRate = a.hardBounces * b.emails - b.hardBounces * a.emails;
+    if (byRate !== 0) return byRate > 0;
+    return a.emails > b.emails;
+  }
+  if (a.emails !== b.emails) return a.emails > b.emails;
+  return a.hardBounces > b.hardBounces;
 }

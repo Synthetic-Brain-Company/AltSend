@@ -20,7 +20,7 @@
 | Reason | Meaning |
 |---|---|
 | `complaint_rate` | 0.08% or more of the mail of the last 30 days got a complaint |
-| `bounce_rate` | 4% or more of the latest 500 transactional emails hard bounced |
+| `bounce_rate` | Transactional: 4% or more of the latest 500 emails hard bounced. Marketing: 4% or more of the emails of one broadcast hard bounced |
 | `ses_block` | SES said that the whole account cannot send |
 
 These are the only three reasons. There is no route to pause a stream by hand.

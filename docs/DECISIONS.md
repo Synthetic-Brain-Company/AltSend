@@ -2,6 +2,30 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-151: The marketing stream pauses when one broadcast bounces too much
+
+**Date:** 2027-01-02
+**Status:** Proposed. First of five pieces of the round D-151 to D-155. The rule is from D-016 item 6, which Mridu confirmed ("a marketing broadcast is judged per send"). The way a send is counted is the agent's choice. Please review once.
+
+**Why.** `CLAUDE.md` says auto-pause pauses a stream at 4% hard bounces per send. For the transactional stream that worked (the latest 500 emails, D-019). For the marketing stream nothing used the rule: `checkAutoPause` judged only complaints. A customer could send a broadcast to a bad list, get a high bounce rate, and the stream stayed on until complaints came. `docs/DELIVERABILITY.md` (D-150) listed this as a gap. It is built now.
+
+**What it does**
+- In `packages/core/src/check-auto-pause.ts`, the marketing stream is judged per broadcast. **One broadcast is one send.** Its recipients are the emails of that broadcast that SES took (`sent`, `delivered`, `bounced` or `complained`, with a time of sending). A hard bounce counts once for each email, even when SES sends it twice. A soft bounce does not count.
+- Each broadcast is judged on its own, and the **worst** broadcast decides. A big clean broadcast never hides a bad one. Among the broadcasts with enough emails, the highest rate wins, then the bigger one. When no broadcast has enough emails, the biggest is shown and nothing pauses on bounces.
+- The numbers did not change: 4% and at least 200 emails behind the rate (`packages/safeguards`, D-016, D-018). The pause reason is `bounce_rate`. Only the marketing stream pauses. The transactional stream is never touched, and the transactional check is unchanged.
+- The same 30 days and the same lift rule as the complaint check (D-052): only mail that SES took after the last lift counts, and never mail older than 30 days, even when the lift was longer ago.
+- A marketing email that belongs to no broadcast is not part of a send, so it is not judged on bounces. Every real marketing email comes from a broadcast, so this only matters for odd data.
+- `bounceWindow` in the result now holds, for marketing, the counts of the broadcast that was judged. Nothing else in the API or the contract changed. No migration, no new package, no new setting.
+
+**Tested.** 32 database tests for the rule (the rate and its edges, the minimum size, each broadcast alone, which mail counts, lifts, the two streams apart, running twice), and 6 runtime tests through the real timer. 37 planted bugs: 33 were caught at first. 3 survivors were real gaps (a lift older than 30 days, two broadcasts with the same rate, a broadcast of exactly the minimum size). I added tests and all three are now caught. The fourth survivor is not a bug: joining the bounce events by email ID alone gives the same result as also joining by account, because email IDs are unique.
+
+**Not changed on purpose.** The old test "does not judge the marketing stream's bounces" still holds, because its emails belong to no broadcast. The pause record does not name the broadcast that caused it. The comment "Not done here yet: who is told when a stream pauses" in `check-auto-pause.ts` is old (D-148 built it). I left it.
+
+**Open questions for Mridu**
+1. **Should the pause record name the broadcast?** Today an owner must look at the events to find it. Adding a column is a small additive migration. Default: yes, in a later round.
+2. **Should a broadcast that has not finished sending be judged?** Today yes: the rate of the emails that SES took so far counts, so a bad list pauses the stream early. That is the point, but a slow start with a few early bounces can look worse than the end result. The minimum of 200 emails limits this.
+3. **Should a broadcast to fewer than 200 people ever pause on bounces?** Today no, because of the minimum (D-016 item 3). A small bad list cannot pause the stream on bounces, but its bounces still suppress the addresses.
+
 ## D-150: The four owner docs: architecture, deliverability, runbooks and AI agents
 
 **Date:** 2027-01-01

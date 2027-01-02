@@ -55,11 +55,11 @@ Auto-pause is on for every account. Each stream is judged on its own numbers, an
 | Rule | Transactional | Marketing |
 |---|---|---|
 | Complaint rate over 30 days | Judged. 0.08% or more, with at least 1,000 emails behind it | Judged. The same |
-| Bounce rate | Judged over the latest 500 emails that SES took: 4% hard bounces or more, with at least 200 emails behind it | **Not judged yet** (see below) |
+| Bounce rate | Judged over the latest 500 emails that SES took: 4% hard bounces or more, with at least 200 emails behind it | Judged for each broadcast alone, over the emails that SES took for it: 4% hard bounces or more, with at least 200 emails behind it. The worst broadcast decides (D-151) |
 
 The two rates are in `packages/safeguards` and in `CLAUDE.md`, rule 4. The sample sizes are there too (D-016, D-018). Loosening a rate needs a decision that Mridu approves.
 
-**A gap to know about.** `CLAUDE.md` says the bounce rate is judged **per send**. The rule for one send exists in `packages/safeguards`, but no code uses it for a broadcast. The check in `packages/core` feeds it only the transactional stream. So a marketing stream with a high bounce rate does **not** pause on bounces today. It can still pause on complaints, and a hard bounce still suppresses the address. Broadcasts now exist, so this can be built. It is not built yet, and it is not confirmed by Mridu how a send should be counted (D-018).
+**How a broadcast is judged (D-151).** A broadcast is one send. Its recipients are the emails that SES took for it. A hard bounce counts once for each email. A soft bounce does not count. Each broadcast is judged on its own, so a big clean broadcast never hides a bad one, and the worst one decides. A broadcast with fewer than 200 emails behind it is never judged on bounces, whatever its rate. After a pause is lifted, only mail that SES took after the lift counts. A marketing email that belongs to no broadcast is not part of a send, and it is not judged on bounces. The pause record does not name the broadcast. To find it, look at the recent bounce events (`GET /v1/events`) and at the broadcasts that were sending (`GET /v1/broadcasts`).
 
 - **After a pause:** a pause stops the stream. A queued email waits and goes out after a person lifts the pause. Only an owner or an admin, as a signed-in person, can lift a pause (D-052, D-140).
 - **After a lift:** only mail that SES took after the lift counts in the next check. Without this, the same old bounces would pause the stream again at once.
@@ -79,7 +79,6 @@ These are by hand, and none is in the code:
 
 ## Not built
 
-- **Per-send bounce rule for marketing** (see above).
 - **Domain reputation and inbox placement:** we do not read SES reputation numbers and we do not test placement. The only signals are our own bounce and complaint counts.
 - **A dashboard banner** for a paused stream.
 - **A check of SPF and DMARC** for the customer domain.
