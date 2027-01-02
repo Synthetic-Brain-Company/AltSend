@@ -364,7 +364,10 @@ export default {
             },
           };
         }
-        const auth = createAuth({ db, config: settings.config });
+        // This call only reads the sign-in cookie. It sends no email, so it needs no mail, and the
+        // email check (D-152) must not stop it.
+        const { requireEmailCheck: _unused, ...config } = settings.config;
+        const auth = createAuth({ db, config });
         const found = await personFromRequest(auth, db, incoming, settings.config.trustedOrigins);
         if (found.ok) return found;
         return found.reason === "invalid_origin"

@@ -358,6 +358,22 @@ describe("mail from sign-in in the Worker", () => {
   describe("check of an email address", () => {
     const CHECK = () => ({ ...SIGN_IN, ...systemSettings(), AUTH_REQUIRE_EMAIL_CHECK: "true" });
 
+    it("lets a person route work with the cookie while the check is on", async () => {
+      const { email, response } = await signUp("w-check-me", CHECK());
+      expect(response.status, response.text).toBe(200);
+      await call(path((await lastMail()).link), {}, CHECK());
+      const signedIn = await call(
+        "/auth/sign-in/email",
+        { method: "POST", body: { email, password: PASSWORD } },
+        CHECK(),
+      );
+      const cookie = cookieOf(signedIn.headers);
+      expect(cookie).not.toBe("");
+      const me = await call("/v1/me", { headers: { cookie } }, CHECK());
+      expect(me.status, me.text).toBe(200);
+      expect(json(me.text)).toMatchObject({ email });
+    });
+
     it("sends the link, refuses sign-in first, and signs in after the link", async () => {
       const before = queued.length;
       const { email, response } = await signUp("w-check", CHECK());
