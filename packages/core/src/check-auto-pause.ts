@@ -72,7 +72,8 @@ export type CheckAutoPauseResult = {
 // counts by the time it arrived (D-015), so a late complaint about old mail counts if it arrives
 // after the lift.
 //
-// Not done here yet: who is told when a stream pauses.
+// The owners and the admins are told about a pause by `alertStreamPauses` (D-148), which a timed job
+// runs. This function only decides and pauses.
 export async function checkAutoPause(
   db: Db,
   config: CheckAutoPauseConfig,

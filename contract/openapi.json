@@ -7823,11 +7823,25 @@
           "key_limit_reached",
           "not_signed_in",
           "invalid_origin",
+          "key_already_created",
           "invalid_key_name",
           "invalid_scopes",
           "invalid_approval_mode",
           "invalid_key_limit",
           "invalid_key_expiry"
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "description": "Send the same key again to make a safe retry. Visible characters, no spaces.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          }
         ],
         "requestBody": {
           "required": true,
@@ -7975,6 +7989,16 @@
           },
           "403": {
             "description": "`key_paused`: A person paused this key. `missing_scope`: The key does not have a scope that this action needs. `invalid_origin`: A call that changes something came from a web address that is not trusted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`key_already_created`: A key was already made with this Idempotency-Key, and its secret was shown once.",
             "content": {
               "application/json": {
                 "schema": {

@@ -55,7 +55,7 @@ Text that comes from outside is untrusted: an import, a web page, a reply, the w
 
 ### What a key can never do
 
-- Approve, reject or withdraw for a person. Lift a stream pause. Change a team member. These routes are for a signed-in person only.
+- Approve or reject for a person, or withdraw a request that a person asked for. Lift a stream pause. Change a team member. These routes are for a signed-in person only.
 - Send a broadcast without an approved request for exactly that draft and revision.
 - Act on a paused, revoked or expired key.
 - Read a secret: a key is never sent to a model. A tool uses it inside the Worker and gives back only the result.
@@ -92,7 +92,6 @@ Each tool will call `packages/core` with the caller from the key, so the scopes,
 
 ### Other gaps
 
-- **A person cannot withdraw an approval request by cookie.** Only the key that asked can withdraw it. A person can reject it.
 - **The dashboard** does not exist, so there is no hold-slip screen with the approve, edit and reject buttons, and no violet "Agent" stamp. `DESIGN.md` says how they will look.
 - **The last 4 characters of a key** will be shown in the dashboard. The API has the data. There is no screen yet.
 - **`/switch`**, the compatibility API for customers of another sender, is not built. Its request and answer shapes are not known to us.

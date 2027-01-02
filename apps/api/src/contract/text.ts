@@ -185,6 +185,10 @@ export const ERROR_TEXT: Record<ApiErrorCode, readonly [string, string]> = {
     "No invite with this ID in your account, or the token does not work.",
     "Check the ID, or ask for a new invite.",
   ],
+  key_already_created: [
+    "A key was already made with this Idempotency-Key, and its secret was shown once.",
+    "Use the key that you got. If you lost it, make a new key with a new Idempotency-Key.",
+  ],
   invite_already_used: [
     "The person has joined already.",
     "Take them out of the team on the team routes if needed.",

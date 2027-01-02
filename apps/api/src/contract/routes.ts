@@ -710,9 +710,11 @@ const TABLE: readonly ContractRoute[] = [
     deps: "createKey",
     scopes: ["keys:write"],
     body: createKeySchema,
+    idempotencyKey: true,
     dailyLimit: true,
     answers: [{ status: 201, body: answers.newKey }],
     errors: [
+      "key_already_created",
       "invalid_key_name",
       "invalid_scopes",
       "invalid_approval_mode",

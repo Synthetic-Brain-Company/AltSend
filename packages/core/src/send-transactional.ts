@@ -125,6 +125,7 @@ export type ServiceError = {
     | "invite_already_used"
     | "already_member"
     | "too_many_invites"
+    | "key_already_created"
     | "missing_scope"
     | "missing_role";
   message: string;
@@ -171,7 +172,8 @@ async function findByKey(db: Pick<Db, "select">, accountId: string, key: string)
 // then fails to commit, a body stays in the store with no message. It is never read.
 // A repeat of the same idempotency key returns the first message and writes no body.
 //
-// Not done here yet: who may call this (roles and key scopes arrive with auth), and the queue.
+// Who may call this is checked by the `As` function in `send-transactional-as.ts`. The API door
+// puts the message on the queue after this saves it.
 export async function sendTransactional(
   db: Db,
   input: SendTransactionalInput,

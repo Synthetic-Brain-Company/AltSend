@@ -33,7 +33,8 @@ export type SuppressAddressResult =
 // An unsubscribe also marks an existing contact as unsubscribed.
 // The activity log names rows by ID and never holds an address.
 //
-// Not done here yet: who may call this. Roles and key scopes arrive with auth.
+// Who may call this is checked by the callers: `address-control.ts`, `address-bulk.ts` and
+// `unsubscribe-by-message.ts`.
 export async function suppressAddress(
   db: Db,
   input: SuppressAddressInput,

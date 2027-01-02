@@ -420,6 +420,85 @@ export async function withdrawApprovalAs(
   });
 }
 
+// Lets a signed-in person take back a request that they asked for themselves (D-155). A person
+// who works with the dashboard asks for approval too, for example for a broadcast send, and until
+// now only a key could take a request back. Like the key version above, this only ever makes
+// things safer: it ends a request that is waiting, or approved and not used, and it cannot approve,
+// reject or use anything.
+//
+// Only the person who made the request may withdraw it. A request of a key, an agent, another
+// person or another account, and an ID that does not exist, all get the same answer:
+// `approval_not_found`. Every role has `approvals:read`, so every role may take back its own
+// request. An owner or an admin who wants to end the request of someone else rejects it instead.
+// Safe to call twice: the second call changes nothing. One statement decides, so a withdraw and a
+// use of the same approval at the same moment cannot both win.
+export async function withdrawOwnApprovalAsPerson(
+  db: Db,
+  caller: KeyCaller,
+  input: { approvalId: string },
+): Promise<WithdrawApprovalResult> {
+  if (!caller.scopes.includes("approvals:read")) {
+    return fail(
+      "missing_scope",
+      "You cannot withdraw approval requests with this role. Ask an owner or an admin.",
+    );
+  }
+  const notFound = fail(
+    "approval_not_found",
+    "No approval request of yours with this ID. Check the ID and try again.",
+    "id",
+  );
+  if (caller.actorType !== "person" || !APPROVAL_ID.test(input.approvalId)) return notFound;
+  const { accountId, keyId: userId } = caller;
+  return db.transaction(async (tx): Promise<WithdrawApprovalResult> => {
+    const [ended] = await tx
+      .update(approvalRequests)
+      .set({ status: "withdrawn" })
+      .where(
+        and(
+          eq(approvalRequests.accountId, accountId),
+          eq(approvalRequests.id, input.approvalId),
+          eq(approvalRequests.requestedByType, "person"),
+          eq(approvalRequests.requestedById, userId),
+          sql`(${approvalRequests.status} = 'pending' or (${approvalRequests.status} = 'approved' and ${approvalRequests.usedAt} is null))`,
+        ),
+      )
+      .returning({ id: approvalRequests.id, kind: approvalRequests.kind });
+    if (ended) {
+      await tx.insert(activityLogEntries).values({
+        accountId,
+        actorType: "person",
+        actorId: userId,
+        action: `approval.withdrawn.${ended.kind}`,
+        targetType: "approval_request",
+        targetId: ended.id,
+      });
+      return { ok: true, status: "withdrawn", changed: true };
+    }
+    const [existing] = await tx
+      .select({
+        status: approvalRequests.status,
+        usedAt: approvalRequests.usedAt,
+        requestedByType: approvalRequests.requestedByType,
+        requestedById: approvalRequests.requestedById,
+      })
+      .from(approvalRequests)
+      .where(
+        and(eq(approvalRequests.accountId, accountId), eq(approvalRequests.id, input.approvalId)),
+      );
+    if (existing?.requestedByType !== "person" || existing.requestedById !== userId) {
+      return notFound;
+    }
+    if (existing.status === "withdrawn") return { ok: true, status: "withdrawn", changed: false };
+    const state = existing.usedAt === null ? existing.status : "used";
+    return fail(
+      "approval_already_decided",
+      `This request is already ${state}, so it cannot be withdrawn.`,
+      "id",
+    );
+  });
+}
+
 // Ends the requests that nobody finished (D-114). A request that has waited longer than the
 // time limit without a decision is `expired`. A request that a person approved and that no one
 // used within the time limit, counted from the decision, is `expired` too. The pipeline runs this

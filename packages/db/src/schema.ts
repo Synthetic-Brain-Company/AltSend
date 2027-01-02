@@ -195,9 +195,15 @@ export const apiKeys = pgTable(
     // The most changes this key may make in one UTC day, or null for no limit. Sending a
     // transactional email is never counted and never stopped by it (CLAUDE.md, rule 3).
     dailyWriteLimit: integer("daily_write_limit"),
+    // The Idempotency-Key of the call that made the key (D-155), or null. The secret cannot be
+    // given again, so a second call with the same key is refused and names this key.
+    idempotencyKey: text("idempotency_key"),
   },
   (t) => [
     unique("api_keys_key_hash_key").on(t.keyHash),
+    uniqueIndex("api_keys_idempotency_key")
+      .on(t.accountId, t.idempotencyKey)
+      .where(sql`${t.idempotencyKey} is not null`),
     check(
       "api_keys_daily_write_limit_range",
       sql`${t.dailyWriteLimit} is null or ${t.dailyWriteLimit} between 1 and 1000000`,

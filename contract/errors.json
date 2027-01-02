@@ -421,6 +421,12 @@
       "action": "Check the ID, or ask for a new invite."
     },
     {
+      "code": "key_already_created",
+      "status": 409,
+      "meaning": "A key was already made with this Idempotency-Key, and its secret was shown once.",
+      "action": "Use the key that you got. If you lost it, make a new key with a new Idempotency-Key."
+    },
+    {
       "code": "invite_already_used",
       "status": 409,
       "meaning": "The person has joined already.",

@@ -34,7 +34,9 @@ export type RecordOptInResult =
 // A suppressed address is refused. Nothing re-adds a suppressed address.
 // The activity log names rows by ID and never holds an address.
 //
-// Not done here yet: who may call this, and proof of double opt-in. See D-008.
+// Who may call this is checked by `upsertContactAs`.
+//
+// Not done here yet: proof of double opt-in. See D-008.
 export async function recordOptIn(db: Db, input: RecordOptInInput): Promise<RecordOptInResult> {
   const email = normalizeEmail(input.email);
   if (email === null) {
