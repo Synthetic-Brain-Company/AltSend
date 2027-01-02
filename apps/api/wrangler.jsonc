@@ -47,5 +47,7 @@
   // not here either. Point the tracking host at this Worker when Mridu picks the domain.
   // The sign-in routes (D-139) are served by this Worker on the path /auth/. Their settings,
   // BETTER_AUTH_SECRET, AUTH_BASE_URL and AUTH_TRUSTED_ORIGINS, are not here: the secret never
-  // goes in a file. Send /auth/* on the API address to this Worker.
+  // goes in a file. Send /auth/* on the API address to this Worker. The reset of a password by
+  // email (D-152) also uses SYSTEM_MAIL_ACCOUNT_ID, SYSTEM_MAIL_FROM and AUTH_REQUIRE_EMAIL_CHECK.
+  // They are optional and they are not here either.
 }

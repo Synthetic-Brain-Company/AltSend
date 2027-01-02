@@ -28,3 +28,10 @@ BETTER_AUTH_SECRET=example-secret-example-secret-example-secret
 AUTH_BASE_URL=http://localhost:8787
 # Optional. The web addresses of the dashboard, separated by commas.
 # AUTH_TRUSTED_ORIGINS=http://localhost:5173
+
+# Our own mail (D-152): the reset of a password and the check of an email address. Optional. Set
+# both or neither. The account is one of ours with a verified sending domain. Made-up values.
+# SYSTEM_MAIL_ACCOUNT_ID=acc_exampleexampleexample00
+# SYSTEM_MAIL_FROM=no-reply@example.com
+# Optional. `true` makes a new person confirm their email address first. It needs the two above.
+# AUTH_REQUIRE_EMAIL_CHECK=false

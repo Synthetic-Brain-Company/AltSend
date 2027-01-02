@@ -23,7 +23,8 @@
 - A call that changes something, with the cookie, must come from a trusted web address (the `Origin` header). A read does not need it, because a browser does not let another site read the answer, and the API sends no open CORS header (D-139, D-141).
 - The role is read from the `members` table on every call, so a change of role works at once.
 - A signed-in person may read and change what their role's scopes allow, on the same routes as a key (D-141, D-146). A change needs a trusted `Origin`. The approval gate is the same as for a key: a scope never skips it.
-- **Not built:** email check, password reset, sign-out of all sessions, two-factor sign-in, inviting a teammate. Sign-up is open. See the open questions of D-139.
+- **Reset of a password and check of an address (D-152).** Both are built and both are off until system mail is set up. The answer to a reset request is the same for an address that is ours and one that is not, and it takes the same time, because the email is saved after the answer. A link works once and for one hour. A reset ends every other sign-in of that person. A person can ask 5 times an hour from one network address.
+- **Not built:** sign-out of all sessions, two-factor sign-in, inviting a teammate. Sign-up is open. See the open questions of D-139.
 
 ## Customer data
 

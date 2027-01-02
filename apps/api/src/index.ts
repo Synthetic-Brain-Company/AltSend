@@ -1,4 +1,10 @@
-import { type AuthSettings, createAuth, personFromRequest, readAuthSettings } from "@altsend/auth";
+import {
+  type AuthMail,
+  type AuthSettings,
+  createAuth,
+  personFromRequest,
+  readAuthSettings,
+} from "@altsend/auth";
 import {
   addDomainAs,
   addListContactsAs,
@@ -25,6 +31,7 @@ import {
   deleteTemplateAs,
   discardBroadcastAs,
   duplicateBroadcastAs,
+  emailCheckMail,
   findUnsubscribeTarget,
   getAccountAs,
   getActivityEntryAs,
@@ -67,6 +74,7 @@ import {
   listTeamMembersAs,
   listTemplatesAs,
   mergeContactsAs,
+  passwordResetMail,
   pauseKeyAs,
   previewBroadcastAs,
   previewTemplateAs,
@@ -83,9 +91,11 @@ import {
   requestBroadcastSendAs,
   revokeKeyAs,
   rotateKeyAs,
+  type SystemMailConfig,
   scheduleBroadcastAs,
   searchEventsAs,
   sendBroadcastAs,
+  sendSystemMail,
   sendTransactionalAs,
   unsubscribeByMessage,
   unsubscribeContactAs,
@@ -97,13 +107,14 @@ import {
   verifyDomainAs,
   withdrawApprovalAs,
 } from "@altsend/core";
-import { createDb } from "@altsend/db";
+import { createDb, type Db } from "@altsend/db";
 import { isTestEnvironment } from "@altsend/email";
 import { type ApiSettings, readApiSettings } from "./api-settings.js";
 import { createApp } from "./app.js";
 import { createAuthApp } from "./auth-app.js";
 import { createDomainIdentityClient, type DomainIdentitySettings } from "./domain-identity.js";
 import { errorBody, statusFor } from "./errors.js";
+import { readSystemMailSettings, type SystemMailSettings } from "./system-mail-settings.js";
 import { serveTestOutbox, TEST_OUTBOX_PATH } from "./test-outbox-app.js";
 import { createTrackingApp } from "./tracking-app.js";
 import { readTrackingSettings, type TrackingSettings } from "./tracking-settings.js";
@@ -122,6 +133,7 @@ type MarketingCeilingSettings = { MARKETING_CEILING_PER_MONTH?: string | undefin
 type ApiEnv = Env &
   ApiSettings &
   AuthSettings &
+  SystemMailSettings &
   UnsubscribeSettings &
   TrackingSettings &
   UsageSettings &
@@ -182,6 +194,27 @@ async function unsubscribe(
   }
 }
 
+// Saves one email of sign-in as system mail and puts it on the transactional queue (D-152). It goes
+// through the same checks as any transactional send. A refusal (a suppressed address, a paused
+// stream) is thrown as a plain error, and the sign-in library logs its kind and nothing else.
+async function saveSystemMail(
+  db: Db,
+  env: ApiEnv,
+  config: SystemMailConfig,
+  input: { to: string; link: string },
+  kind: "reset" | "check",
+): Promise<void> {
+  const words = kind === "reset" ? passwordResetMail(input.link) : emailCheckMail(input.link);
+  const saved = await sendSystemMail(
+    db,
+    config,
+    { to: input.to, subject: words.subject, text: words.text },
+    { bodies: createR2BodyStore(env.BODIES) },
+  );
+  if (!saved.ok) throw new Error(`System mail was refused: ${saved.error.code}.`);
+  await env.TRANSACTIONAL_QUEUE.send({ accountId: config.accountId, messageId: saved.messageId });
+}
+
 // The sign-in routes (D-139). They have their own settings and their own "not set up" answer, so a
 // bad sign-in setting never stops `/v1` for keys, and a bad `/v1` setting never stops a sign-in.
 async function signIn(request: Request, env: ApiEnv, ctx: ExecutionContext): Promise<Response> {
@@ -201,13 +234,43 @@ async function signIn(request: Request, env: ApiEnv, ctx: ExecutionContext): Pro
   if (typeof connectionString !== "string" || connectionString === "") {
     return notSetUp("The HYPERDRIVE binding is not set.");
   }
+  const mailSettings = readSystemMailSettings(env);
+  if (!mailSettings.ok) return notSetUp(mailSettings.reason);
+  if (settings.config.requireEmailCheck === true && mailSettings.config === null) {
+    return notSetUp("The setting AUTH_REQUIRE_EMAIL_CHECK needs system mail, and none is set.");
+  }
   const { db, close } = createDb(connectionString);
-  const auth = createAuth({ db, config: settings.config });
-  const app = createAuthApp({ handle: (incoming) => auth.handler(incoming) });
+  const systemMail = mailSettings.config;
+  // The work that runs after the answer uses the same connection, so it must end before the
+  // connection closes.
+  const afterAnswer: Promise<unknown>[] = [];
+  const mail: AuthMail | undefined =
+    systemMail === null
+      ? undefined
+      : {
+          sendPasswordReset: (input) => saveSystemMail(db, env, systemMail, input, "reset"),
+          sendEmailCheck: (input) => saveSystemMail(db, env, systemMail, input, "check"),
+        };
+  const auth = createAuth({
+    db,
+    config: settings.config,
+    ...(mail === undefined ? {} : { mail }),
+    // The mail is saved after the answer is sent, so an address that exists and one that does not
+    // take the same time (D-152).
+    runInBackground: (work) => {
+      afterAnswer.push(work);
+      ctx.waitUntil(work);
+    },
+  });
+  const app = createAuthApp({
+    handle: (incoming) => auth.handler(incoming),
+    passwordReset: mail !== undefined,
+    emailCheck: mail !== undefined && settings.config.requireEmailCheck === true,
+  });
   try {
     return await app.fetch(request);
   } finally {
-    ctx.waitUntil(close());
+    ctx.waitUntil(Promise.allSettled(afterAnswer).then(() => close()));
   }
 }
 
@@ -301,7 +364,10 @@ export default {
             },
           };
         }
-        const auth = createAuth({ db, config: settings.config });
+        // This call only reads the sign-in cookie. It sends no email, so it needs no mail, and the
+        // email check (D-152) must not stop it.
+        const { requireEmailCheck: _unused, ...config } = settings.config;
+        const auth = createAuth({ db, config });
         const found = await personFromRequest(auth, db, incoming, settings.config.trustedOrigins);
         if (found.ok) return found;
         return found.reason === "invalid_origin"

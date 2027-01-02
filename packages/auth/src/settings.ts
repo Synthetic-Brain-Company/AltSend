@@ -10,6 +10,9 @@ export type AuthSettings = {
   // browser, separated by commas, for example `https://app.example.com`. The address of the API
   // is always allowed. Optional.
   AUTH_TRUSTED_ORIGINS?: string | undefined;
+  // `true` makes a new person confirm their email address before they can sign in (D-152). It
+  // needs system mail. Anything else, or not set, leaves the check off.
+  AUTH_REQUIRE_EMAIL_CHECK?: string | undefined;
 };
 
 export type AuthConfig = {
@@ -17,6 +20,8 @@ export type AuthConfig = {
   baseUrl: string;
   // Full origins (scheme, host and port, no path). The origin of `baseUrl` is the first one.
   trustedOrigins: string[];
+  // A new person must confirm their email address before they can sign in (D-152).
+  requireEmailCheck?: boolean;
 };
 
 export type ReadAuthSettingsResult =
@@ -82,5 +87,18 @@ export function readAuthSettings(settings: AuthSettings): ReadAuthSettingsResult
       if (!trusted.includes(origin)) trusted.push(origin);
     }
   }
-  return { ok: true, config: { secret, baseUrl, trustedOrigins: trusted } };
+  const check = settings.AUTH_REQUIRE_EMAIL_CHECK?.trim().toLowerCase();
+  if (check !== undefined && check !== "" && check !== "true" && check !== "false") {
+    return { ok: false, reason: "The setting AUTH_REQUIRE_EMAIL_CHECK must be true or false." };
+  }
+  // The field is there only when the check is on, so a setup without it reads as before.
+  return {
+    ok: true,
+    config: {
+      secret,
+      baseUrl,
+      trustedOrigins: trusted,
+      ...(check === "true" ? { requireEmailCheck: true } : {}),
+    },
+  };
 }

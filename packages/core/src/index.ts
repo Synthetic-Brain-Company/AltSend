@@ -485,6 +485,15 @@ export {
   type SweepStream,
 } from "./sweep-queued.js";
 export {
+  emailCheckMail,
+  passwordResetMail,
+  type SystemMailConfig,
+  type SystemMailInput,
+  type SystemMailResult,
+  type SystemMailText,
+  sendSystemMail,
+} from "./system-mail.js";
+export {
   type ChangeMemberRoleResult,
   changeMemberRoleAs,
   type ListTeamMembersInput,

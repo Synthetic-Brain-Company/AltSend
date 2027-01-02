@@ -569,7 +569,7 @@ Counts the **active contacts** and the emails of your account in one calendar mo
 
 For the dashboard (D-139). A person signs in with an email address and a password. Agents never do: they use an API key. A key never opens a person route. A cookie may open a route of a key, with the scopes of the role of the person: to read (D-141) and to change things (D-146).
 
-**Four routes are open.** Every other path under `/auth` answers `404 not_found`.
+**Four routes are always open.** Two more groups open only when the setup can send email (D-152, see below). Every other path under `/auth` answers `404 not_found`.
 
 | Route | What it does |
 |---|---|
@@ -577,6 +577,21 @@ For the dashboard (D-139). A person signs in with an email address and a passwor
 | `POST /auth/sign-in/email` | Body: `email`, `password`. Sets the sign-in cookie. |
 | `POST /auth/sign-out` | Ends the sign-in. |
 | `GET /auth/get-session` | Says if the cookie is still good. |
+
+**Reset of a password by email (D-152).** Open only when system mail is set up. Without it, these routes answer `404 not_found` like any other.
+
+| Route | What it does |
+|---|---|
+| `POST /auth/request-password-reset` | Body: `email`, `redirectTo` (a page of the dashboard, on a trusted web address). Sends an email with a link, if the address is a person of ours. **The answer is `200` with `{ "status": true }` for any address**, so nobody can learn who has an account. 5 asks an hour from one network address, then `429 too_many_requests`. |
+| `GET /auth/reset-password/{token}?callbackURL=...` | The link in the email. It sends the person on (`302`) to `callbackURL` with `?token=...`, or with `?error=INVALID_TOKEN` when the link is old or wrong. |
+| `POST /auth/reset-password` | Body: `newPassword` (12 to 128 characters), `token`. Sets the password and ends every sign-in of that person. A link works once and for one hour. |
+
+**Check of an email address (D-152).** Open only when system mail is set up and the setting `AUTH_REQUIRE_EMAIL_CHECK` is `true`. Then a sign-up does not sign the person in: it sends an email with a link. Sign-in answers `401 invalid_credentials` with the message "Confirm your email address first" until the link is opened, and sends the link again.
+
+| Route | What it does |
+|---|---|
+| `GET /auth/verify-email?token=...&callbackURL=...` | The link in the email. It confirms the address, signs the person in and sends them (`302`) to `callbackURL`. It works for one hour. |
+| `POST /auth/send-verification-email` | Body: `email`, `callbackURL`. Sends the link again. 5 asks an hour from one network address. |
 
 - **The cookie** is `HttpOnly`, `Secure` and `SameSite=Lax`. A sign-in lasts 7 days and renews once a day.
 - **Errors use our shape:** `401 invalid_credentials` (a wrong password and an unknown address look the same), `403 invalid_origin`, `429 too_many_requests` (5 sign-in tries a minute and 10 sign-ups an hour from one network address), `400 invalid_request`, `404 not_found`, `405 method_not_allowed` (with `Allow`), `413 request_too_large` (the body is 4096 bytes at most and needs `Content-Length`), `500 server_misconfigured` and `500 internal_error`.
