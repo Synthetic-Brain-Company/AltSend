@@ -26,6 +26,8 @@ export const ID_PREFIXES = [
   "aut",
   "vrf",
   "rlm",
+  // A team invite (D-153).
+  "inv",
 ] as const;
 
 export type IdPrefix = (typeof ID_PREFIXES)[number];

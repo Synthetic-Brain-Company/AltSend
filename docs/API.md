@@ -610,11 +610,23 @@ Says who is signed in (D-139). It is for a person with a sign-in cookie. There i
   "accountId": "acc_...",
   "role": "owner",
   "name": "Asha Example",
-  "email": "asha@example.org"
+  "email": "asha@example.org",
+  "accounts": [{ "id": "acc_...", "name": "Asha's workspace", "role": "owner" }]
 }
 ```
 
-**Errors:** `401 not_signed_in` (no cookie, a bad cookie, or a key), `400 invalid_request`, `405 method_not_allowed` (the `Allow` header says `GET`), `500 server_misconfigured` (a sign-in setting is bad), `500 internal_error`.
+`accounts` lists every account that the person belongs to (D-153), the oldest place first. `accountId` and `role` are for the account that the call uses: see "Picking an account" below.
+
+**Errors:** `401 not_signed_in` (no cookie, a bad cookie, or a key), `404 not_found` (the `X-Account-Id` header names an account that is not the person's), `400 invalid_request`, `405 method_not_allowed` (the `Allow` header says `GET`), `500 server_misconfigured` (a sign-in setting is bad), `500 internal_error`.
+
+## Picking an account (`X-Account-Id`)
+
+A person can belong to more than one account, for example their own workspace and the team that invited them (D-153). A call with a sign-in cookie uses **the oldest place of the person** unless it sends the header `X-Account-Id: acc_...`. The header works on every route that a cookie opens, including the reads (D-141) and the changes (D-146).
+
+- The role is the role of the person **in the account that they picked**, read from our database on every call. A person who is an owner of their own workspace and a marketer in a team is a marketer when they pick the team.
+- **An account that is not the person's, an ID that does not exist, and a text that is not an ID all get the same answer:** `404 not_found`, with the `field` `X-Account-Id`. A person cannot find out which accounts exist. A person who was removed from an account gets this answer at once.
+- The check of the sign-in and of the `Origin` header comes first, so a call without a sign-in learns nothing about the header.
+- A key ignores the header. A key belongs to one account.
 
 ## Reads with a sign-in cookie (D-141)
 
@@ -1427,7 +1439,7 @@ The query is the same as for the other lists: `limit` (1 to 100, 20 if left out)
 
 - The `id` is the ID of the place of the person in this account (`mem_...`). Use it on the two routes below. The `userId` is the person.
 - Only the people of your account are listed. The address is shown to an owner or an admin of the same account, and to nobody else.
-- **There is no invite yet.** A second person in an account can only be put there by a change in the database for now. These routes are ready for it.
+- A second person joins an account by an invite: see `POST /v1/team/invites` below.
 
 **Errors:** `401 not_signed_in`, `403 missing_role`, `400 invalid_limit`, `400 invalid_cursor`, `400 invalid_request` (a query field that we do not know), `405 method_not_allowed` (the `Allow` header says `GET`), `500 internal_error`, `500 server_misconfigured`.
 
@@ -1490,6 +1502,99 @@ Takes one person out of your account (D-149). **For a person only**: a key gets 
 | 409 | `last_owner` | The person is the last owner of the account. |
 | 405 | `method_not_allowed` | Another method. The `Allow` header says `DELETE`. |
 | 500 | `internal_error`, `server_misconfigured` | Our fault, or a sign-in setting is bad. |
+
+## `POST /v1/team/invites`
+
+Invites a person to your account by email (D-153). **For a person only**: a key, an agent or an MCP tool gets `401 not_signed_in`. Only an owner or an admin may call it, and a call needs a trusted `Origin`. The route accepts an `Idempotency-Key`.
+
+```json
+{ "email": "ben@example.org", "role": "developer" }
+```
+
+The role is `admin`, `developer` or `marketer`. **An invite never makes an owner.** To make an owner, invite the person as an admin, then ask an owner to change the role. No other field is allowed.
+
+**Answer: `201 Created`** (or `200 OK` for a repeat of the same `Idempotency-Key`):
+
+```json
+{
+  "id": "inv_...",
+  "email": "ben@example.org",
+  "role": "developer",
+  "status": "pending",
+  "createdAt": "2027-01-02T10:00:00.000Z",
+  "expiresAt": "2027-01-09T10:00:00.000Z",
+  "acceptedAt": null,
+  "created": true
+}
+```
+
+- **What happens:** we save the invite and send one email from our own address (system mail, D-152) to the person. The email holds a link with a token. It works for 7 days. The words of the email are fixed: no name and no account name goes in them.
+- **The token is never in an answer, a list, a log or the database.** It is only in the email. The database holds a hash of it.
+- The address is saved in lower case. The person must sign in (or sign up) with the same address to accept.
+- **One open invite for one address.** A new invite for the same address ends the old one and its link stops working. So "send again" is a new call.
+- **A limit per day.** An account may make 20 invites in 24 hours (the setting `TEAM_INVITES_PER_DAY`). Ended invites count too. This keeps our address from being used to send many emails to strangers.
+- `created` is `false` for a repeat of the same `Idempotency-Key` in the same account. The answer is the first invite, and no second email is sent.
+- The email is system mail, so it does not wait for a marketing safeguard. An address that has a bounce or a complaint on our own list gets `422 recipient_suppressed`, and the invite is ended at once.
+- It is in the activity log as `invite.created.<role>`, with the person as the actor and the `inv_...` ID as the target. It never holds an address or a token.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `not_signed_in` | No cookie, a bad cookie, or a key. |
+| 403 | `invalid_origin` | The `Origin` header is missing or not trusted. |
+| 403 | `missing_role` | The caller is a developer or a marketer. |
+| 400 | `invalid_email` | The text is not an email address. The `field` is `email`. |
+| 400 | `invalid_role` | The role is not `admin`, `developer` or `marketer`. The `field` is `role`. |
+| 409 | `already_member` | This person is in your account already. The `field` is `email`. |
+| 429 | `too_many_invites` | The account made too many invites in the last 24 hours. |
+| 422 | `recipient_suppressed` | We cannot send email to this address. The `field` is `email`. |
+| 500 | `server_misconfigured` | Invites are not set up on our side (no system mail or no link). The answer does not say which. |
+| 400 | `invalid_request` | The body is missing, is not a JSON object, has a field that we do not know, or the `Idempotency-Key` is bad. |
+| 413 | `request_too_large` | The body is too big. |
+| 405 | `method_not_allowed` | Another method. The `Allow` header says `POST`. |
+| 500 | `internal_error` | Our fault. |
+
+## `GET /v1/team/invites`
+
+Lists the invites of your account (D-153), newest first, one page at a time. **For a person only.** Only an owner or an admin may call it. It only reads, and it is not written to the activity log. The query is `limit` (1 to 100, 20 if left out) and `cursor`.
+
+**Answer: `200 OK`.** `{ "data": [ ...invites as above, without "created"... ], "nextCursor": null }`.
+
+- `status` is `pending`, `accepted`, `expired` or `revoked`. It is worked out when you ask.
+- The list shows only the invites of your account. It never shows a token or a link.
+
+**Errors:** `401 not_signed_in`, `403 missing_role`, `400 invalid_limit`, `400 invalid_cursor`, `400 invalid_request`, `405 method_not_allowed` (the `Allow` header says `GET`), `500 internal_error`.
+
+## `DELETE /v1/team/invites/{id}`
+
+Ends an invite, so its link stops working (D-153). **For a person only.** Only an owner or an admin may call it, and a call needs a trusted `Origin`. There is no body.
+
+**Answer: `200 OK`.** `{ "id": "inv_...", "revoked": true, "changed": true }`. `changed` is `false` when the invite was ended before. Nothing is written then, so it is safe to call twice.
+
+- An invite that was accepted cannot be ended: `409 invite_already_used`. The person is a member now. Take them out with `DELETE /v1/team/members/{id}`.
+- **Another account's invite, an ID that does not exist and a text that is not an ID all get the same answer:** `404 invite_not_found`, with the `field` `id`. A developer or a marketer gets `403 missing_role` first.
+- It is in the activity log as `invite.revoked`.
+
+**Errors:** `401 not_signed_in`, `403 invalid_origin`, `403 missing_role`, `404 invite_not_found`, `409 invite_already_used`, `405 method_not_allowed` (the `Allow` header says `DELETE`), `500 internal_error`.
+
+## `POST /v1/invites/accept`
+
+Joins an account with the token from an invite email (D-153). **For a person only.** Any signed-in person may call it, in any role. A call needs a trusted `Origin`.
+
+```json
+{ "token": "..." }
+```
+
+**Answer: `200 OK`.** `{ "accountId": "acc_...", "role": "developer", "joined": true }`. `role` is the role in the account that the person joined. `joined` is `false` when the person was a member already: they keep the role they had, and the link is used up.
+
+- **The person must be signed in with the address that was invited.** A person who is not signed in gets `401 not_signed_in`. The dashboard sends them to sign in or sign up first.
+- **One plain answer for every token that does not work:** `404 invite_not_found`, with the `field` `token`. It is the same for a wrong token, an old one, a used one, an ended one, and one for another address. A stolen or guessed token learns nothing.
+- The person keeps the workspace they had. They now belong to one more account, and they pick it with `X-Account-Id` (see above).
+- Two calls at the same moment make one member.
+- It is in the activity log of the account that was joined as `member.joined.<role>`, with the new member as the actor.
+
+**Errors:** `401 not_signed_in`, `403 invalid_origin`, `404 invite_not_found`, `400 invalid_request`, `413 request_too_large`, `405 method_not_allowed` (the `Allow` header says `POST`), `500 internal_error`.
 
 ## `GET /v1/keys/{id}`
 

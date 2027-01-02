@@ -40,6 +40,9 @@ const BODIES: Record<string, unknown> = {
   "POST /v1/approvals/{id}/approve": { note: "Looks fine." },
   "POST /v1/approvals/{id}/reject": { note: "Not now." },
   "POST /v1/team/members/{id}/role": { role: "marketer" },
+  // The invite routes (D-153).
+  "POST /v1/team/invites": { email: "a@example.com", role: "developer" },
+  "POST /v1/invites/accept": { token: "a".repeat(43) },
   "PATCH /v1/contacts/{id}": { firstName: "A" },
   "POST /v1/segments": {
     name: "Pro users",
@@ -101,7 +104,11 @@ async function call(route: ContractRoute, deps: Partial<AppDeps>, body = BODIES[
   const app = createApp({ maxRequestBytes: 100_000, ...deps } as AppDeps);
   const kind = route.path.split("/")[2] ?? "";
   const path = route.path.replace(/\{(\w+)\}/g, (_, param) =>
-    param === "contactId" ? `ctc_${UUID}` : `${PREFIX[kind]}_${UUID}`,
+    param === "contactId"
+      ? `ctc_${UUID}`
+      : route.path.startsWith("/v1/team/invites/")
+        ? `inv_${UUID}` // /v1/team/invites/{id} (D-153)
+        : `${PREFIX[kind]}_${UUID}`,
   );
   const response = await app.request(`${path}${QUERIES[name(route)] ?? ""}`, {
     method: route.method.toUpperCase(),
@@ -186,6 +193,7 @@ function coreResult(route: ContractRoute, status: number, body: AnswerBody): obj
     listSegments: "segments",
     listListContacts: "contacts",
     listTeamMembers: "members",
+    listInvites: "invites",
   };
   const key = lists[route.deps];
   if (key) return page(key);
@@ -258,6 +266,9 @@ function coreResult(route: ContractRoute, status: number, body: AnswerBody): obj
       return { messageId: id ?? "x", contactId: "x", duplicate: body.duplicate ?? false };
     case "getStreams":
       return { streams: body.data };
+    case "inviteMember":
+      // The door gets the invite and whether it was there already (D-153).
+      return { invite: rest, duplicate: status !== 201 };
     case "addDomain":
     case "verifyDomain":
       return { ...flags, domain: rest, dnsRecords };
@@ -403,6 +414,8 @@ describe("the contract table", () => {
               email: String(body.email ?? "x"),
             },
           }),
+          // The list of accounts that GET /v1/me adds (D-153).
+          listMyAccounts: async () => body.accounts ?? [],
           // The core function behind a route other than GET /v1/me.
           ...(route.deps === "authenticatePerson"
             ? {}

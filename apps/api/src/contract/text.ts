@@ -177,6 +177,22 @@ export const ERROR_TEXT: Record<ApiErrorCode, readonly [string, string]> = {
     "Use owner, admin, developer or marketer.",
   ],
   last_owner: ["The account would have no owner.", "Make another person an owner first."],
+  invite_not_found: [
+    "No invite with this ID in your account, or the token does not work.",
+    "Check the ID, or ask for a new invite.",
+  ],
+  invite_already_used: [
+    "The person has joined already.",
+    "Take them out of the team on the team routes if needed.",
+  ],
+  already_member: [
+    "The person is in your account already.",
+    "Change their role on the team routes.",
+  ],
+  too_many_invites: [
+    "Your account made too many invites in the last 24 hours.",
+    "Try again tomorrow.",
+  ],
   contact_not_found: ["No contact with this ID in your account.", "Check the ID."],
   domain_not_found: ["No domain with this ID in your account.", "Check the ID."],
   key_not_found: ["No API key with this ID in your account.", "Check the ID."],

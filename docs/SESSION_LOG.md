@@ -4,6 +4,21 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 153: Team invites and choosing an account (branch `feat/team-invites`)
+
+**Date:** 2027-01-02
+**Scope:** Piece 3 of the round D-151 to D-155. It builds what D-149 left open: a way to bring a second person into an account.
+**Done:**
+- Four routes for a person: invite, list, end, accept. The token is in the email only, and saved as a hash. An invite never makes an owner. Fixed words in the email. 20 invites a day for each account.
+- `X-Account-Id` picks one of the accounts of a person. `GET /v1/me` lists them. An account that is not the person's gets `404 not_found`.
+- A fix in piece 2, pushed to its branch: the routes for a person worked only while the email check was off. Now they work with it on too.
+- Migration `0043` (`member_invites`), additive. Docs: API, deployment, security, glossary, D-153.
+**Not done / open:** the dashboard pages, and six questions. See D-153.
+**Old tests changed on purpose:** yes, each named in D-153. Nothing was removed or weakened.
+**Next:** D-154.
+
+---
+
 ## Session 152: Our own mail: reset of a password and check of an email address (branch `feat/system-mail`)
 
 **Date:** 2027-01-02

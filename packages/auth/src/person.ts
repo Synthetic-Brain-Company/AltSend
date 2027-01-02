@@ -8,7 +8,9 @@ import { ensureWorkspace } from "./workspace.js";
 
 export type PersonResult =
   | { ok: true; person: PersonCaller; user: { id: string; name: string; email: string } }
-  | { ok: false; reason: "not_signed_in" | "invalid_origin" };
+  | { ok: false; reason: "not_signed_in" | "invalid_origin" | "account_not_found" };
+
+const ACCOUNT_ID = /^acc_[0-9A-Za-z]{24}$/;
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -30,6 +32,23 @@ export async function personFromRequest(
   const found = await auth.api.getSession({ headers: request.headers });
   if (!found) return { ok: false, reason: "not_signed_in" };
   const { id, name, email } = found.user;
+
+  // A person who belongs to more than one account picks one with this header (D-153). It must be
+  // an account of theirs. Any other ID, including one that does not exist, gets the same answer.
+  const wanted = request.headers.get("x-account-id");
+  if (wanted !== null) {
+    if (!ACCOUNT_ID.test(wanted)) return { ok: false, reason: "account_not_found" };
+    const [chosen] = await db
+      .select({ role: members.role })
+      .from(members)
+      .where(and(eq(members.userId, id), eq(members.accountId, wanted)));
+    if (!chosen) return { ok: false, reason: "account_not_found" };
+    return {
+      ok: true,
+      person: { kind: "person", accountId: wanted, userId: id, role: chosen.role },
+      user: { id, name, email },
+    };
+  }
 
   const [member] = await db
     .select({ accountId: members.accountId, role: members.role })

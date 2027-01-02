@@ -1,4 +1,5 @@
 import type {
+  AcceptInviteResult,
   AddDomainResult,
   AddListContactsResult,
   AuthenticateResult,
@@ -57,6 +58,8 @@ import type {
   GetUsageResult,
   ImportContactsInput,
   ImportContactsResult,
+  InviteMemberInput,
+  InviteRead,
   KeyCaller,
   LiftPauseByIdResult,
   ListApprovalsInput,
@@ -71,6 +74,8 @@ import type {
   ListContactsResult,
   ListDomainsInput,
   ListDomainsResult,
+  ListInvitesInput,
+  ListInvitesResult,
   ListKeysInput,
   ListKeysResult,
   ListListContactsInput,
@@ -90,6 +95,7 @@ import type {
   ListTeamMembersResult,
   ListTemplatesResult,
   MergeContactsResult,
+  MyAccount,
   PersonCaller,
   PreviewBroadcastResult,
   PreviewTemplateResult,
@@ -101,6 +107,7 @@ import type {
   RenameListResult,
   RenameSenderResult,
   RequestBroadcastSendResult,
+  RevokeInviteResult,
   RotateKeyInput,
   RotateKeyResult,
   ScheduleBroadcastResult,
@@ -128,6 +135,9 @@ import { isPersonReadable, isPersonWritable } from "./person-reads.js";
 
 // A queue job is two IDs and nothing else (D-032).
 export type Job = { accountId: string; messageId: string };
+
+export type InviteDoorResult =
+  { ok: true; invite: InviteRead; duplicate: boolean } | { ok: false; error: ApiError };
 
 // The answer to "which person is calling" (D-139). A person calls with the cookie of a sign-in, not
 // with a key. A key never has a role, and a person never has a scope.
@@ -276,6 +286,14 @@ export type AppDeps = {
     input: { approvalId: string; note?: string | undefined },
   ) => Promise<DecideApprovalResult>;
   liftPause: (caller: PersonCaller, input: { pauseId: string }) => Promise<LiftPauseByIdResult>;
+  // The invite routes (D-153). The Worker makes the invite, then saves the email that carries the
+  // token. The token never comes back here: the answer holds the invite and nothing else.
+  inviteMember: (caller: PersonCaller, input: InviteMemberInput) => Promise<InviteDoorResult>;
+  listInvites: (caller: PersonCaller, input: ListInvitesInput) => Promise<ListInvitesResult>;
+  revokeInvite: (caller: PersonCaller, input: { inviteId: string }) => Promise<RevokeInviteResult>;
+  acceptInvite: (caller: PersonCaller, input: { token: string }) => Promise<AcceptInviteResult>;
+  // Every account that a person belongs to, for `GET /v1/me` (D-153).
+  listMyAccounts: (userId: string) => Promise<MyAccount[]>;
   // The team routes (D-149). For a person only, and only an owner or an admin. Core checks the
   // role and the three rules about owners, so the dashboard, the API and the MCP server cannot
   // skip them.
@@ -664,6 +682,18 @@ export const listPausesQuery = z.strictObject({
   liftedUntil: queryTime.optional(),
 });
 
+// The query of GET /v1/team/invites (D-153). The same rules as the other lists.
+export const listInvitesQuery = listTeamMembersQuery;
+
+// The body of POST /v1/team/invites (D-153). Core checks the address and the role.
+export const createInviteSchema = z.strictObject({
+  email: z.string().min(1).max(320),
+  role: z.string().min(1).max(40),
+});
+
+// The body of POST /v1/invites/accept (D-153).
+export const acceptInviteSchema = z.strictObject({ token: z.string().min(1).max(200) });
+
 // The query of GET /v1/contacts/{id}/consents (D-068). The same rules as the other lists.
 export const listConsentsQuery = z.strictObject({
   limit: z
@@ -907,6 +937,12 @@ const EVENT_ID = /^evt_[0-9A-Za-z]{24}$/;
 const PAUSE_ID = /^pau_[0-9A-Za-z]{24}$/;
 const MEMBER_ID = /^mem_[0-9A-Za-z]{24}$/;
 const SEGMENT_ID = /^seg_[0-9A-Za-z]{24}$/;
+const INVITE_ID = /^inv_[0-9A-Za-z]{24}$/;
+const INVITE_NOT_FOUND: ApiError = {
+  code: "invite_not_found",
+  message: "No invite with this ID. Check the ID and try again.",
+  field: "id",
+};
 const MEMBER_NOT_FOUND: ApiError = {
   code: "member_not_found",
   message: "No team member with this ID. Check the ID and try again.",
@@ -2003,6 +2039,7 @@ export function createApp(deps: AppDeps) {
     if (!who.ok) return reply(c, who.error);
     const query = readQuery(new URL(c.req.url).searchParams, getAccountQuery);
     if (!query.ok) return reply(c, query.error);
+    const accounts = await deps.listMyAccounts(who.person.userId);
     return c.json(
       {
         userId: who.person.userId,
@@ -2010,6 +2047,7 @@ export function createApp(deps: AppDeps) {
         role: who.person.role,
         name: who.user.name,
         email: who.user.email,
+        accounts,
       },
       200,
     );
@@ -3000,6 +3038,92 @@ export function createApp(deps: AppDeps) {
     const removed = await deps.removeMember(who.person, { memberId: id });
     if (!removed.ok) return reply(c, removed.error);
     return c.json({ id: removed.id, removed: true }, 200);
+  });
+
+  // The invite routes (D-153). For a person with a sign-in cookie only. Core checks that the
+  // person is an owner or an admin. The answers never hold a token or a link.
+  app.post("/v1/team/invites", async (c) => {
+    const who = await deps.authenticatePerson(c.req.raw);
+    if (!who.ok) return reply(c, who.error);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      createInviteSchema,
+      "The request body is too big. Send a smaller request.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const idempotencyKey = c.req.header("idempotency-key");
+    if (idempotencyKey !== undefined && !IDEMPOTENCY_KEY.test(idempotencyKey)) {
+      return reply(
+        c,
+        invalidRequest(
+          "The Idempotency-Key must be 1 to 255 visible characters, with no spaces.",
+          "Idempotency-Key",
+        ),
+      );
+    }
+    const made = await deps.inviteMember(who.person, {
+      email: body.data.email,
+      role: body.data.role,
+      ...(idempotencyKey === undefined ? {} : { idempotencyKey }),
+    });
+    if (!made.ok) return reply(c, made.error);
+    return c.json({ ...made.invite, created: !made.duplicate }, made.duplicate ? 200 : 201);
+  });
+
+  app.get("/v1/team/invites", async (c) => {
+    const who = await deps.authenticatePerson(c.req.raw);
+    if (!who.ok) return reply(c, who.error);
+    const query = readQuery(new URL(c.req.url).searchParams, listInvitesQuery);
+    if (!query.ok) return reply(c, query.error);
+    const { limit, cursor } = query.data;
+    const page = await deps.listInvites(who.person, {
+      ...(limit === undefined ? {} : { limit: Number(limit) }),
+      ...(cursor === undefined ? {} : { cursor }),
+    });
+    if (!page.ok) return reply(c, page.error);
+    return c.json({ data: page.invites, nextCursor: page.nextCursor }, 200);
+  });
+
+  app.delete("/v1/team/invites/:id", async (c) => {
+    const who = await deps.authenticatePerson(c.req.raw);
+    if (!who.ok) return reply(c, who.error);
+    const id = c.req.param("id");
+    if (!INVITE_ID.test(id)) return reply(c, INVITE_NOT_FOUND);
+    const revoked = await deps.revokeInvite(who.person, { inviteId: id });
+    if (!revoked.ok) return reply(c, revoked.error);
+    return c.json({ id: revoked.id, revoked: true, changed: revoked.changed }, 200);
+  });
+
+  // Any signed-in person may accept, whatever their role in their own account.
+  app.post("/v1/invites/accept", async (c) => {
+    const who = await deps.authenticatePerson(c.req.raw);
+    if (!who.ok) return reply(c, who.error);
+    const body = await readJsonBody(
+      c.req.raw,
+      deps.maxRequestBytes,
+      acceptInviteSchema,
+      "The request body is too big. Send a smaller request.",
+    );
+    if (!body.ok) return reply(c, body.error);
+    const joined = await deps.acceptInvite(who.person, { token: body.data.token });
+    if (!joined.ok) return reply(c, joined.error);
+    return c.json({ accountId: joined.accountId, role: joined.role, joined: joined.joined }, 200);
+  });
+
+  app.all("/v1/team/invites", (c) => {
+    c.header("Allow", "GET, POST");
+    return reply(c, { code: "method_not_allowed", message: "Use GET or POST for this route." });
+  });
+
+  app.all("/v1/team/invites/:id", (c) => {
+    c.header("Allow", "DELETE");
+    return reply(c, { code: "method_not_allowed", message: "Use DELETE for this route." });
+  });
+
+  app.all("/v1/invites/accept", (c) => {
+    c.header("Allow", "POST");
+    return reply(c, { code: "method_not_allowed", message: "Use POST for this route." });
   });
 
   app.all("/v1/team/members", (c) => {

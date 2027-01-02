@@ -492,7 +492,28 @@ export {
   type SystemMailResult,
   type SystemMailText,
   sendSystemMail,
+  teamInviteMail,
 } from "./system-mail.js";
+export {
+  type AcceptInviteResult,
+  acceptInviteAs,
+  INVITE_ROLES,
+  INVITE_VALID_MS,
+  type InviteMemberInput,
+  type InviteMemberOptions,
+  type InviteMemberResult,
+  type InviteRead,
+  type InviteStatus,
+  inviteMemberAs,
+  type ListInvitesInput,
+  type ListInvitesResult,
+  listInvitesAs,
+  listMyAccounts,
+  type MyAccount,
+  makeInviteToken,
+  type RevokeInviteResult,
+  revokeInviteAs,
+} from "./team-invites.js";
 export {
   type ChangeMemberRoleResult,
   changeMemberRoleAs,

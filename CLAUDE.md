@@ -181,6 +181,7 @@ IMPORTANT: `.claude/hooks/guard.mjs` blocks or asks about many of these, and CI 
   | `fmd_` | free mailbox domain | `seg_` | segment |
   | `ses_` | sign-in session | `aut_` | way to sign in (Better Auth `account`) |
   | `vrf_` | sign-in check (Better Auth `verification`) | `rlm_` | sign-in rate limit |
+  | `inv_` | team invite | | |
 
 - **Names:** files `kebab-case`, types and components `PascalCase`, variables and functions `camelCase`, constants `SCREAMING_SNAKE_CASE`, JSON fields `camelCase`. Better Auth tables keep its singular names. Our tables are plural `snake_case`.
 - **Roles:** owner, admin, developer, marketer (D-016). Agent keys get scopes, never a role. Check role or scope on every route and tool.

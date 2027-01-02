@@ -874,3 +874,46 @@ export const members = pgTable(
     index("members_user_id_created_at_idx").on(t.userId, t.createdAt, t.id),
   ],
 );
+
+// An invite for a person to join a workspace (D-153). The address gets an email with a token. Only
+// the SHA-256 hash of the token is kept, so a copy of this table cannot be used to join. An invite
+// is open until it is accepted, revoked, or its time ends. The address is saved because the person
+// must sign in with the same address to accept. It never goes in a log.
+export const memberInvites = pgTable(
+  "member_invites",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => generateId("inv")),
+    accountId: text("account_id")
+      .notNull()
+      .references(() => accounts.id),
+    // Lower case, as `normalizeEmail` writes it.
+    email: text("email").notNull(),
+    // Never `owner`: an owner is made by a change of role, not by an invite.
+    role: memberRole("role").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    invitedBy: text("invited_by").references(() => user.id, { onDelete: "set null" }),
+    // The same key in the same account is the same invite (CLAUDE.md, Safe retries).
+    idempotencyKey: text("idempotency_key"),
+    createdAt: createdAt(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }),
+    acceptedBy: text("accepted_by").references(() => user.id, { onDelete: "set null" }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [
+    unique("member_invites_token_hash_key").on(t.tokenHash),
+    // One open invite for one address in one workspace. A new invite ends the old one first.
+    uniqueIndex("member_invites_open_email_key")
+      .on(t.accountId, t.email)
+      .where(sql`${t.acceptedAt} is null and ${t.revokedAt} is null`),
+    uniqueIndex("member_invites_idempotency_key")
+      .on(t.accountId, t.idempotencyKey)
+      .where(sql`${t.idempotencyKey} is not null`),
+    // The list of a workspace, newest first.
+    index("member_invites_account_id_created_at_idx").on(t.accountId, t.createdAt, t.id),
+    check("member_invites_email_lowercase", sql`${t.email} = lower(${t.email})`),
+    check("member_invites_role_not_owner", sql`${t.role} <> 'owner'`),
+  ],
+);
