@@ -4,6 +4,20 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 150: The four owner docs (branch `docs/four-owner-docs`)
+
+**Date:** 2027-01-01
+**Scope:** Piece 5 of the round D-146 to D-150. Docs only.
+**Done:**
+- `docs/ARCHITECTURE.md`, `docs/DELIVERABILITY.md`, `docs/RUNBOOKS.md` and `docs/AI_AGENTS.md`, each with a status line and a "not built" list.
+- Read every claim from the code or a decision. Fixed five wrong claims that I had first written from memory.
+- Found one wrong line in `docs/SAFEGUARDS.md` (the bounce rule per send for marketing is not built) and corrected it.
+- D-150, roadmap.
+**Not done / open:** five questions in D-150. `docs/SCREENS.md` and `docs/PRD.md` are still missing. The stale comment in `check-auto-pause.ts` is not changed.
+**Next:** a new round. The marketing bounce rule per send is the best next fix.
+
+---
+
 ## Session 149: The team routes (branch `feat/team-routes`)
 
 **Date:** 2027-01-01
