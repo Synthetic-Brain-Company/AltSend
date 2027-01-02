@@ -1,7 +1,20 @@
-import { account, type Db, rateLimit, session, user, verification } from "@altsend/db";
+import {
+  account,
+  and,
+  type Db,
+  eq,
+  gt,
+  isNull,
+  memberInvites,
+  rateLimit,
+  session,
+  user,
+  verification,
+} from "@altsend/db";
 import { generateId, type IdPrefix } from "@altsend/ids";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError } from "better-auth/api";
 import type { AuthConfig } from "./settings.js";
 import { ensureWorkspace } from "./workspace.js";
 
@@ -155,6 +168,30 @@ export function createAuth(options: CreateAuthOptions) {
     databaseHooks: {
       user: {
         create: {
+          // With invite-only sign-up (D-154), a person needs an open invite for their address. The
+          // check is here, in the one place that makes a person, so no route can go around it.
+          before: async (person: { email: string }) => {
+            if (config.inviteOnlySignUp !== true) return;
+            const email = person.email.trim().toLowerCase();
+            const [open] = await db
+              .select({ id: memberInvites.id })
+              .from(memberInvites)
+              .where(
+                and(
+                  eq(memberInvites.email, email),
+                  isNull(memberInvites.acceptedAt),
+                  isNull(memberInvites.revokedAt),
+                  gt(memberInvites.expiresAt, new Date()),
+                ),
+              )
+              .limit(1);
+            if (!open) {
+              throw new APIError("FORBIDDEN", {
+                code: "SIGN_UP_CLOSED",
+                message: "Sign-up is by invite only. Ask the owner of the team for an invite.",
+              });
+            }
+          },
           after: async (created) => {
             await ensureWorkspace(db, { id: created.id, name: created.name });
           },

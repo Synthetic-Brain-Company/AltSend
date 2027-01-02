@@ -26,7 +26,9 @@
 - **Reset of a password and check of an address (D-152).** Both are built and both are off until system mail is set up. The answer to a reset request is the same for an address that is ours and one that is not, and it takes the same time, because the email is saved after the answer. A link works once and for one hour. A reset ends every other sign-in of that person. A person can ask 5 times an hour from one network address.
 - **Team invites (D-153).** An owner or an admin invites a person by email. The token is 32 random bytes, shown once in the email, and saved only as a SHA-256 hash. It works for 7 days and once. The person must be signed in with the address that was invited. Every token that does not work (wrong, old, used, ended, or for another address) gets the same `404 invite_not_found`, so a guess or a stolen token learns nothing. An invite never makes an owner, and a key, an agent or an MCP tool cannot invite or join. The email has fixed words, because an account name or a person's name is text that anyone can choose and it would come from our own address. An account can make 20 invites a day, so our address cannot be used to mail strangers. The invite is saved in one transaction with the account locked, so two calls at the same moment cannot make two open invites for one address.
 - **Picking an account (D-153).** A person who belongs to more than one account sends `X-Account-Id`. The account must be one of theirs, and the role is read from the `members` table for that account on every call. Any other ID gets the same `404 not_found`, so a person cannot find out which accounts exist.
-- **Not built:** sign-out of all sessions, two-factor sign-in. Sign-up is open. See the open questions of D-139.
+- **Who may sign up (D-154).** The setting `AUTH_SIGN_UP` is `open` (the default) or `invite_only`. With `invite_only`, a person can sign up only with an address that has an open invite. The check is in the one place that makes a person, so no route goes around it. A bad value is a setup error and never falls back to open. The refusal is the same for every address with no open invite. It does show that an address has an invite when sign-up works, so it is rate limited like every sign-up (10 an hour from one network address).
+- **Old sign-in rows (D-154).** Sessions, rate limit counts, links and invites hold network addresses and email addresses. A timed job deletes the ones that ended more than `SIGN_IN_RETENTION_DAYS` ago. It is off until the setting is set. It never deletes a row that still works, touches no person or account, and logs counts only. Ask a lawyer how many days are right.
+- **Not built:** sign-out of all sessions, two-factor sign-in. See the open questions of D-139.
 
 ## Customer data
 
@@ -65,4 +67,4 @@
 
 ## Not done
 
-Threat model review by a person, a penetration test, audit of the dependencies, and a plan for a secret that leaks. Ask a lawyer about storing network addresses in sessions and rate limits (D-139).
+Threat model review by a person, a penetration test, audit of the dependencies, and a plan for a secret that leaks. Ask a lawyer about storing network addresses in sessions and rate limits (D-139). The clean-up job of D-154 limits how long they stay, once the setting is on.

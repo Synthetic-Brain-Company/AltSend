@@ -47,6 +47,11 @@ export type PipelineSettings = {
   // ended. It is optional: when it is not set, no words are ever deleted. When it is set,
   // `BODY_CLEANUP_BATCH_SIZE` is required too.
   MARKETING_WORDS_RETENTION_DAYS?: string;
+  // The sign-in clean-up job (D-154). The days that old sign-in rows stay after they ended:
+  // sessions that ran out, rate limit counts, links that ran out, and invites that finished. They
+  // hold network addresses and email addresses. It is optional: when it is not set, nothing is
+  // deleted. When it is set, `BODY_CLEANUP_BATCH_SIZE` is required too.
+  SIGN_IN_RETENTION_DAYS?: string;
   // The approval expiry job (D-114). The hours that a request may wait for a decision, or stay
   // approved and unused, before it ends as `expired`. It is optional: when it is not set, no
   // request ever expires.
@@ -253,6 +258,26 @@ export function readWordsCleanupConfig(settings: PipelineSettings): BodyCleanupC
     throw new Error(
       "The setting MARKETING_WORDS_RETENTION_DAYS is too big. Use a smaller number of days.",
     );
+  }
+  return { retentionMs, batchSize: wholeNumber(settings, "BODY_CLEANUP_BATCH_SIZE") };
+}
+
+// The sign-in clean-up (D-154) is off until `SIGN_IN_RETENTION_DAYS` is set, so a deploy never
+// deletes anything by surprise. It follows the rules of the body cleanup: a whole number of days
+// above 0, and the batch size must be set too. A bad value throws before the database is opened.
+// An error names the setting and never shows a value.
+export function readSignInCleanupConfig(settings: PipelineSettings): BodyCleanupConfig | null {
+  const days = settings.SIGN_IN_RETENTION_DAYS;
+  if (days === undefined || days === "") return null;
+  const count = Number(days);
+  if (!WHOLE_NUMBER.test(days) || !Number.isSafeInteger(count) || count <= 0) {
+    throw new Error(
+      "The setting SIGN_IN_RETENTION_DAYS must be a whole number of days above 0, such as 30. Fix it, or remove it to keep every old sign-in row.",
+    );
+  }
+  const retentionMs = count * MS_PER_DAY;
+  if (!Number.isSafeInteger(retentionMs)) {
+    throw new Error("The setting SIGN_IN_RETENTION_DAYS is too big. Use a smaller number of days.");
   }
   return { retentionMs, batchSize: wholeNumber(settings, "BODY_CLEANUP_BATCH_SIZE") };
 }

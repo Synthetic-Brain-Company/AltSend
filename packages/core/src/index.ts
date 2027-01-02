@@ -159,6 +159,7 @@ export {
   type CheckAutoPauseResult,
   checkAutoPause,
 } from "./check-auto-pause.js";
+export { type CleanSignInInput, type CleanSignInSummary, cleanSignIn } from "./clean-sign-in.js";
 export {
   type DeleteContactResult,
   deleteContactAs,

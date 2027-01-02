@@ -24,6 +24,10 @@ export const ERROR_TEXT: Record<ApiErrorCode, readonly [string, string]> = {
     "Check both and try again.",
   ],
   too_many_requests: ["There were too many tries in a short time.", "Wait a minute and try again."],
+  sign_up_closed: [
+    "Sign-up is by invite only, and this email address has no open invite.",
+    "Ask the owner of the team for an invite, then sign up with the same address.",
+  ],
   invalid_origin: [
     "A call that changes something came from a web address that is not trusted.",
     "Make the call from the dashboard.",

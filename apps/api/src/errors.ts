@@ -15,7 +15,9 @@ export type ApiErrorCode =
   | "not_signed_in"
   | "invalid_origin"
   | "invalid_credentials"
-  | "too_many_requests";
+  | "too_many_requests"
+  // Sign-up is by invite only, and the address has no open invite (D-154).
+  | "sign_up_closed";
 
 export type ApiError = { code: ApiErrorCode; message: string; field?: string | undefined };
 
@@ -102,6 +104,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   invalid_origin: 403,
   invalid_credentials: 401,
   too_many_requests: 429,
+  sign_up_closed: 403,
   sender_domain_not_allowed: 403,
   sender_domain_not_verified: 403,
   sender_not_on_domain: 422,

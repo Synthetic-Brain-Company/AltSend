@@ -36,6 +36,9 @@ AUTH_BASE_URL=http://localhost:8787
 # Optional. `true` makes a new person confirm their email address first. It needs the two above.
 # AUTH_REQUIRE_EMAIL_CHECK=false
 
+# Who may sign up (D-154): `open` (default) or `invite_only` (only an address with an open invite).
+# AUTH_SIGN_UP=open
+
 # Team invites (D-153). Optional. They need the system mail settings above. The page of the
 # dashboard where a person accepts an invite. Made-up value.
 # INVITE_ACCEPT_URL=http://localhost:5173/accept-invite

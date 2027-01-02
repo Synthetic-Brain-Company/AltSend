@@ -61,3 +61,7 @@ AUTO_PAUSE_LOOKBACK_MS=900000
 # When it is set, BODY_CLEANUP_BATCH_SIZE is required. Deleting is for good.
 # BODY_RETENTION_DAYS=30
 # BODY_CLEANUP_BATCH_SIZE=500
+
+# The sign-in clean-up (D-154). Optional. When SIGN_IN_RETENTION_DAYS is not set, no sign-in row is
+# deleted. When it is set, BODY_CLEANUP_BATCH_SIZE is required. Deleting is for good.
+# SIGN_IN_RETENTION_DAYS=30

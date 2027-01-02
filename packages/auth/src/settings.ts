@@ -13,6 +13,9 @@ export type AuthSettings = {
   // `true` makes a new person confirm their email address before they can sign in (D-152). It
   // needs system mail. Anything else, or not set, leaves the check off.
   AUTH_REQUIRE_EMAIL_CHECK?: string | undefined;
+  // Who may sign up (D-154). `open` lets anyone make an account, and it is the default. `invite_only`
+  // lets only a person with an open invite for their address (D-153).
+  AUTH_SIGN_UP?: string | undefined;
 };
 
 export type AuthConfig = {
@@ -22,6 +25,8 @@ export type AuthConfig = {
   trustedOrigins: string[];
   // A new person must confirm their email address before they can sign in (D-152).
   requireEmailCheck?: boolean;
+  // Only a person with an open invite may sign up (D-154). The field is there only when it is on.
+  inviteOnlySignUp?: boolean;
 };
 
 export type ReadAuthSettingsResult =
@@ -91,7 +96,11 @@ export function readAuthSettings(settings: AuthSettings): ReadAuthSettingsResult
   if (check !== undefined && check !== "" && check !== "true" && check !== "false") {
     return { ok: false, reason: "The setting AUTH_REQUIRE_EMAIL_CHECK must be true or false." };
   }
-  // The field is there only when the check is on, so a setup without it reads as before.
+  const signUp = settings.AUTH_SIGN_UP?.trim().toLowerCase();
+  if (signUp !== undefined && signUp !== "" && signUp !== "open" && signUp !== "invite_only") {
+    return { ok: false, reason: "The setting AUTH_SIGN_UP must be open or invite_only." };
+  }
+  // The fields are there only when they are on, so a setup without them reads as before.
   return {
     ok: true,
     config: {
@@ -99,6 +108,7 @@ export function readAuthSettings(settings: AuthSettings): ReadAuthSettingsResult
       baseUrl,
       trustedOrigins: trusted,
       ...(check === "true" ? { requireEmailCheck: true } : {}),
+      ...(signUp === "invite_only" ? { inviteOnlySignUp: true } : {}),
     },
   };
 }
