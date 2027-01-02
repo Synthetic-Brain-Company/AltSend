@@ -4,6 +4,20 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 151: The marketing bounce rule per send (branch `feat/marketing-bounce-rule`)
+
+**Date:** 2027-01-02
+**Scope:** Piece 1 of the round D-151 to D-155. It builds the rule of D-016 item 6 that was missing.
+**Done:**
+- The marketing stream now pauses when one broadcast has 4% hard bounces, with at least 200 emails behind the rate. Each broadcast is judged alone, and the worst one decides. The transactional check did not change.
+- New tests: 32 database tests in core, 6 runtime tests through the real timer.
+- Docs: safeguards, deliverability and runbooks now say it is built. D-151, glossary, roadmap.
+**Not done / open:** the pause record does not name the broadcast, and three small questions. See D-151.
+**Old tests changed on purpose:** None.
+**Next:** D-152.
+
+---
+
 ## Session 150: The four owner docs (branch `docs/four-owner-docs`)
 
 **Date:** 2027-01-01

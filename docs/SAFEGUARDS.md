@@ -17,7 +17,7 @@ The numbers (rates, caps, limits) are not in this file. They live in `packages/s
 | Suppression | An unsubscribe blocks marketing only. A bounce or a complaint blocks all mail. A suppression is per account. Nothing re-adds a suppressed address. | D-007, D-017, D-018 item 2 |
 | Unsubscribe | Every marketing email has one-click unsubscribe headers and a visible link. The link is signed, and the secret can change without breaking old links. | D-024, D-026, D-051, D-120 |
 | Sender checks | The sender domain must be verified. A free-mailbox domain (such as gmail.com) is refused. The list is in a table of settings. The from name is checked. | D-020 to D-023, D-027, D-028 |
-| Auto-pause | Each stream pauses on its own numbers: a complaint rate over 30 days for both streams, and a bounce check on the last 500 emails for transactional mail only. The job runs on a timer. The bounce rule per send for marketing is not built (see below). | D-013, D-015, D-019, D-049 |
+| Auto-pause | Each stream pauses on its own numbers: a complaint rate over 30 days for both streams, a bounce check on the last 500 emails for transactional mail, and a bounce check for each broadcast for marketing mail. The job runs on a timer. | D-013, D-015, D-019, D-049, D-151 |
 | SES account block | An SES error that says the whole account cannot send pauses the stream. The list of error names is a setting. | D-053 |
 | Lifting a pause | Only an owner or an admin, as a signed-in person. | D-052, D-140 |
 | Send limiter | One Durable Object holds the SES rate, the burst and the marketing daily cap. Every SES call goes through it. | D-011, D-029 |
@@ -33,7 +33,6 @@ The numbers (rates, caps, limits) are not in this file. They live in `packages/s
 
 Each line is a rule in `CLAUDE.md` or a decision that nothing in the code does yet. Do not describe any of them as working.
 
-- **The bounce rule per send for marketing.** `CLAUDE.md` says 4% hard bounces per send pauses the stream. The rule exists in `packages/safeguards`, but no code feeds it the recipients of a broadcast. Only complaints pause the marketing stream today. See `docs/DELIVERABILITY.md`.
 - **First-broadcast review.** `CLAUDE.md` says the first broadcast goes to review. Today every broadcast needs a person's approval, but there is no second review by us. Who reviews, and how, is not decided.
 - **Review of a large import** beyond the 1,000 address approval, and the **flagged transactional-misuse check** (marketing sent as transactional). D-016 item 12 says the pre-send check blocks only on legal must-haves and on marketing sent as transactional. No pre-send check exists.
 - **The free plan needs a card before the first marketing send.** There is no plan and no card in the code. See `docs/BILLING.md`.
