@@ -36,6 +36,7 @@ export {
   keyApprovalMode,
   listMembers,
   lists,
+  memberInvites,
   memberRole,
   members,
   messages,

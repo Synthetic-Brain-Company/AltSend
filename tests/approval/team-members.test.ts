@@ -45,7 +45,10 @@ describe("only a person can change the team", () => {
       .map(rel);
     expect(changing).toEqual(["packages/core/src/team-members.ts"]);
     const adding = sources.filter((file) => /\binsert\(members\)/.test(read(file))).map(rel);
-    expect(adding).toEqual(["packages/auth/src/workspace.ts"]);
+    // A person joins an account in two places: at sign-up (their own workspace), and by accepting
+    // an invite (D-153). The second is `acceptInviteAs`: it needs the token from the email and the
+    // same address. Tests: tests/approval/team-invites.test.ts.
+    expect(adding).toEqual(["packages/auth/src/workspace.ts", "packages/core/src/team-invites.ts"]);
   });
 
   it("names the three team functions in core, the API wiring and nowhere else", () => {

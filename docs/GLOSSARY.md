@@ -66,6 +66,7 @@
 | Test outbox | A place where a test environment saves the raw email instead of sending it to SES. It is on only when `ENV` is exactly `test` (D-143). |
 | Person write | A change that a signed-in person makes with the cookie, on the same `POST`, `PATCH` or `DELETE` route that a key uses. The role gives the write scopes, a trusted `Origin` is needed, and the log names the person (D-146). |
 | Person read | A read that a signed-in person makes with the cookie, on the same GET route that a key uses. The role gives the read scopes. It never gives a write scope (D-141). |
+| Team invite | A way for an owner or an admin to bring a person into an account (D-153). It holds an email address and a role (never owner), and one token that is sent by email and saved only as a hash. It works once, for 7 days, and only for a person who signed in with the same address. |
 | System mail | An email that the product sends to a person about their own sign-in, such as a link to reset a password (D-152). It is a transactional email from one account of ours (the system account), so it passes the same checks and the same queue as any other send. |
 | Sign-in | The proof that a person is who they say: a cookie with a short signed code. It lasts 7 days. It is for people only. An agent uses an API key (D-139). |
 | Suppression scope | What a suppression blocks. `marketing` (from an unsubscribe or a run of soft bounces) blocks marketing mail only. `all` (from a bounce, a complaint or a manual entry) blocks all mail. |

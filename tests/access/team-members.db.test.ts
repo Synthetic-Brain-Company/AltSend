@@ -62,6 +62,8 @@ describe("the team routes, with a real sign-in", () => {
       core.changeMemberRoleAs(db, caller, input),
     removeMember: (caller: core.PersonCaller, input: { memberId: string }) =>
       core.removeMemberAs(db, caller, input),
+    // GET /v1/me lists the accounts of the person (D-153).
+    listMyAccounts: (userId: string) => core.listMyAccounts(db, userId),
   } as unknown as AppDeps);
 
   async function signUp(label: string) {

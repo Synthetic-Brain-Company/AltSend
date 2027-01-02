@@ -41,6 +41,20 @@ function makeApp(result?: PersonAuthResult) {
     removeMember: async () => {
       throw new Error("The route should not call removeMember.");
     },
+    inviteMember: async () => {
+      throw new Error("The route should not call inviteMember.");
+    },
+    listInvites: async () => {
+      throw new Error("The route should not call listInvites.");
+    },
+    revokeInvite: async () => {
+      throw new Error("The route should not call revokeInvite.");
+    },
+    acceptInvite: async () => {
+      throw new Error("The route should not call acceptInvite.");
+    },
+    // GET /v1/me lists the accounts of the person (D-153).
+    listMyAccounts: async () => [{ id: "acc_example", name: "Example account", role: "marketer" }],
   } as unknown as AppDeps;
   return { seen, app: createApp(deps) };
 }
@@ -56,6 +70,7 @@ describe("GET /v1/me", () => {
       role: "marketer",
       name: "Asha Example",
       email: "asha@example.org",
+      accounts: [{ id: "acc_example", name: "Example account", role: "marketer" }],
     });
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(seen).toHaveLength(1);

@@ -369,6 +369,25 @@ export const me = z.strictObject({
   role: z.enum(["owner", "admin", "developer", "marketer"]),
   name: z.string(),
   email: z.string(),
+  // Every account that the person belongs to, oldest place first (D-153).
+  accounts: z.array(
+    z.strictObject({
+      id: z.string(),
+      name: z.string(),
+      role: z.enum(["owner", "admin", "developer", "marketer"]),
+    }),
+  ),
+});
+
+// One invite to join the team (D-153). It never holds the token or the link.
+export const invite = z.strictObject({
+  id: z.string(),
+  email: z.string(),
+  role: z.enum(["admin", "developer", "marketer"]),
+  status: z.enum(["pending", "accepted", "expired", "revoked"]),
+  createdAt: time,
+  expiresAt: time,
+  acceptedAt: time.nullable(),
 });
 
 // One member of the team (D-149). The address is shown to the owners and the admins of the same

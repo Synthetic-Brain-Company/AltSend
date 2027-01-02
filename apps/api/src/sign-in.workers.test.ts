@@ -160,6 +160,8 @@ describe("sign-in in the Worker", () => {
       role: "owner",
       name: "Example me",
       email,
+      // The accounts of the person (D-153): only their own workspace here.
+      accounts: [{ id: member?.accountId, name: expect.any(String), role: "owner" }],
     });
     expect(me.headers.get("cache-control")).toBe("no-store");
   });

@@ -121,6 +121,10 @@ export type ServiceError = {
     | "member_not_found"
     | "invalid_role"
     | "last_owner"
+    | "invite_not_found"
+    | "invite_already_used"
+    | "already_member"
+    | "too_many_invites"
     | "missing_scope"
     | "missing_role";
   message: string;

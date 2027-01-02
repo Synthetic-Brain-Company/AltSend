@@ -86,3 +86,20 @@ export function emailCheckMail(link: string): SystemMailText {
     ].join("\n"),
   };
 }
+
+// The invite email (D-153). The words are fixed. Nothing from the account or the person who
+// invites goes in, because an account name or a person's name is text that anyone can choose, and
+// it would come from our own address. The person learns who invited them in the dashboard.
+export function teamInviteMail(link: string): SystemMailText {
+  return {
+    subject: "You are invited to join a team",
+    text: [
+      "You are invited to join a team.",
+      "",
+      "To accept, sign in with this email address (or sign up with it), then open this link. It works for 7 days:",
+      link,
+      "",
+      "If you did not expect this, ignore this email.",
+    ].join("\n"),
+  };
+}

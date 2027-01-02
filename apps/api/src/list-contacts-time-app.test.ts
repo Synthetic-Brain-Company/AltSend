@@ -104,6 +104,21 @@ function makeFakes(
     removeMember: async () => {
       throw new Error("The route should not call removeMember.");
     },
+    inviteMember: async () => {
+      throw new Error("The route should not call inviteMember.");
+    },
+    listInvites: async () => {
+      throw new Error("The route should not call listInvites.");
+    },
+    revokeInvite: async () => {
+      throw new Error("The route should not call revokeInvite.");
+    },
+    acceptInvite: async () => {
+      throw new Error("The route should not call acceptInvite.");
+    },
+    listMyAccounts: async () => {
+      throw new Error("The route should not call listMyAccounts.");
+    },
     updateTemplate: async () => {
       throw new Error("The route should not call updateTemplate.");
     },

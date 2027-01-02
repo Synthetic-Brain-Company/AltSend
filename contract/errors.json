@@ -409,6 +409,30 @@
       "action": "Make another person an owner first."
     },
     {
+      "code": "invite_not_found",
+      "status": 404,
+      "meaning": "No invite with this ID in your account, or the token does not work.",
+      "action": "Check the ID, or ask for a new invite."
+    },
+    {
+      "code": "invite_already_used",
+      "status": 409,
+      "meaning": "The person has joined already.",
+      "action": "Take them out of the team on the team routes if needed."
+    },
+    {
+      "code": "already_member",
+      "status": 409,
+      "meaning": "The person is in your account already.",
+      "action": "Change their role on the team routes."
+    },
+    {
+      "code": "too_many_invites",
+      "status": 429,
+      "meaning": "Your account made too many invites in the last 24 hours.",
+      "action": "Try again tomorrow."
+    },
+    {
       "code": "contact_not_found",
       "status": 404,
       "meaning": "No contact with this ID in your account.",

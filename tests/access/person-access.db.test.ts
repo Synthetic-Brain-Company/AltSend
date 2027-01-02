@@ -14,6 +14,7 @@ import {
   eq,
   inArray,
   isNull,
+  memberInvites,
   members,
   rateLimit,
   session,
@@ -48,7 +49,18 @@ const name = (route: ContractRoute) => `${route.method.toUpperCase()} ${route.pa
 // sends it, so the route is held to the same checks as the others.
 const SAMPLE_BODIES: Record<string, unknown> = {
   "POST /v1/team/members/{id}/role": { role: "marketer" },
+  // The invite routes (D-153). The accept route gets its own body from the target, because its
+  // token is new for each call.
+  "POST /v1/team/invites": { email: "invitee@example.org", role: "developer" },
 };
+// These answers hold no ID of the account of the person, by design: an invite names no account,
+// and the accept answer names the account that the person joined. The dedicated test
+// `team-invites.db.test.ts` holds them to "own account only" (D-153).
+const ANSWER_HAS_NO_OWN_ACCOUNT = new Set([
+  "POST /v1/team/invites",
+  "GET /v1/team/invites",
+  "POST /v1/invites/accept",
+]);
 
 describe("who may do what, on every route for a person", () => {
   const { db, close } = createDb(connectionString);
@@ -86,7 +98,22 @@ describe("who may do what, on every route for a person", () => {
       core.changeMemberRoleAs(db, caller, input),
     removeMember: (caller: core.PersonCaller, input: { memberId: string }) =>
       core.removeMemberAs(db, caller, input),
+    // The invite routes and the list of accounts of GET /v1/me (D-153). There is no mail here: the
+    // door that sends the email is tested in `apps/api/src/invites.workers.test.ts`.
+    inviteMember: async (caller: core.PersonCaller, input: core.InviteMemberInput) => {
+      const made = await core.inviteMemberAs(db, caller, input, { perDay: 20 });
+      return made.ok ? { ok: true, invite: made.invite, duplicate: made.token === null } : made;
+    },
+    listInvites: (caller: core.PersonCaller, input: core.ListInvitesInput) =>
+      core.listInvitesAs(db, caller, input),
+    revokeInvite: (caller: core.PersonCaller, input: { inviteId: string }) =>
+      core.revokeInviteAs(db, caller, input),
+    acceptInvite: (caller: core.PersonCaller, input: { token: string }) =>
+      core.acceptInviteAs(db, caller, input),
+    listMyAccounts: (userId: string) => core.listMyAccounts(db, userId),
   } as unknown as AppDeps);
+  // Accounts that a test makes only to hold an invite. They are removed at the end.
+  const extraAccountIds: string[] = [];
 
   async function signUp(label: string) {
     const email = `${label}-${run}-${++counter}@example.org`;
@@ -113,10 +140,81 @@ describe("who may do what, on every route for a person", () => {
 
   // What a route works on. A route with `{id}` gets a thing of the account that is given, which a
   // call can change: a request that waits for a person, or a pause that is on.
-  type Target = { path: string; untouched: () => Promise<boolean> };
+  type Target = {
+    path: string;
+    untouched: () => Promise<boolean>;
+    // A body that only this target can have, such as the token of an invite. It wins over the
+    // sample body.
+    body?: unknown;
+  };
   async function targetFor(route: ContractRoute, accountId: string): Promise<Target> {
-    if (route.path === "/v1/me" || route.path === "/v1/team/members") {
+    if (
+      route.path === "/v1/me" ||
+      route.path === "/v1/team/members" ||
+      route.path === "/v1/team/invites"
+    ) {
       return { path: route.path, untouched: async () => true };
+    }
+    if (route.path === "/v1/team/invites/{id}") {
+      // An open invite of the account that is given.
+      const [invite] = await db
+        .insert(memberInvites)
+        .values({
+          accountId,
+          email: `open-${run}-${++counter}@example.org`,
+          role: "developer",
+          tokenHash: `hash-${run}-${counter}`,
+          expiresAt: new Date(Date.now() + 86_400_000),
+        })
+        .returning();
+      if (!invite) throw new Error("Setup failed.");
+      return {
+        path: route.path.replace("{id}", invite.id),
+        untouched: async () => {
+          const [now] = await db
+            .select()
+            .from(memberInvites)
+            .where(eq(memberInvites.id, invite.id));
+          return now?.revokedAt === null;
+        },
+      };
+    }
+    if (route.path === "/v1/invites/accept") {
+      // An invite of another account, for the address of the person of the account that is given.
+      const [owner] = await db
+        .select({ email: user.email })
+        .from(members)
+        .innerJoin(user, eq(user.id, members.userId))
+        .where(eq(members.accountId, accountId));
+      const [other] = await db
+        .insert(accounts)
+        .values({ name: `Example invite ${run} ${++counter}` })
+        .returning();
+      if (!owner || !other) throw new Error("Setup failed.");
+      extraAccountIds.push(other.id);
+      const token = core.makeInviteToken();
+      const [invite] = await db
+        .insert(memberInvites)
+        .values({
+          accountId: other.id,
+          email: owner.email.toLowerCase(),
+          role: "developer",
+          tokenHash: await core.hashKeySecret(token),
+          expiresAt: new Date(Date.now() + 86_400_000),
+        })
+        .returning();
+      if (!invite) throw new Error("Setup failed.");
+      return {
+        path: route.path,
+        body: { token },
+        untouched: async () => {
+          const [now] = await db
+            .select()
+            .from(memberInvites)
+            .where(eq(memberInvites.id, invite.id));
+          return now?.acceptedAt === null;
+        },
+      };
     }
     if (route.path.startsWith("/v1/team/members/{id}")) {
       // A developer in the account that is given. Both an owner and an admin may change or remove
@@ -212,12 +310,13 @@ describe("who may do what, on every route for a person", () => {
     const userIds = rows.map((row) => row.id);
     if (userIds.length > 0) {
       const memberRows = await db.select().from(members).where(inArray(members.userId, userIds));
-      const accountIds = memberRows.map((row) => row.accountId);
+      const accountIds = [...memberRows.map((row) => row.accountId), ...extraAccountIds];
       await db.delete(members).where(inArray(members.userId, userIds));
       if (accountIds.length > 0) {
         await db
           .delete(activityLogEntries)
           .where(inArray(activityLogEntries.accountId, accountIds));
+        await db.delete(memberInvites).where(inArray(memberInvites.accountId, accountIds));
         await db.delete(approvalRequests).where(inArray(approvalRequests.accountId, accountIds));
         await db.delete(streamPauses).where(inArray(streamPauses.accountId, accountIds));
         await db.delete(apiKeys).where(inArray(apiKeys.accountId, accountIds));
@@ -263,7 +362,7 @@ describe("who may do what, on every route for a person", () => {
           const response = await send(
             route,
             { ...origin, ...(cookie ? { cookie } : {}) },
-            body,
+            target.body ?? body,
             target.path,
           );
           expect(response.status, String(cookie)).toBe(401);
@@ -285,7 +384,7 @@ describe("who may do what, on every route for a person", () => {
         const response = await send(
           route,
           { ...origin, authorization: `Bearer ${key.key.secret}` },
-          body,
+          target.body ?? body,
           target.path,
         );
         expect(response.status).toBe(401);
@@ -298,7 +397,12 @@ describe("who may do what, on every route for a person", () => {
           const made = await signUp(`role-${role}`);
           await db.update(members).set({ role }).where(eq(members.userId, made.userId));
           const target = await targetFor(route, made.accountId);
-          const response = await send(route, { ...origin, cookie: made.cookie }, body, target.path);
+          const response = await send(
+            route,
+            { ...origin, cookie: made.cookie },
+            target.body ?? body,
+            target.path,
+          );
           expect(response.status, `${role}: ${await response.clone().text()}`).toBeLessThan(400);
         }
       });
@@ -308,7 +412,12 @@ describe("who may do what, on every route for a person", () => {
           const made = await signUp(`no-${role}`);
           await db.update(members).set({ role }).where(eq(members.userId, made.userId));
           const target = await targetFor(route, made.accountId);
-          const response = await send(route, { ...origin, cookie: made.cookie }, body, target.path);
+          const response = await send(
+            route,
+            { ...origin, cookie: made.cookie },
+            target.body ?? body,
+            target.path,
+          );
           expect(response.status, role).toBe(403);
           expect(await codeOf(response)).toBe("missing_role");
           expect(await target.untouched(), role).toBe(true);
@@ -316,7 +425,7 @@ describe("who may do what, on every route for a person", () => {
       });
 
       it("gives each person the answer for their own account only", async () => {
-        if (hasId) return;
+        if (hasId || ANSWER_HAS_NO_OWN_ACCOUNT.has(name(route))) return;
         const a = await signUp("alice");
         const b = await signUp("bob");
         const ra = await send(route, { ...origin, cookie: a.cookie }, body);
@@ -368,7 +477,7 @@ describe("who may do what, on every route for a person", () => {
           const response = await send(
             route,
             { cookie: made.cookie, ...(bad ? { origin: bad } : {}) },
-            body,
+            target.body ?? body,
             target.path,
           );
           expect(response.status, String(bad)).toBe(403);
@@ -388,8 +497,8 @@ describe("who may do what, on every route for a person", () => {
               .where(eq(activityLogEntries.accountId, made.accountId))
           ).length;
         const before = await count();
-        await send(route, { ...origin }, body, target.path);
-        await send(route, { cookie: "nonsense", ...origin }, body, target.path);
+        await send(route, { ...origin }, target.body ?? body, target.path);
+        await send(route, { cookie: "nonsense", ...origin }, target.body ?? body, target.path);
         expect(await count()).toBe(before);
       });
     },

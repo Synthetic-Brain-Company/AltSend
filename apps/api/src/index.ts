@@ -6,6 +6,7 @@ import {
   readAuthSettings,
 } from "@altsend/auth";
 import {
+  acceptInviteAs,
   addDomainAs,
   addListContactsAs,
   approveApprovalAs,
@@ -55,7 +56,9 @@ import {
   getSuppressionAs,
   getTemplateAs,
   getUsageAs,
+  type InviteMemberInput,
   importContactsAs,
+  inviteMemberAs,
   liftPauseAs,
   listApprovalsAs,
   listBroadcastsAs,
@@ -63,10 +66,12 @@ import {
   listContactListsAs,
   listContactsAs,
   listDomainsAs,
+  listInvitesAs,
   listKeysAs,
   listListContactsAs,
   listListsAs,
   listMessagesAs,
+  listMyAccounts,
   listPausesAs,
   listSegmentsAs,
   listSendersAs,
@@ -74,6 +79,7 @@ import {
   listTeamMembersAs,
   listTemplatesAs,
   mergeContactsAs,
+  type PersonCaller,
   passwordResetMail,
   pauseKeyAs,
   previewBroadcastAs,
@@ -89,6 +95,7 @@ import {
   renameListAs,
   renameSenderAs,
   requestBroadcastSendAs,
+  revokeInviteAs,
   revokeKeyAs,
   rotateKeyAs,
   type SystemMailConfig,
@@ -97,6 +104,7 @@ import {
   sendBroadcastAs,
   sendSystemMail,
   sendTransactionalAs,
+  teamInviteMail,
   unsubscribeByMessage,
   unsubscribeContactAs,
   unsubscribeContactsAs,
@@ -110,10 +118,11 @@ import {
 import { createDb, type Db } from "@altsend/db";
 import { isTestEnvironment } from "@altsend/email";
 import { type ApiSettings, readApiSettings } from "./api-settings.js";
-import { createApp } from "./app.js";
+import { createApp, type InviteDoorResult } from "./app.js";
 import { createAuthApp } from "./auth-app.js";
 import { createDomainIdentityClient, type DomainIdentitySettings } from "./domain-identity.js";
 import { errorBody, statusFor } from "./errors.js";
+import { type InviteSettings, readInviteSettings } from "./invite-settings.js";
 import { readSystemMailSettings, type SystemMailSettings } from "./system-mail-settings.js";
 import { serveTestOutbox, TEST_OUTBOX_PATH } from "./test-outbox-app.js";
 import { createTrackingApp } from "./tracking-app.js";
@@ -134,6 +143,7 @@ type ApiEnv = Env &
   ApiSettings &
   AuthSettings &
   SystemMailSettings &
+  InviteSettings &
   UnsubscribeSettings &
   TrackingSettings &
   UsageSettings &
@@ -213,6 +223,81 @@ async function saveSystemMail(
   );
   if (!saved.ok) throw new Error(`System mail was refused: ${saved.error.code}.`);
   await env.TRANSACTIONAL_QUEUE.send({ accountId: config.accountId, messageId: saved.messageId });
+}
+
+// Makes an invite and saves the email that carries its token (D-153). The token lives in this
+// function only: it goes into the email and is never returned, logged or saved. A refusal before
+// anything is saved ends the invite at once, so no open invite is left without an email.
+async function inviteWithMail(
+  db: Db,
+  env: ApiEnv,
+  caller: PersonCaller,
+  input: InviteMemberInput,
+): Promise<InviteDoorResult> {
+  const notReady: InviteDoorResult = {
+    ok: false,
+    error: {
+      code: "server_misconfigured",
+      message: "Invites are not set up yet. Ask the team that runs this service.",
+    },
+  };
+  const mail = readSystemMailSettings(env);
+  const invites = readInviteSettings(env);
+  if (!mail.ok || !invites.ok) {
+    console.error(
+      JSON.stringify({
+        event: "invites_not_set_up",
+        reason: !mail.ok ? mail.reason : !invites.ok ? invites.reason : "",
+      }),
+    );
+    return notReady;
+  }
+  if (mail.config === null || invites.config === null) return notReady;
+
+  const made = await inviteMemberAs(db, caller, input, { perDay: invites.config.perDay });
+  if (!made.ok) return made;
+  if (made.token === null) return { ok: true, invite: made.invite, duplicate: true };
+
+  const link = new URL(invites.config.acceptUrl);
+  link.searchParams.set("token", made.token);
+  const words = teamInviteMail(link.toString());
+  let saved: Awaited<ReturnType<typeof sendSystemMail>>;
+  try {
+    saved = await sendSystemMail(
+      db,
+      mail.config,
+      { to: made.invite.email, subject: words.subject, text: words.text },
+      { bodies: createR2BodyStore(env.BODIES) },
+    );
+  } catch (error) {
+    await revokeInviteAs(db, caller, { inviteId: made.invite.id });
+    throw error;
+  }
+  if (!saved.ok) {
+    await revokeInviteAs(db, caller, { inviteId: made.invite.id });
+    if (saved.error.code === "recipient_suppressed") {
+      return {
+        ok: false,
+        error: {
+          code: "recipient_suppressed",
+          message: "We cannot send email to this address. Invite another address.",
+          field: "email",
+        },
+      };
+    }
+    console.error(JSON.stringify({ event: "invite_mail_refused", code: saved.error.code }));
+    return notReady;
+  }
+  try {
+    await env.TRANSACTIONAL_QUEUE.send({
+      accountId: mail.config.accountId,
+      messageId: saved.messageId,
+    });
+  } catch {
+    // The email is saved. The sweep job puts it on the queue later, so the invite stays.
+    console.error(JSON.stringify({ event: "invite_queue_failed" }));
+  }
+  return { ok: true, invite: made.invite, duplicate: false };
 }
 
 // The sign-in routes (D-139). They have their own settings and their own "not set up" answer, so a
@@ -370,6 +455,16 @@ export default {
         const auth = createAuth({ db, config });
         const found = await personFromRequest(auth, db, incoming, settings.config.trustedOrigins);
         if (found.ok) return found;
+        if (found.reason === "account_not_found") {
+          return {
+            ok: false,
+            error: {
+              code: "not_found",
+              message: "There is no account with this ID that you belong to.",
+              field: "X-Account-Id",
+            },
+          };
+        }
         return found.reason === "invalid_origin"
           ? {
               ok: false,
@@ -386,6 +481,11 @@ export default {
               },
             };
       },
+      inviteMember: (caller, input) => inviteWithMail(db, env, caller, input),
+      listInvites: (caller, input) => listInvitesAs(db, caller, input),
+      revokeInvite: (caller, input) => revokeInviteAs(db, caller, input),
+      acceptInvite: (caller, input) => acceptInviteAs(db, caller, input),
+      listMyAccounts: (userId) => listMyAccounts(db, userId),
       send: (caller, input) => sendTransactionalAs(db, caller, input, { bodies }),
       upsertContact: (caller, input) => upsertContactAs(db, caller, input),
       changeContactDetails: (caller, input) => changeContactDetailsAs(db, caller, input),

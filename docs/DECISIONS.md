@@ -2,6 +2,46 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-153: Team invites and choosing an account
+
+**Date:** 2027-01-02
+**Status:** Proposed. Third of five pieces of the round D-151 to D-155. Mridu said "Pick next five" and did not pick the design. It builds what D-149 left open ("there is no invite yet"). Please read the open questions once.
+
+**Why.** An account could have more than one person in the database, but there was no way to put a second person there. Teams need it.
+
+**What it does**
+- **An owner or an admin invites a person by email** (`POST /v1/team/invites`, with an `Idempotency-Key`). They can list invites (`GET /v1/team/invites`) and end one (`DELETE /v1/team/invites/{id}`). A signed-in person accepts with `POST /v1/invites/accept`. All four routes are for a person only. A key, an agent or an MCP tool gets `401 not_signed_in`. There is no MCP tool and no key scope for invites.
+- **Roles.** An invite can give admin, developer or marketer. **Never owner.** The database has a check for it. To make an owner, invite an admin and ask an owner to change the role.
+- **The token.** 32 random bytes as 43 characters. It is shown once, inside the email. The database keeps only a SHA-256 hash, the same way as for agent keys. It is in no answer, no list and no log. It works once and for 7 days.
+- **The person must use the same address.** The address is saved in lower case, and accept checks that the person is signed in with it. **Every token that does not work gets one answer**, `404 invite_not_found`: wrong, old, used, ended, or for another address. A guess or a stolen link learns nothing.
+- **One open invite for one address.** A new invite for the same address ends the old one (this is "send again"). Two calls at the same moment cannot make two: the account row is locked inside the transaction.
+- **A limit per day.** 20 invites in 24 hours for each account (`TEAM_INVITES_PER_DAY`). Ended invites count. Reason: the email comes from our own address, so without a limit it is a way to mail strangers.
+- **The email has fixed words** (`teamInviteMail` in `packages/core/src/system-mail.ts`): no account name and no person's name. Those are texts that anyone can pick, and they would come from us. The person learns who invited them in the dashboard. It is system mail (D-152), so it passes the same checks and the same queue. If the address is on our own list of bounces or complaints, the invite ends at once and the answer is `422 recipient_suppressed`.
+- **Set up.** Needs system mail (D-152) and `INVITE_ACCEPT_URL`. Without them the route answers `server_misconfigured` and saves nothing. The link in the email is `INVITE_ACCEPT_URL?token=...`. The dashboard must have a page there that signs the person in (or up) and then calls `POST /v1/invites/accept`.
+- **If only the queue fails** after the email was saved, the invite stays and the sweep job (D-070) sends the saved email later. If the save is refused, the invite is ended and no open invite is left without an email.
+- **Choosing an account.** A person with more than one account sends `X-Account-Id: acc_...`. Without it, the oldest place is used, as before. The role is read for the chosen account on every call. An account that is not the person's, or does not exist, or is not an ID, gets one answer: `404 not_found`. `GET /v1/me` now lists `accounts` (id, name and role, oldest first).
+- **Accepting keeps the person's own workspace.** A person who signed up to accept has an empty workspace of their own, and now one more account. They pick with the header.
+- **The activity log** holds `invite.created.<role>`, `invite.revoked` and `member.joined.<role>`, by ID only. Reads are not logged (D-054).
+- **One migration, additive:** `0043`, a new table `member_invites` (prefix `inv_`). No new package.
+
+**Old tests changed on purpose (Mridu said yes in the session).** `tests/access/person-access.db.test.ts`: the four new routes get sample setup (an open invite to end, an invite for the person to accept), a body that only the target can have, five new dependencies, clean-up, and three routes are left out of "the answer holds the own account ID" because an invite names no account (the new `tests/access/team-invites.db.test.ts` holds them to own-account-only). `tests/access/team-members.db.test.ts`, `apps/api/src/me-app.test.ts` and `apps/api/src/sign-in.workers.test.ts`: one new dependency where a test builds the app, and the new `accounts` field in the exact `GET /v1/me` answer. `tests/approval/team-members.test.ts`: the list of files that add a member now has a second file, `packages/core/src/team-invites.ts`, with a comment. `apps/api/src/contract-app.test.ts`: sample bodies and answers for the new routes. About 50 old `apps/api/src/*-app.test.ts` files got five throwing stubs for the new dependencies, and nothing else changed in them. No check was removed or weakened, and no count went down.
+
+**Tested.** 31 database tests in core (roles, key refused, owner refused, already a member, Idempotency-Key, limit, send again, expiry, ended, other address, other account, races, the log holds no address or token), 6 for `X-Account-Id` in the sign-in package, 18 route tests, 9 for the settings and the words, 14 runtime tests through `worker.fetch` (from invite to accept to picking the account, suppressed address, queue down, settings off), 6 access tests with a real sign-in, 13 scan tests in the approval folder.
+
+**Not done, on purpose**
+- **The dashboard pages.** The accept page, the list of invites, an account picker.
+- **An invite does not name the person who invited.** Only the fixed words go in the email.
+- **No "resend" route.** Inviting again does it.
+- **Expired invites stay in the table** until the clean-up job of the next piece.
+
+**Open questions for Mridu**
+1. **Should an owner be invitable?** Default: no. An admin is invited, and an owner changes the role.
+2. **How long does an invite work?** 7 days. Default: keep.
+3. **How many invites a day?** 20 for each account. Default: keep, and change the setting if a big team needs more.
+4. **Should the email say who invited?** Default: no, because the name is free text. Later, the dashboard can show it.
+5. **What about the empty workspace of an invited person?** It stays. Default: keep. It can be hidden in the dashboard when it has no data.
+6. **Should a person be able to leave an account on their own?** They can today with `DELETE /v1/team/members/{id}` for their own place, unless they are the last owner.
+
 ## D-152: Our own mail: reset of a password and check of an email address
 
 **Date:** 2027-01-02
