@@ -85,6 +85,14 @@ async function ours(response: Response): Promise<Response> {
       message: "Confirm your email address first. We sent you a link. Open it, then sign in.",
     });
   }
+  // Sign-up is by invite only (D-154). The person is told what to do. The answer is the same for
+  // every address without an invite.
+  if (response.status === 403 && libraryCode === "SIGN_UP_CLOSED") {
+    return answer({
+      code: "sign_up_closed",
+      message: "Sign-up is by invite only. Ask the owner of the team for an invite.",
+    });
+  }
   const code = codeFor(response.status);
   const out = answer({
     code,

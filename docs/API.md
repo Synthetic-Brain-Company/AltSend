@@ -573,7 +573,7 @@ For the dashboard (D-139). A person signs in with an email address and a passwor
 
 | Route | What it does |
 |---|---|
-| `POST /auth/sign-up/email` | Body: `name`, `email`, `password` (12 to 128 characters). Makes the person and a workspace of which they are the owner, and signs them in. |
+| `POST /auth/sign-up/email` | Body: `name`, `email`, `password` (12 to 128 characters). Makes the person and a workspace of which they are the owner, and signs them in. With the setting `AUTH_SIGN_UP=invite_only` (D-154) it works only for an address that has an open invite: any other address gets `403 sign_up_closed` and nothing is made. |
 | `POST /auth/sign-in/email` | Body: `email`, `password`. Sets the sign-in cookie. |
 | `POST /auth/sign-out` | Ends the sign-in. |
 | `GET /auth/get-session` | Says if the cookie is still good. |
@@ -594,7 +594,7 @@ For the dashboard (D-139). A person signs in with an email address and a passwor
 | `POST /auth/send-verification-email` | Body: `email`, `callbackURL`. Sends the link again. 5 asks an hour from one network address. |
 
 - **The cookie** is `HttpOnly`, `Secure` and `SameSite=Lax`. A sign-in lasts 7 days and renews once a day.
-- **Errors use our shape:** `401 invalid_credentials` (a wrong password and an unknown address look the same), `403 invalid_origin`, `429 too_many_requests` (5 sign-in tries a minute and 10 sign-ups an hour from one network address), `400 invalid_request`, `404 not_found`, `405 method_not_allowed` (with `Allow`), `413 request_too_large` (the body is 4096 bytes at most and needs `Content-Length`), `500 server_misconfigured` and `500 internal_error`.
+- **Errors use our shape:** `401 invalid_credentials` (a wrong password and an unknown address look the same), `403 invalid_origin`, `403 sign_up_closed` (D-154, sign-up only, when the setting is `invite_only` and the address has no open invite: the same answer for an address with no invite, a used one, an ended one and one that ran out), `429 too_many_requests` (5 sign-in tries a minute and 10 sign-ups an hour from one network address), `400 invalid_request`, `404 not_found`, `405 method_not_allowed` (with `Allow`), `413 request_too_large` (the body is 4096 bytes at most and needs `Content-Length`), `500 server_misconfigured` and `500 internal_error`.
 - **A call that changes something needs a trusted `Origin` header.** The trusted web addresses are the setting `AUTH_TRUSTED_ORIGINS` and the address of the API. Without one, the answer is `403 invalid_origin`. A call that only reads has no such rule.
 - **The role of a person** is read from our database on every call, never from the cookie.
 

@@ -1,6 +1,7 @@
 import {
   alertStreamPauses,
   checkAutoPause,
+  cleanSignIn,
   createR2BodyEraser,
   createR2BodyStore,
   deleteOldBodies,
@@ -37,6 +38,7 @@ import {
   readScheduledSendConfig,
   readSesBlockErrorTypes,
   readSesConfig,
+  readSignInCleanupConfig,
   readSweepConfig,
   readWordsCleanupConfig,
 } from "./pipeline-settings.js";
@@ -375,7 +377,8 @@ export default {
   // setting for one must not stop the others. Auto-pause goes first, because it protects the mail
   // of every account. The cleanup goes last: it is never urgent, and it logs after the sweep, so
   // the sweep line stays where it was. A failure is thrown at the end, so the run fails in plain
-  // sight and the next one tries again.
+  // sight and the next one tries again. The sign-in clean-up of D-154 runs after all of these, in its
+  // own list (see HOUSEKEEPING_JOBS).
   async scheduled(_controller: ScheduledController, env: PipelineEnv): Promise<void> {
     const failures: unknown[] = [];
     for (const job of [...EARLIER_JOBS, runDomainCheckJob]) {
@@ -394,6 +397,13 @@ export default {
       }
     }
     for (const job of LAST_JOBS) {
+      try {
+        await job(env);
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    for (const job of HOUSEKEEPING_JOBS) {
       try {
         await job(env);
       } catch (error) {
@@ -517,6 +527,26 @@ async function runWordsCleanupJob(env: PipelineEnv): Promise<void> {
   }
 }
 
+// Deletes old sign-in rows: sessions, rate limit counts, links and invites that ended (D-154). It
+// is off, and does not open the database, until `SIGN_IN_RETENTION_DAYS` is set. Core decides what
+// may go: only a row that ended, and ended longer ago than the retention time. The log line holds
+// counts only: no network address, no email address, no token.
+async function runSignInCleanupJob(env: PipelineEnv): Promise<void> {
+  const config = readSignInCleanupConfig(env);
+  if (config === null) return;
+  const connectionString = env.HYPERDRIVE?.connectionString;
+  if (typeof connectionString !== "string" || connectionString === "") {
+    throw new Error("The HYPERDRIVE binding is not set. Add it in the Worker settings and retry.");
+  }
+  const { db, close } = createDb(connectionString);
+  try {
+    const summary = await cleanSignIn(db, { now: () => new Date() }, config);
+    console.log(JSON.stringify({ event: "sign_in_cleanup", ...summary }));
+  } finally {
+    await close();
+  }
+}
+
 // The jobs that the timer runs after the domain check, in this order. A new job goes at the end.
 const LATER_JOBS = [runScheduledSendJob, runWordsCleanupJob];
 
@@ -524,3 +554,8 @@ const LATER_JOBS = [runScheduledSendJob, runWordsCleanupJob];
 // the others, so the lists above keep the exact place that the older tests pin. A failure of any
 // job before it does not stop it, and its failure does not stop them.
 const LAST_JOBS = [runPauseAlertJob];
+
+// The housekeeping (D-154). It has its own list and its own loop, after every other job, for the
+// same reason: the lists above keep their exact place. It is never urgent, so a failure of any
+// job before it does not stop it, and its failure does not stop them.
+const HOUSEKEEPING_JOBS = [runSignInCleanupJob];

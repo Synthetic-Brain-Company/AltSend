@@ -2,6 +2,38 @@
 
 **Status: Confirmed** for each entry below, as marked. Newest at the top. Mridu settles conflicts and open decisions. Record the answer here and remove the matching line from `CLAUDE.md`.
 
+## D-154: Clean-up of old sign-in rows, and invite-only sign-up
+
+**Date:** 2027-01-02
+**Status:** Proposed. Fourth of five pieces of the round D-151 to D-155. It answers two open points of D-139: "network address stored in session and rate-limit rows, cleanup job not built" and "open sign-up" (question 2). Mridu said "Pick next five" and did not pick the design. Please read the open questions once.
+
+**Why.** Sign-in leaves rows that nothing removes: sessions that ran out, rate limit counts (each one holds a network address), links of the email check and the reset, and now team invites (each one holds an email address). They grow for ever and keep personal data longer than needed. Sign-up was open to anyone, with no way to close it for a private launch.
+
+**What it does**
+- **A timed job, `cleanSignIn`** (in `packages/core/src/clean-sign-in.ts`, called by the pipeline timer in its own list, after every other job). It deletes sessions, rate limit counts, links and invites that **ended** more than the retention time ago. A session that works, a count inside its window, a link that works and an open invite are never deleted. It touches no person, account or member. It is safe to run twice or at the same moment.
+- **Off until set.** The setting is `SIGN_IN_RETENTION_DAYS` (a whole number of days above 0). Without it, the job does nothing and does not open the database. With it, `BODY_CLEANUP_BATCH_SIZE` is needed too (the most rows of each kind one run deletes, the oldest first). A bad value fails the run and names the setting. The number of days is for Mridu and a lawyer to pick. It is not in a config file.
+- **The log line holds counts only:** `sessions`, `rateLimits`, `verifications`, `invites`. No address, no token.
+- **No activity log entry.** This is the system's own clean-up of rows that hold no account data, and the invite keeps its `invite.created` entry by ID. A deleted invite is no longer listed.
+- **An invite finishes** when it is used, ended or runs out. The delete lives in `packages/core/src/team-invites.ts`, so every write to the invite table stays in one file (the approval scan test of D-153 holds that).
+- **Invite-only sign-up.** The setting is `AUTH_SIGN_UP`: `open` (default) or `invite_only`. With `invite_only`, the library refuses to make a person unless the address has an open invite (used, ended, run out and similar addresses are refused). The check is in the database hook that makes a person, so no route goes around it. The answer is `403 sign_up_closed` in our error shape, with words that say what to do. Any other value is a setup error (`server_misconfigured`) and never falls back to open.
+- **The invite stays open after sign-up**, so the person can then accept it (D-153).
+- **No migration and no new package.** One helper, `gt`, is now exported from `@altsend/db`.
+
+**Old tests changed on purpose.** None.
+
+**Tested.** Database tests of the clean-up in core (each kind, the boundary, in-use rows stay, no person or account touched, batch and oldest first, twice and at the same moment), settings tests, runtime tests through the real timer, database tests of invite-only sign-up through the real library, settings tests, door tests, runtime tests through `worker.fetch` (refused without an invite, owner invites, sign-up works, accept), and scan tests.
+
+**Not done, on purpose**
+- **Nothing in the dashboard** says "by invite only" yet.
+- **No setting for each kind of row.** One number of days covers all four. Different numbers would be more settings for nobody.
+- **No clean-up of old accounts, people who never signed in again, or the system account's contacts.** Those are separate questions.
+
+**Open questions for Mridu**
+1. **How many days?** Default suggestion: 30. A session or a count that ended a month ago has no use. Ask a lawyer before you set it.
+2. **Should sign-up be invite-only at launch?** Default: open, as before. A private beta can turn on `invite_only`. The first owner then needs an invite too: make the first account while it is open, then turn it on.
+3. **An address with an invite can be found out.** With `invite_only`, a person who tries an address learns if it has an open invite (the sign-up works). The sign-up limit of 10 an hour from one network address slows this, and the sign-up makes an account. Default: accept.
+4. **Should the invite be marked as used when the person signs up?** Today it is used when they accept. Default: keep.
+
 ## D-153: Team invites and choosing an account
 
 **Date:** 2027-01-02

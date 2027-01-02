@@ -4,6 +4,20 @@ One entry per working session, newest at the top. At the start of a session, rea
 
 ---
 
+## Session 154: Clean-up of old sign-in rows, and invite-only sign-up (branch `feat/sign-in-housekeeping`)
+
+**Date:** 2027-01-02
+**Scope:** Piece 4 of the round D-151 to D-155. It answers two open points of D-139.
+**Done:**
+- A timed job that deletes old sessions, rate limit counts, links and invites once they ended more than `SIGN_IN_RETENTION_DAYS` ago. Off until the setting is set. Counts only in the log.
+- The setting `AUTH_SIGN_UP` (`open` or `invite_only`). With `invite_only`, only an address with an open invite can sign up. The answer is `403 sign_up_closed`.
+- Docs: API, deployment, security, glossary, D-154.
+**Not done / open:** the dashboard words, and four questions. See D-154.
+**Old tests changed on purpose:** None.
+**Next:** D-155.
+
+---
+
 ## Session 153: Team invites and choosing an account (branch `feat/team-invites`)
 
 **Date:** 2027-01-02

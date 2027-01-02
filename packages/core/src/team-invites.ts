@@ -6,6 +6,7 @@ import {
   desc,
   eq,
   gte,
+  inArray,
   isNull,
   memberInvites,
   members,
@@ -461,4 +462,27 @@ export async function listMyAccounts(db: Db, userId: string): Promise<MyAccount[
     .innerJoin(accounts, eq(accounts.id, members.accountId))
     .where(eq(members.userId, userId))
     .orderBy(members.createdAt, members.id);
+}
+
+// Deletes invites that finished before `before`: used, ended or run out (D-154). An invite holds an
+// email address, so it must not stay for ever. An open invite that still works is never deleted,
+// because its end is in the future. At most `limit` rows, the oldest first. Returns how many. This
+// is the system's clean-up, so it does not write to the activity log: the log keeps the entry of
+// the invite by ID. It is in this file so that every write to the invite table stays in one file.
+export async function deleteFinishedInvites(
+  db: Db,
+  input: { before: Date; limit: number },
+): Promise<number> {
+  const finishedAt = sql`coalesce(${memberInvites.acceptedAt}, ${memberInvites.revokedAt}, ${memberInvites.expiresAt})`;
+  const old = db
+    .select({ id: memberInvites.id })
+    .from(memberInvites)
+    .where(sql`${finishedAt} < ${input.before.toISOString()}::timestamptz`)
+    .orderBy(finishedAt)
+    .limit(input.limit);
+  const gone = await db
+    .delete(memberInvites)
+    .where(inArray(memberInvites.id, old))
+    .returning({ id: memberInvites.id });
+  return gone.length;
 }
